@@ -1283,24 +1283,20 @@ test("pn4hbr22 k from below a table lands on the last row and steps up", () => {
   assert.equal(lineAtCaret(raw), "| 1 | 2 |");
 });
 
-test("pn4hbr22 dk from below a table deletes that table line", () => {
+test("pn4hbr22 dk from below a closed table deletes that table", () => {
   const doc = "Top.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\nAfter.\n";
   const below = doc.replace("After.", "‸After.");
   const above = doc.replace("Top.", "‸Top.");
-  // The table and the paragraph are more than one vim line. The change writes nothing.
+  // A closed table is one vim line. dk holds that table, so the table and the line go.
   const after = run(below, ["d", "k"]);
-  assert.equal(after.doc, doc);
-  assert.equal(after.show, below);
-  assert.equal(after.cursor, doc.indexOf("After."));
+  assert.equal(after.doc, "Top.\n\n");
   assert.equal(after.vim.input.operator, null);
   const into = run(above, ["d", "j"]);
-  assert.equal(into.doc, doc);
-  assert.equal(into.show, above);
-  assert.equal(into.cursor, doc.indexOf("Top."));
+  assert.equal(into.doc, "After.\n");
   assert.equal(into.vim.input.operator, null);
 });
 
-test("a colon count moves like G, and a change across a fence or a table writes nothing", () => {
+test("a colon count moves like G, and a change that cuts into a fence or a table writes nothing", () => {
   const lines = "one\n\ntwo\n\nthree\n";
   const at = (doc, needle) => {
     const index = doc.indexOf(needle);
@@ -1370,16 +1366,20 @@ test("a colon count moves like G, and a change across a fence or a table writes 
     assert.equal(out.steps.some((step) => step.effect && step.effect.type === "splice"), false, keys.join(""));
     return out;
   };
-  stayed(table.replace("After.", "‸After."), ["d", "k"]);
-  stayed(table.replace("Top.", "‸Top."), ["d", "j"]);
+  const down = run(table.replace("After.", "‸After."), ["d", "k"], { vim: armed() });
+  assert.equal(down.doc, "Top.\n\n");
+  assert.notEqual(down.vim.register.text, "OLD");
+  const across = run(table.replace("Top.", "‸Top."), ["d", "j"], { vim: armed() });
+  assert.equal(across.doc, "After.\n");
+  assert.notEqual(across.vim.register.text, "OLD");
   stayed(table.replace("After.", "‸After."), ["y", "k"]);
   stayed(table.replace("After.", "‸After."), ["c", "k"]);
   stayed(table.replace("Top.", "‸Top."), ["g", "U", "j"]);
   stayed(table.replace("Top.", "‸Top."), ["J"]);
   const visual = run(table.replace("Top.", "‸Top."), ["V", "j", "d"], { vim: armed() });
-  assert.equal(visual.doc, table);
-  assert.equal(visual.vim.mode, "visual-line");
-  assert.equal(visual.vim.register.text, "OLD");
+  assert.equal(visual.doc, "After.\n");
+  assert.equal(visual.vim.mode, "normal");
+  assert.notEqual(visual.vim.register.text, "OLD");
   assert.equal(visual.vim.input.operator, null);
   assert.equal(run(table.replace("After.", "‸After."), ["j"]).doc, table);
   assert.equal(lineAtCaret(run(table.replace("After.", "‸After."), ["k"])), "| 3 | 4 |");
@@ -1413,8 +1413,12 @@ test("a colon count moves like G, and a change across a fence or a table writes 
     assert.equal(out.vim.input.operator, null, keys.join(""));
     return out;
   };
-  held(fence.replace("Above.", "‸Above."), ["d", "j"]);
-  held(fence.replace("After.", "‸After."), ["d", "k"]);
+  const droppedDown = run(fence.replace("Above.", "‸Above."), ["d", "j"], { vim: armed() });
+  assert.equal(droppedDown.doc, "After.\n");
+  assert.notEqual(droppedDown.vim.register.text, "OLD");
+  const droppedUp = run(fence.replace("After.", "‸After."), ["d", "k"], { vim: armed() });
+  assert.equal(droppedUp.doc, "Above.\n\n");
+  assert.notEqual(droppedUp.vim.register.text, "OLD");
   held(fence.replace("Above.", "‸Above."), ["J"]);
   held(fence.replace("Above.", "‸Above."), ["3", ">", ">"]);
   const opener = fence.indexOf("```js");
@@ -1428,14 +1432,68 @@ test("a colon count moves like G, and a change across a fence or a table writes 
   assert.equal(inside.vim.register.text, "one\ntwo\n");
   const above = run(fence.replace("Above.", "‸Above."), ["d", "d"], { vim: armed() });
   assert.equal(above.doc, "```js\none\ntwo\n```\n\nAfter.\n");
-  assert.equal(ex("‸" + fence, "%d", { vim: armed() }).doc, fence);
-  assert.equal(ex("‸" + fence, "%d", { vim: armed() }).effect, null);
-  assert.equal(ex("‸" + fence, "%d", { vim: armed() }).vim.register.text, "OLD");
+  const clearedFence = ex("‸" + fence, "%d", { vim: armed() });
+  assert.equal(clearedFence.doc, "");
+  assert.equal(clearedFence.effect.type, "splice");
+  assert.equal(clearedFence.effect.from, 0);
+  assert.equal(clearedFence.effect.to, fence.length);
+  assert.equal(clearedFence.effect.text, "");
+  assert.notEqual(clearedFence.vim.register.text, "OLD");
   assert.equal(ex("‸" + fence, "%s/one/ONE/g", { vim: armed() }).doc, fence);
   assert.equal(ex("‸" + fence, "%s/one/ONE/g", { vim: armed() }).effect, null);
   assert.equal(ex("‸alpha\nbeta\ngamma\n", "%d").doc, "");
   const substituted = ex(fence.slice(0, body) + "‸" + fence.slice(body), "s/one/ONE/");
   assert.equal(substituted.doc, "Above.\n\n```js\nONE\ntwo\n```\n\nAfter.\n");
+});
+
+test("a visual delete that holds whole fences removes them", () => {
+  const note = (id, text) => `\`\`\`comment ${id}\n:: 0\n@2026-10-05T16:00:00.000Z qa\n${text}\n\`\`\`\n`;
+  const doc = `## Kept\n\nStay {c9}here{/c9}.\n\n## Gone\n\nDrop this.\n\n${note("c1", "One")}${note("c2", "Two")}`;
+  const gone = doc.indexOf("## Gone");
+  const marked = `${doc.slice(0, gone)}«${doc.slice(gone)}‸`;
+  const visual = run(marked, ["d"], { mode: "visual" });
+  assert.equal(visual.vim.mode, "normal");
+  assert.equal(visual.doc, "## Kept\n\nStay {c9}here{/c9}.\n\n");
+  assert.equal(visual.doc.includes("```"), false);
+  assert.equal(visual.doc.includes("Gone"), false);
+  const effect = visual.steps[visual.steps.length - 1].effect;
+  assert.equal(effect.type, "splice");
+  assert.equal(effect.text, "");
+  assert.equal(effect.from, gone);
+  assert.equal(effect.to, doc.length);
+  const stored = insert(createState(doc, effect.to, effect.from), "", false, false, true);
+  assert.equal(stored.refused, undefined);
+  assert.equal(stored.doc, visual.doc);
+  assert.equal(commentStorageReason(doc, stored.changes), null);
+
+  const into = doc.indexOf(":: 0");
+  const partial = run(`${doc.slice(0, gone)}«${doc.slice(gone, into)}‸${doc.slice(into)}`, ["d"], { mode: "visual" });
+  assert.equal(partial.doc, doc);
+  assert.equal(partial.vim.mode, "visual");
+  assert.equal(partial.steps[partial.steps.length - 1].effect, null);
+  const cut = insert(createState(doc, into, gone), "", false, false, true);
+  assert.equal(commentStorageReason(doc, [{ from: gone, to: into, inserted: "" }]), "changes a comment fence");
+  assert.equal(cut.refused, undefined);
+
+  const line = run(marked, ["d"], { mode: "visual-line", raw: true });
+  assert.equal(line.vim.mode, "normal");
+  assert.equal(line.doc.includes("```comment"), false);
+  assert.equal(line.doc.includes("## Gone"), false);
+  assert.equal(line.doc.startsWith("## Kept\n\nStay {c9}here{/c9}.\n"), true);
+  const lineEffect = line.steps[line.steps.length - 1].effect;
+  const lineStored = insert(createState(doc, lineEffect.to, lineEffect.from), "", false, false, true);
+  assert.equal(lineStored.doc, line.doc);
+  assert.equal(commentStorageReason(doc, lineStored.changes), null);
+
+  const code = "Above.\n\n```js\none\ntwo\n```\n\nAfter.\n";
+  const held = run(`«${code}‸`, ["d"], { mode: "visual" });
+  assert.equal(held.doc, "");
+  assert.equal(held.vim.mode, "normal");
+  const mid = code.indexOf("one");
+  const stopped = run(`«${code.slice(0, mid)}‸${code.slice(mid)}`, ["d"], { mode: "visual" });
+  assert.equal(stopped.doc, code);
+  assert.equal(stopped.vim.mode, "visual");
+  assert.equal(stopped.steps[stopped.steps.length - 1].effect, null);
 });
 
 test("a character taken from a text fence leaves that character out and a body line yanks only that line", () => {

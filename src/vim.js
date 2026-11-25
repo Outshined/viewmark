@@ -3578,15 +3578,18 @@ function vimLinesCovered(doc, cursor, raw, from, to) {
   return count;
 }
 
-// More than one vim line that cuts into a fence or a table. Text on both sides
-// of a table holds that table, so the splice is one edit.
-function crossesFenceOrTable(doc, cursor, raw, from, to) {
+// More than one vim line that cuts into a fence or a table. A deletion that
+// holds each fence or table it meets is one edit. Text on both sides of a
+// table holds that table, so that splice is one edit too.
+function crossesFenceOrTable(doc, cursor, raw, from, to, inserted) {
   if (!Number.isInteger(from) || !Number.isInteger(to) || from >= to) return false;
   if (vimLinesCovered(doc, cursor, raw, from, to) < 2) return false;
   const spans = structureList(doc);
+  const deletion = inserted === "";
   let hit = null;
   for (const span of spans) {
     if (from >= span.end || to <= span.start) continue;
+    if (deletion && from <= span.start && to >= span.end) continue;
     if (span.table && from < span.start && to > span.end) continue;
     if (hit) return true;
     hit = span;
@@ -3598,7 +3601,8 @@ function crossesFenceOrTable(doc, cursor, raw, from, to) {
 function refuseCross(prior, doc, cursor, raw, result) {
   const effect = result && result.effect;
   if (!effect || effect.type !== "splice") return result;
-  if (!crossesFenceOrTable(doc, cursor, raw, effect.from, effect.to)) return result;
+  const inserted = typeof effect.text === "string" ? effect.text : "";
+  if (!crossesFenceOrTable(doc, cursor, raw, effect.from, effect.to, inserted)) return result;
   return pack("full", true, clearInput(prior), null);
 }
 

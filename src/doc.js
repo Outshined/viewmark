@@ -7205,10 +7205,13 @@ function lineAnchorFits(thread) {
 
 // A line range that no longer fits deletes that fence. A brace fence goes with
 // an empty interior, or when this edit already removed that thread's markers
-// and text. A pin does not. The blank line delete drops is the one in front
-// of the fence, the same line comment delete drops.
+// and text. A pin does not, unless this deletion holds the whole fence. The
+// blank line delete drops is the one in front of the fence, the same line
+// comment delete drops.
 function fenceRemovalAllowed(before, thread, from, to, inserted, originallyMarked) {
-  if (inserted !== "" || to !== thread.end) return false;
+  if (inserted !== "") return false;
+  if (from <= thread.start && to >= thread.end) return true;
+  if (to !== thread.end) return false;
   if (thread.pin) return false;
   if (thread.lines) return from === thread.start && !lineAnchorFits(thread);
   const blank = from + 1 === thread.start
