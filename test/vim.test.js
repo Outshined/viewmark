@@ -129,7 +129,7 @@ function run(start, keys, opts = {}) {
       cursor = next.cursor;
       anchor = next.anchor;
     } else if (effect.type === "backspace") {
-      const next = backspace(createState(doc, cursor, anchor));
+      const next = backspace(createState(doc, cursor, anchor), opts.raw === true);
       doc = next.doc;
       cursor = next.cursor;
       anchor = next.anchor;
@@ -165,7 +165,7 @@ function looseEnter(doc, cursor, raw) {
 function looseInsert(doc, cursor, key, raw) {
   if (key.ctrl || key.meta || key.alt) return null;
   if (key.key === "Backspace") {
-    const next = backspace(createState(doc, cursor, cursor));
+    const next = backspace(createState(doc, cursor, cursor), raw);
     return { doc: next.doc, cursor: next.cursor, anchor: next.cursor };
   }
   if (key.key === "Delete") {

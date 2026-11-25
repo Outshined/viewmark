@@ -3947,7 +3947,7 @@ function freshState(doc, cursor, anchor, raw, vim) {
 }
 
 function applyBackspace(state) {
-  const next = backspace(createState(state.doc, state.cursor, state.cursor));
+  const next = backspace(createState(state.doc, state.cursor, state.cursor), state.raw);
   if (!next || next.refused || typeof next.doc !== "string") return;
   state.doc = next.doc;
   state.cursor = next.cursor;

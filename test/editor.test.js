@@ -2411,6 +2411,63 @@ test("collapsed caret removes a blank line and keeps a joining newline", () => {
   assert.equal(delBreak.cursor, 5);
 });
 
+test("backspace of the last character on a joined line keeps the space", () => {
+  const kept = backspace(createState("hello\nw\n", 7));
+  assert.equal(kept.doc, "hello \n");
+  assert.equal(kept.cursor, 6);
+  assert.equal(insert(kept, "x").doc, "hello x\n");
+
+  const end = backspace(createState("hello\nw", 7));
+  assert.equal(end.doc, "hello ");
+  assert.equal(end.cursor, 6);
+  assert.equal(insert(end, "x").doc, "hello x");
+
+  const earlier = backspace(createState("hello\nwo\n", 8));
+  assert.equal(earlier.doc, "hello\nw\n");
+  assert.equal(earlier.cursor, 7);
+  const mid = backspace(createState("hello\nworld\n", 7));
+  assert.equal(mid.doc, "hello\norld\n");
+  assert.equal(mid.cursor, 6);
+  const before = backspace(createState("hello\nw\n", 6));
+  assert.equal(before.doc, "hellow\n");
+  assert.equal(before.cursor, 5);
+
+  const spaced = backspace(createState("hello w\n", 7));
+  assert.equal(spaced.doc, "hello \n");
+  assert.equal(spaced.cursor, 6);
+
+  const chain = backspace(createState("alpha\nbeta\nw\n", 12));
+  assert.equal(chain.doc, "alpha\nbeta \n");
+  assert.equal(chain.cursor, 11);
+  const apart = backspace(createState("hello\nw\n\nnext\n", 7));
+  assert.equal(apart.doc, "hello \n\nnext\n");
+  assert.equal(apart.cursor, 6);
+  const gap = backspace(createState("hello\n\nw\n", 8));
+  assert.equal(gap.doc, "hello\n\n\n");
+  assert.equal(gap.cursor, 7);
+
+  assert.equal(backspace(createState("- hello\nw\n", 9)).doc, "- hello \n");
+  assert.equal(backspace(createState("> hello\nw\n", 9)).doc, "> hello \n");
+  assert.equal(backspace(createState("1. hello\nw\n", 10)).doc, "1. hello \n");
+  assert.equal(backspace(createState("- [ ] hello\nw\n", 13)).doc, "- [ ] hello \n");
+
+  assert.equal(backspace(createState("hello  \nw\n", 9)).doc, "hello  \n\n");
+  assert.equal(backspace(createState("hello\\\nw\n", 8)).doc, "hello\\\n\n");
+  assert.equal(backspace(createState("# hello\nw\n", 9)).doc, "# hello\n\n");
+  assert.equal(backspace(createState("    hello\n    w\n", 15)).doc, "    hello\n    \n");
+
+  const crlf = backspace(createState("hello\r\nw\r\n", 9));
+  assert.equal(crlf.doc, "hello \r\n");
+  assert.equal(crlf.cursor, 6);
+  const crlfOn = backspace(createState("hello\r\nw\r\n", 8));
+  assert.equal(crlfOn.doc, "hello \r\n");
+  assert.equal(crlfOn.cursor, 6);
+
+  const source = backspace(createState("hello\nw\n", 7), true);
+  assert.equal(source.doc, "hello\n\n");
+  assert.equal(source.cursor, 6);
+});
+
 test("T-backspace-atom", () => {
   // The caret on the newline after the last row is inside the atom, so backspace
   // deletes one source character.

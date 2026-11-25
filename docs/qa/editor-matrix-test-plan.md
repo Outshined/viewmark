@@ -58,7 +58,7 @@ Backspace.
 - R30 `[U]` `[T backspace at the visual start of a line joins it upward]` With the caret on an empty line, Backspace removes that line, and the caret is drawn at the end of the line above. At the start of the file it does nothing `[T collapsed caret removes a blank line and keeps a joining newline]`.
   - A line drawn empty counts as empty: one that holds only spaces, tabs, or a `\r`, or a line of spaces inside a paragraph that the dialect draws as an empty visual line `[D16]`.
   - The end of a line is before its hidden trailing markers `[D17]`.
-- R31 `[T backspace at the visual start of a line joins it upward]` Otherwise Backspace deletes the one character before the caret. A soft newline, drawn as a space, is such a character `[T wrapped paragraph maps the joining space and edits at that newline]`.
+- R31 `[T backspace at the visual start of a line joins it upward]` Otherwise Backspace deletes the one character before the caret. A soft newline, drawn as a space, is such a character `[T wrapped paragraph maps the joining space and edits at that newline]`. Backspace of the only character on a line that newline joins leaves the newline as a space `[T backspace of the last character on a joined line keeps the space]`.
 - R32 `[D5]` Backspace directly after a list, task, or quote marker, with nothing between the marker and the caret, removes one marker:
   - a task item's `[ ] ` or `[x] ` goes first, then its list marker `[D19]`;
   - a top-level item's marker;

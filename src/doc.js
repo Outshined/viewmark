@@ -6786,6 +6786,45 @@ function hidesBreak(doc, line) {
   return mode.kind === "quote" || mode.kind === "li" || mode.kind === "ol";
 }
 
+// The newline is the space joinParts draws between two lines of one block.
+function paintedJoinSpace(doc, newlineAt) {
+  if (newlineAt < 0 || newlineAt >= doc.length || doc[newlineAt] !== "\n") return false;
+  const blocks = plan(doc, newlineAt).blocks;
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i];
+    if (!block || block.start > newlineAt || block.end < newlineAt) continue;
+    const parts = block.parts || [];
+    for (let p = 0; p < parts.length; p += 1) {
+      const part = parts[p];
+      if (part && part.type === "run" && part.text === " " && part.start === newlineAt && part.end === newlineAt + 1) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// That space is the newline in front of this line. Deleting the line's only
+// character would make the next line blank, and the space would disappear.
+// The newline becomes a space and the character goes, so the paragraph still
+// ends on the space that was drawn. A line with more text keeps the newline.
+function joinedSpaceBackspace(doc, cursor) {
+  if (cursor <= 0 || cursor > doc.length) return null;
+  const line = sourceLine(doc, cursor - 1);
+  const cr = line.newline && line.end > line.start && doc[line.end - 1] === "\r" ? 1 : 0;
+  const textEnd = line.end - cr;
+  if (textEnd !== line.start + 1) return null;
+  if (cursor !== textEnd && cursor !== line.end) return null;
+  const ch = doc[line.start];
+  if (ch === "\n" || ch === "\r") return null;
+  if (line.start === 0 || doc[line.start - 1] !== "\n") return null;
+  const newlineAt = line.start - 1;
+  if (!paintedJoinSpace(doc, newlineAt)) return null;
+  let from = newlineAt;
+  if (from > 0 && doc[from - 1] === "\r") from -= 1;
+  return { from, to: textEnd, text: " ", caret: from + 1 };
+}
+
 // from is the hidden marker. begin can sit earlier, on a syntax space that
 // shares the trailing run snapBreak treats as the marker start.
 function hiddenBreak(doc, line) {
@@ -6814,7 +6853,7 @@ function markerStaysHidden(doc, line, hide) {
   return contentBreakHide(line.text + tail) >= tail.length + hide;
 }
 
-export function backspace(state) {
+export function backspace(state, raw) {
   if (state.anchor !== state.cursor) return deleteSelection(state);
   if (state.cursor <= 0) return state;
   const doc = state.doc;
@@ -6845,6 +6884,14 @@ export function backspace(state) {
   }
   const pad = paragraphPadBackspace(doc, state.cursor);
   if (pad) return snapBreak(applySplice(state, pad.from, pad.to, "", pad.caret));
+  // Source view shows the newline, so deleting the character leaves it.
+  if (raw !== true) {
+    const kept = joinedSpaceBackspace(doc, state.cursor);
+    if (kept) {
+      const next = snapBreak(applySplice(state, kept.from, kept.to, kept.text, kept.caret));
+      if (next && next.refused == null) return next;
+    }
+  }
   const from = state.cursor > 1 && state.doc[state.cursor - 1] === "\n" && state.doc[state.cursor - 2] === "\r" ? state.cursor - 2 : state.cursor - 1;
   return snapBreak(applySplice(state, from, state.cursor, "", from));
 }
