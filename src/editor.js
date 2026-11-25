@@ -4039,6 +4039,8 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
   // generation lets the 200 ms window follow a caret a later edit has moved.
   let retainedCaret = null;
   let retainGeneration = 0;
+  // A drag released under the last drawn block, holding trailing comment fences.
+  let fenceTailSelection = false;
   // A remote insert above the first block. Firefox puts the collapsed caret back
   // at its old offset, and addRange does not move a caret that is already there.
   // The lock uses the shifted offset. This keeps the drawn caret on that offset
@@ -5587,6 +5589,12 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     if (vimOn && vimMode === "visual-line" && state.anchor !== state.cursor && selectionCollapsed(sel)) {
       goalX = keptX;
       placeCaret();
+      return;
+    }
+    // The drawn range stops on the last glyph. The drag already holds the
+    // fences after it, so this echo must not drop that end.
+    if (paintedShortOfFenceTail(next)) {
+      goalX = keptX;
       return;
     }
     state = { ...state, anchor: next.anchor, cursor: next.cursor };
@@ -13887,6 +13895,7 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     remoteCaret = null;
     retainedCaret = null;
     whitespaceCaret = null;
+    fenceTailSelection = false;
     if (beginHandleDrag(event)) return;
     if (beginPinDrag(event)) return;
     didDrag = false;
@@ -13956,9 +13965,50 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     return placedOffset(event, offset);
   }
 
+  // Comment fences after the last drawn block have no glyphs. The run is the
+  // fences at the end of the file, with only breaks between them.
+  function trailingCommentRunStart(doc) {
+    const text = typeof doc === "string" ? doc : "";
+    const threads = commentThreads(text)
+      .filter((thread) => Number.isInteger(thread.start) && Number.isInteger(thread.end))
+      .sort((a, b) => a.start - b.start || a.end - b.end);
+    if (threads.length === 0) return null;
+    const last = threads[threads.length - 1];
+    let after = last.end;
+    while (after < text.length && (text[after] === "\n" || text[after] === "\r")) after += 1;
+    if (after < text.length) return null;
+    let start = last.start;
+    for (let i = threads.length - 2; i >= 0; i -= 1) {
+      const gap = text.slice(threads[i].end, start);
+      if (!/^[\n\r]*$/.test(gap)) break;
+      start = threads[i].start;
+    }
+    return start;
+  }
+
+  // The drawn selection ends on the last glyph. A stored end on the fences,
+  // or on the hidden marker where that drag started, stays.
+  function paintedShortOfFenceTail(next) {
+    if (!fenceTailSelection) return false;
+    if (sourceMode || vimMode !== "visual" || state.cursor !== state.doc.length || state.anchor === state.cursor) {
+      fenceTailSelection = false;
+      return false;
+    }
+    if (!next || next.anchor === next.cursor) return true;
+    const lo = Math.min(next.anchor, next.cursor);
+    const hi = Math.max(next.anchor, next.cursor);
+    if (hi > state.cursor) return false;
+    if (lo === state.anchor) return hi < state.cursor;
+    const [start, end] = lineSpan(state.doc, state.anchor);
+    const marker = markerLength(state.doc.slice(start, end));
+    return state.anchor === start && marker > 0 && lo === start + marker && hi <= state.cursor;
+  }
+
   // The farther of the caret hit and the glyph under the pointer, in the
   // drag's direction. A nearer caret hit must not hide the glyph. A range
-  // that already reaches it stays.
+  // that already reaches it stays. A forward drag released under the last
+  // drawn block holds the comment fences after that block, and the hidden
+  // marker on the line where the drag started.
   function dragRelease(mapped, event) {
     if (!mapped) return mapped;
     const detail = event && event.detail ? event.detail : 1;
@@ -13973,10 +14023,23 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
       if (Math.abs(next) <= Math.abs(current - mapped.anchor)) return current;
       return candidate;
     };
+    let anchor = mapped.anchor;
     let release = farther(pressOffset(event), mapped.cursor);
     release = farther(glyphPointerOffset(event), release);
-    if (release === mapped.cursor) return mapped;
-    return { anchor: mapped.anchor, cursor: release };
+    let holdTail = false;
+    if (!sourceMode && belowLastBlock(event) && release > anchor) {
+      const runAt = trailingCommentRunStart(state.doc);
+      if (runAt != null && anchor <= runAt) {
+        const [start, end] = lineSpan(state.doc, anchor);
+        const marker = markerLength(state.doc.slice(start, end));
+        if (marker > 0 && anchor === start + marker) anchor = start;
+        if (release < state.doc.length) release = state.doc.length;
+        holdTail = release === state.doc.length;
+      }
+    }
+    fenceTailSelection = holdTail;
+    if (release === mapped.cursor && anchor === mapped.anchor) return mapped;
+    return { anchor, cursor: release };
   }
 
   // Same-line release does not render, so the browser selection stays short
