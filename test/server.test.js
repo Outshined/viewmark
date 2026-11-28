@@ -44,11 +44,11 @@ function getRaw(port, requestPath) {
   });
 }
 
-function get(port, requestPath) {
+function get(port, requestPath, hostname = "127.0.0.1") {
   return new Promise((resolve, reject) => {
     const req = http.request(
       {
-        hostname: "127.0.0.1",
+        hostname,
         port,
         path: requestPath,
         method: "GET",
@@ -69,6 +69,16 @@ function get(port, requestPath) {
     req.on("error", reject);
     req.end();
   });
+}
+
+function otherIPv4() {
+  const groups = os.networkInterfaces();
+  for (const name of Object.keys(groups)) {
+    for (const item of groups[name] || []) {
+      if (item.family === "IPv4" && item.internal === false) return item.address;
+    }
+  }
+  return null;
 }
 
 function close(server) {
@@ -244,6 +254,23 @@ function closed(target) {
     target.addEventListener("close", () => resolve(), { once: true });
   });
 }
+
+test("hub listens on every IPv4 interface", async () => {
+  const server = await start(0);
+  try {
+    const bound = server.address();
+    assert.equal(bound.address, "0.0.0.0");
+    const local = await get(bound.port, "/");
+    assert.equal(local.status, 200);
+    const remote = otherIPv4();
+    if (remote) {
+      const page = await get(bound.port, "/", remote);
+      assert.equal(page.status, 200, remote);
+    }
+  } finally {
+    await close(server);
+  }
+});
 
 test("T-index", async () => {
   await withServer(async (port) => {

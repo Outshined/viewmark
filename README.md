@@ -28,7 +28,7 @@ From this directory:
 node cli.js serve
 ```
 
-The hub listens on `127.0.0.1:8765`. Its state directory defaults to `state` beside `cli.js`. To keep state somewhere else, pass that directory:
+The hub listens on `0.0.0.0:8765`. Its state directory defaults to `state` beside `cli.js`. To keep state somewhere else, pass that directory:
 
 ```
 node cli.js serve /path/to/state
@@ -36,7 +36,7 @@ node cli.js serve /path/to/state
 
 `--port` changes the port. `viewmark help` prints the commands and the exit codes. It does not need a running hub.
 
-Open `http://127.0.0.1:8765/` and enter a name. That name is the label stored on edits, comments, and tickets. It is not an account, and it is not a password.
+Open `http://127.0.0.1:8765/` on this machine, or this machine's address on port 8765 from another machine, and enter a name. That name is the label stored on edits, comments, and tickets. It is not an account, and it is not a password.
 
 ## Repos
 
