@@ -4224,8 +4224,6 @@ function runChange(state, change, escape) {
     feedKeys(state, keys);
     const n = change.count == null ? 1 : change.count;
     const log = change.log || [];
-    // Escape leaves the caret on the last glyph i inserted. The next play appends after it.
-    if (change.enter === "i" && log.length > 0) moveArrow(state, "right");
     for (let i = 0; i < n; i += 1) playLog(state, log);
     // An empty i inserts nothing. A second Escape would step back one glyph.
     if (stop && change.enter === "i" && log.length === 0) {

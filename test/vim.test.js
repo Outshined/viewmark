@@ -4391,16 +4391,16 @@ test("a count before dot replaces the stored count and the next dot keeps it (ti
   assert.equal(capped.doc, "");
 });
 
-test("i repeats append after the parked glyph, and 2. writes the chunk twice (ticket py7xfb9e)", () => {
+test("i repeats before the caret, and 2. writes the chunk twice (ticket py7xfb9e)", () => {
   const once = run("‸x", ["i", "a", "b", "Escape", "."], { type: true });
-  assert.equal(once.doc, "ababx");
-  assert.equal(once.show, "aba‸bx");
+  assert.equal(once.doc, "aabbx");
+  assert.equal(once.show, "aa‸bbx");
   assert.equal(once.vim.change.insert, "repeat");
   assert.equal(once.vim.change.enter, "i");
   assert.equal(once.vim.change.count, null);
   const two = run("‸x", ["i", "a", "b", "Escape", "2", "."], { type: true });
-  assert.equal(two.doc, "abababx");
-  assert.equal(two.show, "ababa‸bx");
+  assert.equal(two.doc, "aababbx");
+  assert.equal(two.show, "aaba‸bbx");
   assert.equal(two.vim.change.count, 2);
   const counted = run("‸x", ["3", "i", "a", "b", "Escape"], { type: true });
   assert.equal(counted.doc, "abababx");
@@ -4408,13 +4408,16 @@ test("i repeats append after the parked glyph, and 2. writes the chunk twice (ti
   assert.equal(counted.vim.change.count, 3);
   assert.equal(counted.steps.at(-1).effect.group, true);
   const repeated = run("‸x", ["3", "i", "a", "b", "Escape", "."], { type: true });
-  assert.equal(repeated.doc, "ababababababx");
-  assert.equal(repeated.show, "abababababa‸bx");
+  assert.equal(repeated.doc, "ababaabababbx");
+  assert.equal(repeated.show, "ababaababa‸bbx");
   assert.equal(Object.hasOwn(repeated.steps.at(-1).effect, "group"), false);
   const replaced = run("‸x", ["3", "i", "a", "b", "Escape", "2", "."], { type: true });
-  assert.equal(replaced.doc, "abababababx");
-  assert.equal(replaced.show, "ababababa‸bx");
+  assert.equal(replaced.doc, "ababaababbx");
+  assert.equal(replaced.show, "ababaaba‸bbx");
   assert.equal(replaced.vim.change.count, 2);
+  const moved = run("a‸bcd", ["i", "X", "Escape", "l", "l", "."], { type: true });
+  assert.equal(moved.doc, "aXbXcd");
+  assert.equal(moved.show, "aXb‸Xcd");
 });
 
 test("dot repeats the newline Enter inserted", () => {
@@ -4423,19 +4426,19 @@ test("dot repeats the newline Enter inserted", () => {
   assert.equal(once.show, "al\n\n‸pha beta\n");
   assert.deepEqual(once.vim.change.log.map((entry) => entry.t), ["enter"]);
   const again = run(once.show, ["."], { type: true, vim: once.vim });
-  assert.equal(again.doc, "al\n\np\n\nha beta\n");
+  assert.equal(again.doc, "al\n\n\npha beta\n");
   const moved = run("zo‸om\n", ["."], { type: true, vim: once.vim });
-  assert.equal(moved.doc, "zoo\n\nm\n");
+  assert.equal(moved.doc, "zo\n\nom\n");
   const typed = run("al‸pha\n", ["i", "Enter", "x", "Escape"], { type: true });
   assert.equal(typed.doc, "al\n\nxpha\n");
   const both = run("zo‸om\n", ["."], { type: true, vim: typed.vim });
-  assert.equal(both.doc, "zoo\n\nxm\n");
+  assert.equal(both.doc, "zo\n\nxom\n");
 });
 
 test("an insert log replays backspace, and an empty i inserts nothing (ticket py7xfb9e)", () => {
   const logged = run("‸x", ["i", "a", "b", "Backspace", "c", "Escape", "."], { type: true });
-  assert.equal(logged.doc, "acacx");
-  assert.equal(logged.show, "aca‸cx");
+  assert.equal(logged.doc, "aaccx");
+  assert.equal(logged.show, "aa‸ccx");
   assert.deepEqual(logged.vim.change.log.map((entry) => entry.t === "text" ? entry.text : entry.t), ["a", "b", "bs", "c"]);
   const empty = run("ab‸c", ["i", "Escape", "."], { type: true });
   assert.equal(empty.doc, "abc");
@@ -4447,12 +4450,12 @@ test("an insert log replays backspace, and an empty i inserts nothing (ticket py
 
 test("a repeat plays arrows and a nested ctrl-o change inside the insert log (ticket py7xfb9e)", () => {
   const arrow = run("‸z", ["i", "a", "b", "ArrowLeft", "c", "Escape", "."], { type: true });
-  assert.equal(arrow.doc, "acacbbz");
-  assert.equal(arrow.show, "aca‸cbbz");
+  assert.equal(arrow.doc, "aacbcbz");
+  assert.equal(arrow.show, "aa‸cbcbz");
   assert.equal(arrow.vim.change.log.some((entry) => entry.t === "left"), true);
   const nested = run("‸xyz", ["i", "a", { key: "o", ctrl: true }, "x", "b", "Escape", "."], { type: true });
-  assert.equal(nested.doc, "ababz");
-  assert.equal(nested.show, "aba‸bz");
+  assert.equal(nested.doc, "aabyz");
+  assert.equal(nested.show, "aa‸byz");
   assert.equal(nested.vim.change.log[1].t, "edit");
   assert.equal(nested.vim.change.log[1].change.nested, true);
   assert.equal(nested.vim.change.log[1].change.insert, null);
@@ -4570,7 +4573,7 @@ test("a motion, a yank, a search, and a colon command leave the remembered chang
 test("dot in insert is a period, and dot in visual leaves the highlight (ticket py7xfb9e)", () => {
   const inserted = run("‸x", ["i", ".", "Escape", "."], { type: true });
   assert.equal(inserted.doc, "..x");
-  assert.equal(inserted.show, ".‸.x");
+  assert.equal(inserted.show, "‸..x");
   assert.deepEqual(inserted.vim.change.log, [{ t: "text", text: "." }]);
   const visual = run("‸abcdef", ["v", "l", "."], { type: true });
   assert.equal(visual.vim.mode, "visual");

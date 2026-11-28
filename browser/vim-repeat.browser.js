@@ -50,17 +50,17 @@ test("dot repeats x, an insert, and dd on a rendered paragraph (ticket py7xfb9e)
   assert.equal((await hub.show("insert.md")).text, "abx\n");
   await page.key(".");
   await page.quiet();
-  assert.equal((await hub.show("insert.md")).text, "ababx\n");
+  assert.equal((await hub.show("insert.md")).text, "aabbx\n");
 
   await openAt(page, hub, "lines.md", "alpha\n\nbeta\n\ngamma\n");
   await page.key("d");
   await page.key("d");
   await page.quiet();
-  // A rendered line delete stops on the paragraph newline and leaves the gap.
-  assert.equal((await hub.show("lines.md")).text, "\nbeta\n\ngamma\n");
+  // dd deletes the paragraph and the blank line under it.
+  assert.equal((await hub.show("lines.md")).text, "beta\n\ngamma\n");
   await page.key(".");
   await page.quiet();
-  assert.equal((await hub.show("lines.md")).text, "beta\n\ngamma\n");
+  assert.equal((await hub.show("lines.md")).text, "gamma\n");
 });
 
 test("dot repeats the newline Enter inserted", async (t) => {
@@ -77,5 +77,5 @@ test("dot repeats the newline Enter inserted", async (t) => {
   await page.quiet();
   await page.key(".");
   await page.quiet();
-  assert.equal((await hub.show("break.md")).text, "al\n\npha b\n\neta\n");
+  assert.equal((await hub.show("break.md")).text, "al\n\npha \n\nbeta\n");
 });
