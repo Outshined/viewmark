@@ -2442,6 +2442,14 @@ test("backspace of the last character on a joined line keeps the space", () => {
   const apart = backspace(createState("hello\nw\n\nnext\n", 7));
   assert.equal(apart.doc, "hello \n\nnext\n");
   assert.equal(apart.cursor, 6);
+  const between = "Before.\n\nhello\nw\n\nAfter.\n";
+  const betweenAt = between.indexOf("\nw") + 2;
+  const keptBetween = backspace(createState(between, betweenAt));
+  assert.equal(keptBetween.doc, "Before.\n\nhello \n\nAfter.\n");
+  assert.equal(keptBetween.cursor, betweenAt - 1);
+  assert.equal(insert(keptBetween, "x").doc, "Before.\n\nhello x\n\nAfter.\n");
+  const onLetter = backspace(createState(between, betweenAt - 1));
+  assert.equal(onLetter.doc, "Before.\n\nhellow\n\nAfter.\n");
   const gap = backspace(createState("hello\n\nw\n", 8));
   assert.equal(gap.doc, "hello\n\n\n");
   assert.equal(gap.cursor, 7);
