@@ -3013,6 +3013,36 @@ function markerLength(line) {
   return listMarkerLength(line);
 }
 
+// A list or quote marker. A heading's hashes are not one: Backspace there joins.
+function listOrQuoteMarker(text) {
+  if (typeof text !== "string" || text.length === 0) return 0;
+  if (text.startsWith("> ")) return markerLength(text);
+  return listMarkerLength(text);
+}
+
+// A press on the bullet, the number, or the quote bar lands after that marker.
+function markerPress(doc, offset) {
+  if (typeof doc !== "string" || !Number.isFinite(offset)) return offset;
+  if (offsetInFence(doc, offset)) return offset;
+  const [start, end] = lineSpan(doc, offset);
+  const mark = listOrQuoteMarker(doc.slice(start, end));
+  if (mark <= 0) return offset;
+  if (offset < start || offset >= start + mark) return offset;
+  return start + mark;
+}
+
+// The caret on the first glyph of a rendered list or quote is already past the
+// marker. Backspace there removes it. A heading and a plain line still snap to
+// the source line start, and a caret on the marker itself stays there.
+function backwardDeleteOffset(doc, mapped) {
+  const [start, end] = lineSpan(doc, mapped);
+  if (!(mapped > start)) return start;
+  if (offsetInFence(doc, mapped)) return start;
+  const mark = listOrQuoteMarker(doc.slice(start, end));
+  if (mark <= 0) return start;
+  return Math.min(mapped, start + mark);
+}
+
 function plainListItem(line) {
   if (line.startsWith("> ")) return false;
   return listMarkerLength(line) > 0;
@@ -11840,14 +11870,15 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
 
   // A rendered line hides its marker, so the caret at the visual start is not
   // the source line start. Snap there so backspace deletes the preceding newline.
+  // A list or quote is already past its marker, and Backspace removes that.
   function prepareBackwardDelete() {
     const caret = collapsedCaret();
     if (caret && atVisualLineStart(caret.node, caret.offset)) {
       const mapped = mapOffset(caret.node, caret.offset);
       if (Number.isFinite(mapped)) {
-        const start = lineSpan(state.doc, mapped)[0];
-        if (start !== state.cursor || start !== state.anchor) {
-          state = { ...state, anchor: start, cursor: start };
+        const next = backwardDeleteOffset(state.doc, mapped);
+        if (next !== state.cursor || next !== state.anchor) {
+          state = { ...state, anchor: next, cursor: next };
         }
       }
     }
@@ -14399,8 +14430,9 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
       return;
     }
     if (!keepCurrent) clearCurrentComment();
-    const offset = stored != null ? stored : pointOffset(event);
-    if (offset == null) return;
+    const hitOffset = stored != null ? stored : pointOffset(event);
+    if (hitOffset == null) return;
+    const offset = sourceMode ? hitOffset : markerPress(state.doc, hitOffset);
     if (detail === 1) gestureHold = true;
     state = { ...state, anchor: offset, cursor: offset };
     if (!claimLines(offset, offset)) {

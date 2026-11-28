@@ -6159,6 +6159,121 @@ test("backspace at the visual start of a line joins it upward", () => {
   }
 });
 
+test("backspace at the visual start of a rendered list or quote removes the marker", () => {
+  const mounted = mountEditor();
+  globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
+  const press = () => {
+    mounted.listeners.beforeinput({
+      inputType: "deleteContentBackward",
+      preventDefault() {},
+    });
+  };
+  const caret = (node, offset) => {
+    globalThis.window.getSelection = () => ({
+      rangeCount: 1,
+      anchorNode: node,
+      anchorOffset: offset,
+      focusNode: node,
+      focusOffset: offset,
+      removeAllRanges() {},
+      addRange() {},
+      getRangeAt() {
+        return {
+          startContainer: node,
+          startOffset: offset,
+          endContainer: node,
+          endOffset: offset,
+          collapsed: true,
+        };
+      },
+    });
+  };
+  const text = (value) => mounted.findAll((node) => node.nodeType === 3 && node.textContent === value)[0];
+  const backspaceOn = (doc, cursor, value) => {
+    const view = createEditor(mounted.root, doc, cursor);
+    const node = text(value);
+    assert.ok(node, value);
+    caret(node, 0);
+    press();
+    const state = view.getState();
+    view.destroy();
+    return state;
+  };
+  try {
+    const first = backspaceOn("- alpha\n\nnext\n", 9, "alpha");
+    assert.equal(first.doc, "alpha\n\nnext\n");
+    assert.equal(first.cursor, 0);
+
+    const second = backspaceOn("- alpha\n- beta\n", 2, "beta");
+    assert.equal(second.doc, "- alpha\nbeta\n");
+    assert.equal(second.cursor, 8);
+
+    const nested = backspaceOn("- a\n  - child\n", 2, "child");
+    assert.equal(nested.doc, "- a\n- child\n");
+    assert.equal(nested.cursor, 6);
+
+    const ordered = backspaceOn("one\n1. alpha\n", 0, "alpha");
+    assert.equal(ordered.doc, "one\nalpha\n");
+    assert.equal(ordered.cursor, 4);
+
+    const quote = backspaceOn("one\n> quote\n", 0, "quote");
+    assert.equal(quote.doc, "one\nquote\n");
+    assert.equal(quote.cursor, 4);
+
+    const before = backspaceOn("one\n- alpha\n", 4, "- alpha");
+    assert.equal(before.doc, "one- alpha\n");
+    assert.equal(before.cursor, 3);
+  } finally {
+    mounted.restore();
+  }
+});
+
+test("a click on a list or quote marker lands after it", () => {
+  const mounted = mountEditor();
+  globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
+  const saved = globalThis.document.caretPositionFromPoint;
+  const clickAt = (view, node, offset) => {
+    globalThis.document.caretPositionFromPoint = () => ({ offsetNode: node, offset });
+    pressPoint(mounted, node, 4, 12);
+    return view.getState();
+  };
+  try {
+    const bullet = createEditor(mounted.root, "x\n\n- alpha\n", 5);
+    const dash = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "- alpha")[0];
+    assert.ok(dash);
+    assert.equal(mapOffset(dash, 0), 3);
+    const landed = clickAt(bullet, dash, 0);
+    assert.equal(landed.doc, "x\n\n- alpha\n");
+    assert.equal(landed.cursor, 5);
+    assert.equal(landed.anchor, 5);
+    bullet.destroy();
+
+    const rendered = createEditor(mounted.root, "x\n\n- alpha\n", 0);
+    const line = mounted.findAll((node) => node.classList && node.classList.contains("md-li") && !node.classList.contains("md-raw"))[0];
+    assert.ok(line);
+    assert.equal(line.textContent, "alpha");
+    assert.equal(clickAt(rendered, line, 0).cursor, 5);
+    rendered.destroy();
+
+    const quote = createEditor(mounted.root, "x\n\n> alpha\n", 0);
+    const bar = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "alpha")[0];
+    assert.ok(bar);
+    assert.equal(clickAt(quote, bar, 0).cursor, mapOffset(bar, 0));
+    quote.destroy();
+
+    const heading = createEditor(mounted.root, "x\n\n# Title\n", 0);
+    const title = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "Title")[0];
+    assert.ok(title);
+    const hashes = mapOffset(title, 0);
+    assert.equal(clickAt(heading, title, 0).cursor, hashes);
+    heading.destroy();
+  } finally {
+    if (saved === undefined) delete globalThis.document.caretPositionFromPoint;
+    else globalThis.document.caretPositionFromPoint = saved;
+    mounted.restore();
+  }
+});
+
 test("enter on a list item continues that item", () => {
   const mounted = mountEditor();
   const press = (inputType, data) => {
