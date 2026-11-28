@@ -733,9 +733,10 @@ function smallWords(doc) {
   return found;
 }
 
-// An operator keeps the punctuation on the word. It stops where markdown
-// syntax starts, and that syntax is its own word, so cw leaves the marks.
-function editWords(doc) {
+// An operator on w uses the same runs as smallWords. A WORD operator runs
+// until whitespace. Either one stops at markdown syntax, and that syntax is
+// its own word, so cw leaves the marks and leaves a period after the word.
+function editWords(doc, big) {
   const text = typeof doc === "string" ? doc : "";
   const spans = syntaxSpans(text);
   const found = [];
@@ -756,11 +757,15 @@ function editWords(doc) {
     const start = index;
     if (span) {
       while (index < span.end && !/\s/.test(text[index])) index += 1;
-    } else {
+    } else if (big) {
       while (index < text.length && !/\s/.test(text[index])) {
         if (covering(index)) break;
         index += 1;
       }
+    } else {
+      const kind = keywordChar(text[index]);
+      index += 1;
+      while (index < text.length && !/\s/.test(text[index]) && keywordChar(text[index]) === kind && !covering(index)) index += 1;
     }
     if (index > start) found.push({ start, end: index });
   }
@@ -784,7 +789,7 @@ function stopIn(list, at, direction) {
 }
 
 function moveEnd(doc, cursor, count, forward, editing, big) {
-  const list = editing ? editWords(doc) : big ? words(doc) : smallWords(doc);
+  const list = editing ? editWords(doc, big) : big ? words(doc) : smallWords(doc);
   let at = cursor;
   for (let n = 0; n < count; n += 1) {
     let land = null;
@@ -812,7 +817,7 @@ function moveEnd(doc, cursor, count, forward, editing, big) {
 function moveWord(doc, cursor, count, forward, editing, big) {
   let at = cursor;
   const dir = forward ? 1 : -1;
-  const list = editing ? editWords(doc) : big ? null : smallWords(doc);
+  const list = editing ? editWords(doc, big) : big ? null : smallWords(doc);
   for (let n = 0; n < count; n += 1) {
     const next = list ? stopIn(list, at, dir) : wordStop(doc, at, dir);
     if (next === at) break;

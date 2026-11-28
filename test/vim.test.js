@@ -4948,17 +4948,17 @@ test("markdown syntax is a word boundary for edit commands (ticket 3pc2ayzj)", (
   assert.equal(run("__‸foo__\n", ["c", "w"]).doc, "____\n");
   assert.equal(run("~~‸foo~~\n", ["c", "w"]).doc, "~~~~\n");
   assert.equal(run("***‸both***\n", ["c", "w"]).doc, "******\n");
-  assert.equal(run("`‸a*b`\n", ["c", "w"]).doc, "``\n");
+  assert.equal(run("`‸a*b`\n", ["c", "w"]).doc, "`*b`\n");
   assert.equal(run("[‸foo](bar)\n", ["c", "w"]).doc, "[](bar)\n");
   assert.equal(run("foo**‸bar**\n", ["c", "w"]).doc, "foo****\n");
   assert.equal(run("# ‸Title\n", ["c", "w"]).doc, "# \n");
   assert.equal(run("> **‸q**\n", ["c", "w"]).doc, "> ****\n");
   assert.equal(run("- ‸item\n", ["c", "w"]).doc, "- \n");
-  assert.equal(run("‸2*3\n", ["c", "w"]).doc, "\n");
+  assert.equal(run("‸2*3\n", ["c", "w"]).doc, "*3\n");
   assert.equal(run("‸foo_bar\n", ["c", "w"]).doc, "\n");
-  assert.equal(run("‸don't stop\n", ["c", "w"]).show, "‸ stop\n");
-  assert.equal(run("‸alpha, beta\n", ["c", "w"]).show, "‸ beta\n");
-  assert.equal(run("say \\‸*hi\n", ["c", "w"]).doc, "say \\\n");
+  assert.equal(run("‸don't stop\n", ["c", "w"]).show, "‸'t stop\n");
+  assert.equal(run("‸alpha, beta\n", ["c", "w"]).show, "‸, beta\n");
+  assert.equal(run("say \\‸*hi\n", ["c", "w"]).doc, "say \\hi\n");
   assert.equal(run("**‸foo** bar\n", ["w"]).show, "**foo‸** bar\n");
   assert.equal(run("**‸foo** bar\n", ["e"]).show, "**fo‸o** bar\n");
   assert.equal(run("(‸foo) bar\n", ["w"]).show, "(foo‸) bar\n");
@@ -4967,13 +4967,13 @@ test("markdown syntax is a word boundary for edit commands (ticket 3pc2ayzj)", (
   assert.equal(run("(fo‸o) bar\n", ["B"]).show, "‸(foo) bar\n");
   assert.equal(run("(‸foo) bar\n", ["e"]).show, "(fo‸o) bar\n");
   assert.equal(run("(‸foo) bar\n", ["E"]).show, "(foo‸) bar\n");
-  assert.equal(run("(‸foo) bar\n", ["c", "w"]).show, "(‸ bar\n");
+  assert.equal(run("(‸foo) bar\n", ["c", "w"]).show, "(‸) bar\n");
   assert.equal(run("{c1}alp‸ha{/c1} beta\n", ["w"]).show, "{c1}alpha{/c1} ‸beta\n");
   assert.equal(run("{c1}alpha{/c1} ‸beta\n", ["b"]).show, "{c1}‸alpha{/c1} beta\n");
   assert.equal(run("{c1}‸alpha{/c1} beta\n", ["e"]).show, "{c1}alph‸a{/c1} beta\n");
   assert.equal(run("{c1}alp‸ha{/c1} beta\n", ["W"]).show, "{c1}alpha{/c1} ‸beta\n");
   assert.equal(run("**‸foo**\n", ["c", "w"], { raw: true }).doc, "****\n");
-  assert.equal(run("```\n**‸nope**\n```\n", ["c", "w"]).doc, "```\n**\n```\n");
+  assert.equal(run("```\n**‸nope**\n```\n", ["c", "w"]).doc, "```\n****\n```\n");
   assert.equal(run("**‸foo** bar\n", ["2", "c", "w"]).doc, "** bar\n");
   const again = run("**‸foo** **bar**\n", ["c", "w", "X", "Escape", "f", "b", "."], { type: true });
   assert.equal(again.doc, "**X** **X**\n");
@@ -4981,4 +4981,19 @@ test("markdown syntax is a word boundary for edit commands (ticket 3pc2ayzj)", (
   assert.equal(visual.doc, "**foo**\n");
   assert.equal(visual.show, "**«foo‸**\n");
   assert.equal(visual.vim.mode, "visual");
+});
+
+test("cw leaves the punctuation after a word", () => {
+  const between = "Before.\n\n‸word. next\n\nAfter.\n";
+  assert.equal(run(between, ["c", "w"]).show, "Before.\n\n‸. next\n\nAfter.\n");
+  assert.equal(run(between, ["d", "w"]).show, "Before.\n\n‸. next\n\nAfter.\n");
+  assert.equal(run(between, ["d", "e"]).show, "Before.\n\n‸. next\n\nAfter.\n");
+  assert.equal(run("Before.\n\nwo‸rd. next\n\nAfter.\n", ["c", "w"]).show, "Before.\n\nwo‸. next\n\nAfter.\n");
+  assert.equal(run("Before.\n\n‸hello.\n\nAfter.\n", ["c", "w"]).show, "Before.\n\n‸.\n\nAfter.\n");
+  assert.equal(run("wor‸d. next\n", ["d", "i", "w"]).show, "‸. next\n");
+  assert.equal(run("wor‸d. next\n", ["d", "a", "w"]).show, "‸. next\n");
+  assert.equal(run("‸word. next\n", ["c", "W"]).show, "‸ next\n");
+  assert.equal(run("‸foo-bar.\n", ["c", "w"]).show, "‸-bar.\n");
+  assert.equal(run("‸foo_bar.\n", ["c", "w"]).show, "‸.\n");
+  assert.equal(run("(f‸oo) bar\n", ["d", "i", "w"]).show, "(‸) bar\n");
 });
