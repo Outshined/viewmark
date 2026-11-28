@@ -6297,11 +6297,12 @@ export function markerSplice(doc, from, to) {
   return { from, to, text, caret: from + (marks[0][1] - marks[0][0]), whole: true };
 }
 
-function snapBreak(next) {
+function snapBreak(next, keepSpaceTail) {
   if (!next || next.refused || typeof next.doc !== "string") return next;
-  // A caret left on a hidden space, a backslash, or the newline of a visible
-  // line moves to the marker's first offset. The newline of a spaces-only
-  // break is itself a caret, so it stays.
+  // A caret inside a hidden space run, or on a backslash, moves to the marker's
+  // first offset. The newline of a spaces-only break is itself a caret, so it
+  // stays. keepSpaceTail is a one-character delete of the text after trailing
+  // spaces: that newline stays, so the next backspace deletes one space.
   const text = next.doc;
   const at = next.cursor;
   const re = /( {2,}|\\)\n/g;
@@ -6311,6 +6312,7 @@ function snapBreak(next) {
     if (at > match.index && at <= last) {
       const line = sourceLine(text, match.index);
       if (bareBreakLine(line, text) && at === last) return next;
+      if (keepSpaceTail === true && at === last && next.anchor === next.cursor && text[match.index] === " ") return next;
       return { ...next, cursor: match.index, anchor: match.index };
     }
     match = re.exec(text);
@@ -6893,7 +6895,9 @@ export function backspace(state, raw) {
     }
   }
   const from = state.cursor > 1 && state.doc[state.cursor - 1] === "\n" && state.doc[state.cursor - 2] === "\r" ? state.cursor - 2 : state.cursor - 1;
-  return snapBreak(applySplice(state, from, state.cursor, "", from));
+  const removed = state.doc.slice(from, state.cursor);
+  const keepSpaceTail = removed.length > 0 && removed.indexOf("\n") < 0 && removed.indexOf("\r") < 0;
+  return snapBreak(applySplice(state, from, state.cursor, "", from), keepSpaceTail);
 }
 
 export function deleteForward(state) {

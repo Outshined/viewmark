@@ -257,6 +257,7 @@ test("spaces typed into a hard-break tail stay drawn up to the caret", () => {
 });
 
 test("typing a space into a hard-break tail draws that space and leaves the caret after it", () => {
+  globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   const mounted = mountEditor();
   const press = (data) => {
     mounted.listeners.beforeinput({
@@ -288,6 +289,23 @@ test("typing a space into a hard-break tail draws that space and leaves the care
     assert.equal(after.cursor, line.indexOf("\n", line.indexOf("alpha")));
     assert.deepEqual(textOf("alpha"), ["alpha beta.  "]);
     tail.destroy();
+
+    const between = "Before.\n\nhello\n\nAfter.\n";
+    const typed = createEditor(mounted.root, between, between.indexOf("hello") + "hello".length);
+    press(".");
+    press(" ");
+    press(" ");
+    press("w");
+    mounted.listeners.beforeinput({ inputType: "deleteContentBackward", preventDefault() {} });
+    const kept = typed.getState();
+    assert.equal(kept.doc, "Before.\n\nhello.  \n\nAfter.\n");
+    assert.equal(kept.cursor, "Before.\n\nhello.  ".length);
+    assert.deepEqual(textOf("hello"), ["hello.  "]);
+    mounted.listeners.beforeinput({ inputType: "deleteContentBackward", preventDefault() {} });
+    assert.equal(typed.getState().doc, "Before.\n\nhello. \n\nAfter.\n");
+    assert.equal(typed.getState().cursor, "Before.\n\nhello. ".length);
+    assert.deepEqual(textOf("hello"), ["hello. "]);
+    typed.destroy();
   } finally {
     mounted.restore();
   }

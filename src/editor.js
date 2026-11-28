@@ -11035,15 +11035,30 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     };
   }
 
+  // The caret is on the newline after two or more trailing spaces. Those spaces
+  // are a hard break, and drawing them is what gives this caret a place.
+  function caretAfterSpaceTail(doc, cursor) {
+    if (typeof doc !== "string" || !Number.isInteger(cursor)) return false;
+    if (cursor < 0 || cursor >= doc.length || doc[cursor] !== "\n") return false;
+    let count = 0;
+    for (let i = cursor - 1; i >= 0 && doc[i] === " "; i -= 1) count += 1;
+    if (count < 2) return false;
+    const start = cursor - count;
+    return start > 0 && doc[start - 1] !== "\n" && doc[start - 1] !== "\r";
+  }
+
   // A typed run of spaces leaves the caret in a hard-break tail. Drawing that
-  // tail is what gives the caret a place. Any other edit, or someone else's, hides it again.
+  // tail is what gives the caret a place. Backspace that lands on the newline
+  // after those spaces keeps them drawn, so the next backspace deletes one.
+  // Any other edit, or someone else's, hides the tail again.
   function noteTypedTail(message) {
     if (message.type !== "doc" || !ownActor(message)) {
       if (message.type === "doc" || message.type === "file") typedTail = null;
       return;
     }
     const inserted = typeof message.inserted === "string" ? message.inserted : "";
-    typedTail = /^ +$/.test(inserted) ? state.cursor : null;
+    if (/^ +$/.test(inserted) || caretAfterSpaceTail(state.doc, state.cursor)) typedTail = state.cursor;
+    else typedTail = null;
   }
 
   // file and doc replace the mirror. The view does not paint a local edit.
