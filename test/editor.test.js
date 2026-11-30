@@ -28608,6 +28608,67 @@ test("4cypbkfe vim l from a marker moves one character", () => {
   });
 });
 
+// The title is the block, and the hashes are the source in front of it. h steps
+// onto them so one can be deleted. h on the first hash stays there. A quote
+// marker stays out, the same as a list marker.
+test("vim h moves onto a heading's hashes", () => {
+  return withVimFlag(true, (mounted) => {
+    const selection = installCharStep(mounted);
+    const press = (key) => vimType(mounted, key);
+    const open = (doc, at) => {
+      selection.step = 1;
+      selection.rangeCount = 0;
+      return createEditor(mounted.root, doc, at);
+    };
+    const repeat = (key, count) => {
+      for (let n = 0; n < count; n += 1) press(key);
+    };
+
+    const doc = "### foo\n";
+    const title = doc.indexOf("f");
+    assert.equal(title, 4);
+    const view = open(doc, title);
+    repeat("h", 4);
+    assert.equal(view.getState().cursor, 0, "h from the title stayed off the hashes");
+    assert.equal(view.getState().doc[view.getState().cursor], "#");
+    press("h");
+    assert.equal(view.getState().cursor, 0, "h on the first hash left the line");
+    repeat("l", 4);
+    assert.equal(view.getState().cursor, title, "l from the hashes did not return to the title");
+    repeat("h", 2);
+    assert.equal(view.getState().cursor, 2);
+    press("x");
+    assert.equal(view.getState().doc, "## foo\n");
+    assert.equal(view.getState().cursor, 2);
+    view.destroy();
+
+    const spaced = open("###  foo\n", 5);
+    repeat("h", 5);
+    assert.equal(spaced.getState().cursor, 0, "h stopped short of the extra space");
+    spaced.destroy();
+
+    const indented = open(" ### foo\n", 5);
+    repeat("h", 5);
+    assert.equal(indented.getState().cursor, 0, "h stopped short of the indent");
+    indented.destroy();
+
+    const below = "para\n### foo\n";
+    const hash = below.indexOf("#");
+    const neighbor = open(below, below.indexOf("f"));
+    repeat("h", 4);
+    assert.equal(neighbor.getState().cursor, hash, "h did not reach the first hash");
+    press("h");
+    assert.equal(neighbor.getState().cursor, hash, "h on the first hash returned to the title");
+    assert.notEqual(neighbor.getState().doc[neighbor.getState().cursor], "f");
+    neighbor.destroy();
+
+    const quote = open("> quote\n", 2);
+    press("h");
+    assert.equal(quote.getState().cursor, 2, "h from a quote entered the marker");
+    quote.destroy();
+  });
+});
+
 // Ticket 4wch9t9w. blockSpan of a mermaid closer is the fence body, so h and l
 // on that line look like leaving and the snap pulls onto the body. The closer
 // is still the lock, and a step that stays there is one character on that line.

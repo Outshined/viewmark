@@ -1932,6 +1932,46 @@ function markerCaretUnboxed(doc, offset) {
   return true;
 }
 
+// The title is the block. The hashes in front of it are still this line, so h
+// can step onto them. A list or quote marker is not an ATX line.
+function isAtxLine(text) {
+  if (typeof text !== "string" || text.length === 0) return false;
+  let index = 0;
+  while (index < text.length && text[index] === " ") index += 1;
+  if (index > 3 || text[index] !== "#") return false;
+  let level = 0;
+  while (index < text.length && text[index] === "#" && level < 7) {
+    level += 1;
+    index += 1;
+  }
+  if (level < 1 || level > 6) return false;
+  return index >= text.length || text[index] === " ";
+}
+
+function headingPrefix(doc, offset) {
+  const line = sourceLine(doc, offset);
+  if (!isAtxLine(line.text)) return null;
+  const [start] = blockSpan(doc, line.start);
+  if (start <= line.start) return null;
+  return { from: line.start, to: start };
+}
+
+// One step back from the title lands on the hashes. A jump past them does not.
+function headingHashStep(doc, before, cursor) {
+  if (!Number.isFinite(before) || !Number.isFinite(cursor) || cursor >= before) return false;
+  const prefix = headingPrefix(doc, before);
+  if (!prefix || before !== prefix.to) return false;
+  return cursor >= prefix.from && cursor < prefix.to;
+}
+
+// h on the first hash stays there. The block start is the title, so the usual
+// snap would put the caret back on the title.
+function headingColumn(doc, before, blockStart) {
+  const prefix = headingPrefix(doc, before);
+  if (prefix && before >= prefix.from && before < prefix.to) return prefix.from;
+  return blockStart;
+}
+
 // A list marker shares the lock and stays out of h and l. The opener and the
 // closer are their own source lines in that lock, so a step onto them is text.
 function onFenceMarker(doc, offset) {
@@ -12887,6 +12927,7 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
           // A step that started before the content and is still in that lock has not left.
           // The opener and the closer are source lines in that lock, so a step onto them stays.
           // The closer is past the body, so the same snap would pull h and l onto the body.
+          // An ATX heading's hashes are source in front of the title, so h steps onto them.
           const before = state.cursor;
           moveCaret(forward ? "forward" : "backward", "character", extend);
           const [start, end] = blockSpan(state.doc, before);
@@ -12898,8 +12939,9 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
             const held = before < start && inLock(state.cursor);
             // One character enters the opener or the closer. A jump past that still stops on the body.
             const ontoMarker = Math.abs(state.cursor - before) === 1 && onFenceMarker(state.doc, state.cursor);
-            if (!held && !ontoMarker) {
-              const at = forward ? end : start;
+            const ontoHeading = headingHashStep(state.doc, before, state.cursor);
+            if (!held && !ontoMarker && !ontoHeading) {
+              const at = forward ? end : headingColumn(state.doc, before, start);
               moveVimCaret(extend ? state.anchor : at, at);
             }
           }
