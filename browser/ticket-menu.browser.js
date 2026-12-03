@@ -216,7 +216,7 @@ test("menu button: a click opens the menu under it, a second click closes it, an
   }
 });
 
-test("menu button (default): Escape closes the menu", async (t) => {
+test("menu button: Escape closes the menu", async (t) => {
   const { hub, page } = await setup(t);
   const id = await makeTicket(hub, "Alpha");
   await openTicket(page, id);
@@ -237,7 +237,7 @@ test("menu button: it does not overlap the raw view toggle", async (t) => {
   assert.equal(meets, false, `the menu button ${JSON.stringify(b)} overlaps the toggle ${JSON.stringify(toggle)}`);
 });
 
-test("menu button (default, a question for the owner): a plain document has no menu button in that corner", async (t) => {
+test("menu button: a plain document has no menu button in that corner", async (t) => {
   const { hub, page } = await setup(t);
   await hub.create("a.md", "alpha\n");
   await page.open("a.md");
@@ -290,9 +290,13 @@ test("Delete ticket asks first; Cancel changes nothing; Delete removes the ticke
   await page.click(item.x, item.y);
   await page.quiet();
   const yes = await page.eval(`(() => { const b = [...document.querySelectorAll(".md-confirm button")].find((x) => x.textContent.trim() === "Delete"); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  const asked = page.frames.length;
   await page.click(yes.x, yes.y);
+  // The hub answers the delete with the ticket list it now holds, or with an error.
+  await page.until(() => page.frames.slice(asked).some((f) => f.dir === "in" && f.data && (f.data.type === "error" || (f.data.type === "tickets" && !JSON.stringify(f.data).includes(gone)))), "the hub's answer to the delete");
+  const refused = page.frames.slice(asked).find((f) => f.dir === "in" && f.data && f.data.type === "error");
+  assert.equal(refused, undefined, `the hub refused the delete: ${JSON.stringify(refused && refused.data)}`);
   await page.quiet();
-  await sleep(300);
   const list = JSON.parse((await cli(hub.port, ["--user", USER, "--json", "--repo", REPO, "ticket", "list", "--closed"], "")).stdout).tickets;
   assert.ok(!list.some((x) => x.id === gone), "the ticket is still listed");
   assert.equal((await ticketJson(hub, child)).parent, "", "the child still names the deleted parent");
@@ -300,7 +304,7 @@ test("Delete ticket asks first; Cancel changes nothing; Delete removes the ticke
   await page.until(() => page.eval(`!document.querySelector('.ticket-block .md-ticket-node[data-id="${gone}"]')`), "the ticket leaves the list");
 });
 
-test("the menu has one Delete ticket entry, outside Show fields (an open question: item 2 or the end)", async (t) => {
+test("the menu has one Delete ticket entry, outside Show fields", async (t) => {
   const { hub, page } = await setup(t);
   const id = await makeTicket(hub, "Alpha");
   await openTicket(page, id);
@@ -367,7 +371,7 @@ test("Show fields: a checked entry shows its field, an unchecked one hides it, a
   assert.equal(await fileBytes(hub, id), before, "showing a field changed the file");
 });
 
-test("Show fields (default): clicking an entry toggles its box and keeps the menu open", async (t) => {
+test("Show fields: clicking an entry toggles its box and keeps the menu open", async (t) => {
   const { hub, page } = await setup(t);
   const id = await makeTicket(hub, "Alpha");
   await openTicket(page, id);
@@ -413,7 +417,7 @@ test("defaults: a ticket with none of the four shows none of the fields", async 
   assert.deepEqual(await shownFields(page), { parent: false, depends: false, children: false, blocks: false });
 });
 
-test("defaults (default): a hidden field that gets its first value from the CLI is shown and checked", async (t) => {
+test("defaults: a hidden field that gets its first value from the CLI is shown and checked", async (t) => {
   const { hub, page } = await setup(t);
   const other = await makeTicket(hub, "Other");
   const id = await makeTicket(hub, "Alpha");
@@ -425,7 +429,7 @@ test("defaults (default): a hidden field that gets its first value from the CLI 
   assert.equal((await checked(page)).depends, true, "Depends is not checked");
 });
 
-test("defaults (default, a question for the owner): a choice holds while the ticket stays open, and reopening starts from the defaults", async (t) => {
+test("defaults: a choice holds while the ticket stays open, and reopening starts from the defaults", async (t) => {
   const { hub, page } = await setup(t);
   const id = await makeTicket(hub, "Alpha");
   const other = await makeTicket(hub, "Other");
@@ -588,7 +592,7 @@ test("Id row: the id and one copy button, no delete button, and no .md-ticket-de
   assert.equal(await page.eval(`document.querySelectorAll(".md-ticket-delete").length`), 0);
 });
 
-test("Id row: the copy glyph is two overlapping rounded rectangles under the glyph rule, labeled Copy ticket id (default)", async (t) => {
+test("Id row: the copy glyph is two overlapping rounded rectangles under the glyph rule, labeled Copy ticket id", async (t) => {
   const { hub, page } = await setup(t);
   const id = await makeTicket(hub, "Alpha");
   await openTicket(page, id);
