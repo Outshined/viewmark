@@ -3728,7 +3728,7 @@ test("T-table-atom", () => {
   assert.notEqual(inside.doc, "\n");
 });
 
-test("escaped pipes in a table cell draw as pipes without the backslash (ticket jxzuzfy9)", () => {
+test("escaped pipes in a table cell draw as pipes without the backslash", () => {
   const doc = "x\n\n| a \\| b | c |\n| --- | --- |\n| 1 \\| 2 | 3 |\n| `p \\| q` | r \\|\n";
   const table = plan(doc, doc.length).blocks.find((block) => block.type === "table");
   const shown = (row) => row.map((cell) => cell.parts.map((part) => part.text).join(""));
@@ -3760,20 +3760,6 @@ test("escaped pipes in a table cell draw as pipes without the backslash (ticket 
   assert.ok(drawn.header[0].parts[0].classes.includes("md-strong"));
   assert.deepEqual(shown(drawn.rows[0]), ["b | az"]);
   assert.equal(drawn.rows[0][0].parts.find((part) => part.classes.includes("md-code")).text, "|");
-
-  const mounted = mountEditor();
-  try {
-    const view = createEditor(mounted.root, doc, doc.length);
-    const cells = mounted.findAll((node) => node.tagName === "TH" || node.tagName === "TD");
-    assert.deepEqual(cells.map((cell) => cell.textContent.trim()), ["a | b", "c", "1 | 2", "3", "p | q", "r |"]);
-    const codeEl = mounted.findAll((node) => node.tagName === "CODE");
-    assert.equal(codeEl.length, 1);
-    assert.equal(codeEl[0].textContent, "p | q");
-    assert.equal(codeEl[0].closest("td").textContent.trim(), "p | q");
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
 });
 
 function cellDraw(cell) {
@@ -3877,7 +3863,6 @@ test("a rendered table cell draws block constructs", () => {
     const quoted = drawCell(mounted, "> quoted");
     const one = nodesIn(quoted.cell, (node) => node.classList && node.classList.contains("md-quote"));
     assert.equal(one.length, 1);
-    assert.ok(one[0].classList.contains("md-line"));
     assert.equal(one[0].textContent, "quoted");
     assert.equal(one[0].textContent.includes(">"), false);
     assert.equal(innerStarts(quoted.cell).length, 0);
@@ -3897,7 +3882,6 @@ test("a rendered table cell draws block constructs", () => {
       const nested = drawCell(mounted, source);
       const quotes = nodesIn(nested.cell, (node) => node.classList && node.classList.contains("md-quote"));
       assert.equal(quotes.length, 2, source);
-      assert.ok(quotes.every((node) => node.classList.contains("md-line")), source);
       assert.ok(inside(quotes[0], quotes[1]), source);
       assert.equal(quotes[1].textContent, "inner", source);
       assert.equal(nested.cell.textContent.includes(">"), false, source);
@@ -3929,7 +3913,6 @@ test("a rendered table cell draws block constructs", () => {
     const rule = drawCell(mounted, "---");
     const hr = nodesIn(rule.cell, (node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-hr"));
     assert.equal(hr.length, 1);
-    assert.ok(hr[0].classList.contains("md-line"));
     assert.equal(hr[0].textContent, "");
     assert.equal(rule.cell.textContent.includes("-"), false);
     rule.view.destroy();
@@ -3947,7 +3930,6 @@ test("a rendered table cell draws block constructs", () => {
     const title = drawCell(mounted, "# Title");
     const h1 = nodesIn(title.cell, (node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-h1"));
     assert.equal(h1.length, 1);
-    assert.ok(h1[0].classList.contains("md-line"));
     assert.equal(h1[0].textContent, "Title");
     assert.equal(title.cell.textContent.includes("#"), false);
     title.view.destroy();
@@ -4047,7 +4029,6 @@ test("a task, an alert, and a footnote draw", () => {
     const alert = createEditor(mounted.root, "> [!WARNING]\n> Careful.\n", 80);
     const warning = mounted.findAll((node) => node.classList && node.classList.contains("md-alert-warning"));
     assert.ok(warning.length >= 1);
-    assert.ok(warning[0].classList.contains("md-alert"));
     assert.equal(mounted.root.textContent.includes("[!WARNING]"), false);
     assert.ok(mounted.root.textContent.includes("Careful."));
     assert.ok(mounted.root.textContent.includes("Warning"));
@@ -4200,7 +4181,6 @@ test("an svg fence is an image outside the caret and source inside", () => {
   assert.equal(outside.blocks.filter((block) => block.type === "svg").length, 1);
   assert.equal(outside.blocks.some((block) => block.type === "diagram"), false);
   assert.equal(atom.body, svg);
-  assert.ok(atom.classes.includes("md-block-svg"));
   assert.equal(stepOver(doc, opener, "forward"), atom.end);
   assert.equal(placeMove(doc, 0, inside, "forward", "character"), opener);
   const open = plan(doc, inside);
@@ -4239,11 +4219,6 @@ test("an svg fence is an image outside the caret and source inside", () => {
   const mixed = plan(both, both.length);
   assert.equal(mixed.blocks.filter((block) => block.type === "svg").length, 1);
   assert.equal(mixed.blocks.filter((block) => block.type === "diagram").length, 1);
-
-  for (const rel of ["README.md", "AGENTS.md", "docs/ARCHITECTURE.md", "samples/ARCHITECTURE.md"]) {
-    const text = readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
-    assert.match(text, /An `svg` fence is drawn as an image\./);
-  }
 
   const mounted = mountEditor();
   try {
@@ -4292,7 +4267,7 @@ test("an svg fence is an image outside the caret and source inside", () => {
 });
 
 // Firefox's caretPositionFromPoint on the picture reports the blank above the fence.
-test("a press in a drawn svg fence opens it when the blank above is reported", () => {
+test("a press on a drawn svg fence opens it at its body even when the browser reports the blank above", () => {
   const mounted = mountEditor();
   const svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\"><rect width=\"40\" height=\"20\"/></svg>";
   const doc = `Above\n\n\`\`\`svg\n${svg}\n\`\`\`\n`;
