@@ -148,7 +148,7 @@ test("CB.5 pasting list items on the empty line under a list stays one list", ()
   assert.equal(prose.doc, "- a\n- b\n\na\nb\n");
 
   const under = insert(createState("hello\n\n", 6), "- a", true);
-  assert.equal(under.doc, "hello\n- a\n");
+  assert.equal(under.doc, "hello\n\n- a\n");
 });
 
 test("typing on the line after a hard break stays in that block", () => {

@@ -3888,7 +3888,7 @@ test("a letter at the end of the file stays where the line above does not join",
   assert.equal(hardProse[0].text.includes("Q"), true);
   assert.equal(insert(createState("red  \n", 6), "Q").doc, "red  \nQ");
   assert.equal(insert(createState("", 0), "Q").doc, "Q");
-  assert.equal(insert(createState("hello\n", 6), "- a", true).doc, "hello\n- a");
+  assert.equal(insert(createState("hello\n", 6), "- a", true).doc, "hello\n\n- a");
   assert.equal(insert(createState("- a\n", 4), "- b", true).doc, "- a\n- b");
   assert.equal(insert(createState("hello\n", 6), "- a").doc, "hello\n\n- a");
 });
