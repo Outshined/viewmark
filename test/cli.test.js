@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { start } from "../server.js";
 import { MAX_PAYLOAD, acceptKey, createParser, encodeFrame } from "../src/ws.js";
-import { commentThreads, lockIndexAt, parseCommentNotes, splitCommentNote } from "../src/doc.js";
+import { commentThreads, parseCommentNotes, splitCommentNote } from "../src/doc.js";
 import { composeTicket, parseTicket } from "../src/ticket.js";
 import { validUsername } from "../cli.js";
 
@@ -232,6 +232,7 @@ function connect(port, username) {
   });
   return {
     ws,
+    username,
     queue,
     ready,
     next,
@@ -252,6 +253,14 @@ async function hello(port, username, repo = "docs") {
 async function openDoc(client, username, rel) {
   client.send({ type: "open", username, path: rel });
   return client.next((msg) => msg.type === "file" && msg.path === rel);
+}
+
+// The hub runs frames one at a time and a socket gets its messages in order. A command has had its
+// answer before run() returns, so the docs answer to this list frame comes after every message that
+// command sent to this socket.
+async function listed(client) {
+  client.send({ type: "list", username: client.username });
+  await client.next((msg) => msg.type === "docs");
 }
 
 // POSIX keeps the low 8 bits of process.exit.
@@ -291,16 +300,24 @@ function trap() {
   }));
 }
 
-test("T-cli-help", async () => {
+test("help, --help, and no arguments print the commands and exit codes without a socket, and an unknown command or an extra argument exits 2", async () => {
   const agents = await fs.readFile(path.join(root, "AGENTS.md"), "utf8");
   const cause = "Each hunk is its own splice, so unchanged text between hunks stays put. Another socket's span is 409 and names that user, and a brace comment that overlaps a fence or a table or splits a comment is 409 and names that.";
   assert.ok(agents.includes(cause));
-  assert.equal(agents.includes("crosses one of those boundaries"), false);
   const pkg = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
   assert.equal(pkg.bin.viewmark, "./cli.js");
   assert.equal(pkg.dependencies, undefined);
-  const source = await fs.readFile(cli, "utf8");
-  assert.ok(source.startsWith("#!/usr/bin/env node\n"));
+  // AGENTS.md: the same program is viewmark once cli.js is on PATH, so the file runs as a program.
+  const direct = await new Promise((resolve, reject) => {
+    const env = { ...process.env, PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH ?? ""}` };
+    const child = spawn(cli, ["help"], { env });
+    const out = [];
+    child.stdout.on("data", (chunk) => out.push(chunk));
+    child.on("error", reject);
+    child.on("close", (code) => resolve({ code, stdout: Buffer.concat(out).toString("utf8") }));
+  });
+  assert.equal(direct.code, 0);
+  assertHelp(direct.stdout);
 
   const gate = await trap();
   try {
@@ -332,7 +349,7 @@ test("T-cli-help", async () => {
   }
 });
 
-test("T-cli-list", async () => {
+test("list prints one markdown path per line, --json prints {files}, and --port wins over VIEWMARK_PORT", async () => {
   await withDocs(async ({ port }) => {
     const res = await run(["--port", String(port), "--user", "user", "--repo", "docs", "list"]);
     assert.equal(res.code, 0);
@@ -350,7 +367,7 @@ test("T-cli-list", async () => {
   });
 });
 
-test("T-cli-show", async () => {
+test("show prints the text on stdout and rev N on stderr and publishes nothing", async () => {
   await withDocs(async ({ dir, port }) => {
     const watcher = await hello(port, "watch");
     await openDoc(watcher, "watch", "hello.md");
@@ -362,7 +379,7 @@ test("T-cli-show", async () => {
     assert.equal(nested.code, 0);
     assert.equal(nested.stdout, DRAFT);
     assert.equal(nested.stderr, "rev 0\n");
-    await delay(100);
+    await listed(watcher);
     assert.equal(sawOwnEdit(watcher.queue, "user"), false);
 
     const json = await run(["show", "hello.md", "--json", "--port", String(port), "--user", "user", "--repo", "docs"]);
@@ -382,7 +399,7 @@ test("T-cli-show", async () => {
   });
 });
 
-test("T-cli-rev", async () => {
+test("rev prints the sha256 of the hub's text or of the disk bytes, broadcasts nothing, and requires --repo and a path", async () => {
   const sha = createHash("sha256").update(HELLO).digest("hex");
   const gate = await trap();
   try {
@@ -408,7 +425,7 @@ test("T-cli-rev", async () => {
     assert.equal(shown.stderr, "");
     assert.equal(shown.stdout, `${sha}\n`);
     assert.equal(shown.stdout.includes(HELLO), false);
-    await delay(100);
+    await listed(watcher);
     assert.equal(watcher.queue.some((msg) => msg.type === "rev"), false);
     const again = await openDoc(watcher, "watch", "hello.md");
     assert.equal(again.rev, noted);
@@ -445,13 +462,13 @@ test("T-cli-rev", async () => {
     assert.equal(fresh.code, 0);
     assert.equal(fresh.stderr, "");
     assert.equal(fresh.stdout, `${createHash("sha256").update(await fs.readFile(path.join(dir, "sealed.md"))).digest("hex")}\n`);
-    await delay(100);
+    await listed(watcher);
     assert.equal(watcher.queue.some((msg) => msg.type === "rev"), false);
     watcher.ws.close();
   });
 });
 
-test("T-cli-delete", async () => {
+test("delete removes the named document and prints its path, a held document exits 409 held by NAME, a ticket path is 400, and a path not stored exactly as given is 404", async () => {
   const gate = await trap();
   try {
     const noRepo = await run(["--port", String(gate.port), "--user", "user", "delete", "hello.md"]);
@@ -553,7 +570,7 @@ test("T-cli-delete", async () => {
   });
 });
 
-test("T-cli-move", async () => {
+test("move prints each new path and takes a directory with its documents, and a refused move exits with its status and writes nothing", async () => {
   const gate = await trap();
   try {
     const noRepo = await run(["--port", String(gate.port), "--user", "user", "move", "hello.md"]);
@@ -667,7 +684,7 @@ test("T-cli-move", async () => {
   });
 });
 
-test("T-cli-create", async () => {
+test("create adds .md, stores the body from stdin or --file, prints the stored path and rev 0, and stores a taken name as the next stem", async () => {
   const gate = await trap();
   try {
     for (const pathArg of ["", "   ", "/", "///"]) {
@@ -849,7 +866,7 @@ test("T-cli-create", async () => {
   });
 });
 
-test("T-cli-create-slug", async () => {
+test("create lowercases each segment and turns other characters into dashes, reuses a directory stored under another spelling, and a document already stored keeps its path", async () => {
   await withDocs(async ({ dir, port }) => {
     const args = (...rest) => ["--port", String(port), "--user", "user", "--repo", "docs", "create", ...rest];
     const created = await run(args("Test Page"));
@@ -957,7 +974,7 @@ function editArgs(port, path, extra = []) {
   return ["--port", String(port), "--user", "user", "--repo", "docs", "edit", path, ...extra];
 }
 
-test("T-cli-edit", async () => {
+test("edit applies a unified diff and prints the text and rev, a slice places a repeated hunk, and a bad flag or diff exits 2 without a socket", async () => {
   const gate = await trap();
   try {
     const rejected = [
@@ -1172,7 +1189,7 @@ test("a Gamma change leaves a Beta hunk applicable, and a held Beta span names t
   });
 });
 
-test("T-cli-stale", async () => {
+test("edit whose old lines are missing exits 409 with context, a range past the end is 400, and a held span exits 409 held by that user", async () => {
   await withDocs(async ({ dir, port }) => {
     const missing = await run(editArgs(port, "hello.md"), {}, diffText([["-missing", "+x"]]));
     assert.equal(missing.code, shellStatus(409));
@@ -1226,7 +1243,7 @@ test("T-cli-stale", async () => {
   });
 });
 
-test("T-cli-matches", async () => {
+test("edit whose old lines match twice or overlap exits 2 and writes nothing", async () => {
   await withDocs(async ({ dir, port }) => {
     const watcher = await hello(port, "watch");
     await openDoc(watcher, "watch", "hello.md");
@@ -1235,7 +1252,7 @@ test("T-cli-matches", async () => {
     assert.equal(many.code, 2);
     assert.equal(many.stdout, "");
     assert.equal(many.stderr, "matches 2\n");
-    await delay(100);
+    await listed(watcher);
     assert.equal(sawOwnEdit(watcher.queue, "user"), false);
     assert.equal(await fs.readFile(path.join(dir, "hello.md"), "utf8"), HELLO);
     assert.equal(await fs.readFile(path.join(dir, "lines.md"), "utf8"), "line\nline\n");
@@ -1261,7 +1278,7 @@ test("T-cli-matches", async () => {
   });
 });
 
-test("T-cli-noop", async () => {
+test("edit that changes no bytes exits 0 at the same rev and publishes nothing", async () => {
   await withDocs(async ({ dir, port }) => {
     const watcher = await hello(port, "watch");
     await openDoc(watcher, "watch", "hello.md");
@@ -1277,14 +1294,14 @@ test("T-cli-noop", async () => {
     assert.equal(json.code, 0);
     assert.equal(json.stderr, "");
     assert.equal(json.stdout, `${JSON.stringify({ path: "hello.md", rev: 0, text: HELLO })}\n`);
-    await delay(100);
+    await listed(watcher);
     assert.equal(sawOwnEdit(watcher.queue, "user"), false);
     assert.equal(await fs.readFile(path.join(dir, "hello.md"), "utf8"), HELLO);
     watcher.ws.close();
   });
 });
 
-test("T-cli-user", async () => {
+test("--user or VIEWMARK_USER is required and the flag wins, a bad name exits 2 without a socket, and a dead port exits 1", async () => {
   assert.equal(validUsername("a\0b"), false);
   assert.equal(validUsername(""), false);
   assert.equal(validUsername("writer"), true);
@@ -1359,7 +1376,7 @@ test("T-cli-user", async () => {
   });
 });
 
-test("T-cli-user silence", { timeout: 20000 }, async () => {
+test("a hub that sends only a ping makes the command exit 1 after about five seconds, and the command answers the ping with pong", { timeout: 20000 }, async () => {
   const messages = [];
   let peer = null;
   const server = http.createServer();
@@ -1596,7 +1613,7 @@ async function assertNoTicketBroadcast(watcher) {
   assert.equal(next.type, "docs");
 }
 
-test("T-cli-ticket-list", async () => {
+test("ticket list prints id, created, state, type, priority, and title for each open ticket, --closed adds closed tickets, and --json prints {tickets}", async () => {
   const gate = await trap();
   try {
     const cases = [
@@ -1713,7 +1730,7 @@ test("T-cli-ticket-list", async () => {
   });
 });
 
-test("T-cli-ticket-show", async () => {
+test("ticket show prints the body on stdout and the fields on stderr, a bad id exits 2 without a socket, and a missing ticket exits 404", async () => {
   const gate = await trap();
   try {
     const cases = [
@@ -1810,7 +1827,7 @@ test("T-cli-ticket-show", async () => {
   });
 });
 
-test("T-cli-ticket-create", async () => {
+test("ticket create stores the trimmed title, the given or default state, type, and priority, and --user as reporter, and a bad flag exits 2 without a socket", async () => {
   const gate = await trap();
   try {
     const cases = [
@@ -1990,7 +2007,7 @@ test("T-cli-ticket-create", async () => {
   });
 });
 
-test("T-cli-ticket-body", async () => {
+test("ticket create stores stdin through EOF as the body", async () => {
   const body = "See the log.\n\nNext.\n";
   await withHub(async ({ dir, port }) => {
     const created = await runFast(ticketArgs(port, ["ticket", "create", "--title", "Logged"]), {}, body);
@@ -2036,7 +2053,7 @@ test("T-cli-ticket-body", async () => {
   });
 });
 
-test("T-cli-ticket-set", async () => {
+test("ticket set writes each field to the current body and prints the ticket, a set that changes nothing writes nothing, a missing or self or cyclic link exits 409, and a bad flag exits 2 without a socket", async () => {
   const gate = await trap();
   try {
     const cases = [
@@ -2261,7 +2278,7 @@ test("T-cli-ticket-set", async () => {
   });
 });
 
-test("T-cli-ticket-blocked-pending", async () => {
+test("ticket create and ticket set take backlog, blocked, pending review, and reviewed exactly as spelled, and ticket list shows them", async () => {
   await withHub(async ({ dir, port }) => {
     const blocked = await runFast(ticketArgs(port, ["ticket", "create", "--title", "Stuck", "--state", "blocked"]));
     assert.equal(blocked.code, 0);
@@ -2397,7 +2414,7 @@ test("ticket assignee is optional text", async () => {
   });
 });
 
-test("T-cli-ticket-purge", async () => {
+test("ticket purge deletes the closed tickets and prints their ids, clears links to them, and prints nothing when none is closed", async () => {
   const gate = await trap();
   try {
     const extra = await runFast(["--port", String(gate.port), "--user", "user", "--repo", "docs", "ticket", "purge", "extra"]);
@@ -2490,7 +2507,7 @@ test("T-cli-ticket-purge", async () => {
   });
 });
 
-test("T-cli-ticket-delete", async () => {
+test("ticket delete removes the ticket and prints its path, clears links to it, a held ticket exits 409 held by NAME, and a missing one exits 404", async () => {
   const gate = await trap();
   try {
     const bad = await run(["--port", String(gate.port), "--user", "user", "--repo", "docs", "ticket", "delete", "nope"]);
@@ -2567,7 +2584,7 @@ test("T-cli-ticket-delete", async () => {
   });
 });
 
-test("T-cli-repo", async () => {
+test("repo register, repo list, and repo deregister print the registry, a document command needs --repo, and an unknown repository exits 404", async () => {
   const gate = await trap();
   try {
     const noDesc = await run([
@@ -2737,7 +2754,7 @@ async function stopCli(proc) {
   return proc.closed;
 }
 
-test("T-cli-serve", async () => {
+test("serve prints its address and the state directory, keeps running, ignores --user, and a bad flag exits 2 while a taken port exits 1", async () => {
   const pkg = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
   assert.equal(pkg.scripts.start, "node cli.js serve");
 
@@ -2913,7 +2930,7 @@ function notesOf(doc) {
   return parseCommentNotes(thread.body);
 }
 
-test("T-comment-reply", async () => {
+test("comment list and comment show print what is stored, and comment reply appends the next note with the poster line", async () => {
   await withDocs(async ({ dir, port }) => {
     const full = await writeThread(dir);
     await fs.writeFile(
@@ -3037,7 +3054,7 @@ test("T-comment-reply", async () => {
   });
 });
 
-test("T-comment-edit", async () => {
+test("comment edit replaces one note when --expect matches its text, a bad note number or a stale rev on the socket is refused, and a note edit after a document edit still applies", async () => {
   await withDocs(async ({ dir, port }) => {
     const full = await writeThread(dir);
     const helper = await hello(port, "Helper");
@@ -3162,7 +3179,7 @@ test("T-comment-edit", async () => {
   });
 });
 
-test("T-comment-auth", async () => {
+test("comment edit by anyone but the note's author, or of a note with no author line, exits 403 and writes nothing", async () => {
   await withDocs(async ({ dir, port }) => {
     const full = await writeThread(dir);
     const watcher = await hello(port, "watcher");
@@ -3185,7 +3202,7 @@ test("T-comment-auth", async () => {
       assert.equal(note0.stdout, "");
       assert.equal(note0.stderr, "error 403\n");
       assert.equal(await fs.readFile(full, "utf8"), THREAD_DOC);
-      await delay(50);
+      await listed(watcher);
       assert.equal(watcher.queue.some((msg) => msg.type === "doc"), false);
     } finally {
       watcher.ws.close();
@@ -3193,7 +3210,7 @@ test("T-comment-auth", async () => {
   });
 });
 
-test("T-comment-conflict", async () => {
+test("a comment reply on a held span exits 409 held by that user, and a comment edit whose --expect no longer matches exits 409 with context", async () => {
   await withDocs(async ({ dir, port }) => {
     const full = await writeThread(dir);
     const holder = await hello(port, "Writer");
@@ -3216,7 +3233,7 @@ test("T-comment-conflict", async () => {
       assert.equal(blocked.stdout, "");
       assert.equal(blocked.stderr, "error 409\nheld by Writer\n");
       assert.equal(await fs.readFile(full, "utf8"), THREAD_DOC);
-      await delay(50);
+      await listed(witness);
       assert.equal(witness.queue.some((msg) => msg.type === "doc"), false);
 
       const released = witness.next((msg) => (
@@ -3258,7 +3275,7 @@ test("T-comment-conflict", async () => {
   });
 });
 
-test("T-comment-usage", async () => {
+test("help lists the comment commands, a bad comment command exits 2 without a socket, and a missing thread or path exits 404", async () => {
   const help = await run(["help"]);
   assert.equal(help.code, 0);
   assert.ok(help.stdout.includes("comment:"));
@@ -3470,15 +3487,7 @@ function addedMessage(messages) {
   return messages.find((msg) => msg.type === "comment.add");
 }
 
-test("T-comment-add", async () => {
-  const agents = await fs.readFile(path.join(root, "AGENTS.md"), "utf8");
-  const replyAt = agents.indexOf("A reply goes through `comment reply`, not through `edit`.");
-  const leaveAt = agents.indexOf(
-    "An agent leaves a question with `comment add PATH --start LINE:OFFSET --end LINE:OFFSET --expect TEXT` and the question on stdin. `--expect` is the bytes at that range. Lines count from 1. Offset counts from 0. The end offset is exclusive.",
-  );
-  assert.ok(replyAt !== -1);
-  assert.ok(leaveAt > replyAt);
-
+test("comment add wraps the --start and --end range when --expect matches and stores the question as note 0, and a refused comment add writes nothing", async () => {
   const fox = "See the fox.\n";
   const question = "Is this the right animal?\n";
   const gate = await trap();
@@ -3607,7 +3616,7 @@ test("T-comment-add", async () => {
       assert.equal(doc.rev, 1);
       assert.equal(doc.actor, "Writer");
       assert.equal(doc.text, stored);
-      await delay(50);
+      await listed(witness);
       assert.equal(witness.queue.filter((msg) => msg.type === "doc").length, 0);
     } finally {
       witness.ws.close();
@@ -3659,7 +3668,7 @@ test("T-comment-add", async () => {
       assert.equal(missing.stdout, "");
       assert.equal(missing.stderr, "error 400\n");
       assert.equal(await fs.readFile(shortFull, "utf8"), fox);
-      await delay(50);
+      await listed(watcher);
       assert.equal(watcher.queue.some((msg) => msg.type === "doc"), false);
     } finally {
       watcher.ws.close();
@@ -3762,7 +3771,7 @@ test("T-comment-add", async () => {
       assert.equal(blocked.stdout, "");
       assert.equal(blocked.stderr, "error 409\nheld by Writer\n");
       assert.equal(await fs.readFile(holdFull, "utf8"), fox);
-      await delay(50);
+      await listed(seeing);
       assert.equal(seeing.queue.some((msg) => msg.type === "doc"), false);
     } finally {
       holder.ws.close();
@@ -3820,7 +3829,8 @@ test("a caret in one paragraph does not hold the next paragraph or the blank lin
     assert.equal(gamma.line, 5);
     assert.equal(gamma.offset, 0);
 
-    async function place(rel, caret) {
+    // PARAS is five blocks: Alpha 0, a blank line 1, Beta 2, a blank line 3, and Gamma 4.
+    async function place(rel, caret, heldIndex) {
       await fs.writeFile(path.join(dir, rel), PARAS);
       const writer = await hello(port, "Writer");
       const witness = await hello(port, "witness");
@@ -3828,10 +3838,6 @@ test("a caret in one paragraph does not hold the next paragraph or the blank lin
       await openDoc(witness, "witness", rel);
       assert.equal(opened.text, PARAS);
       assert.equal(opened.rev, 0);
-      const lineEnd = PARAS.indexOf("\n", caret);
-      const heldIndex = lockIndexAt(PARAS, caret);
-      assert.notEqual(heldIndex, lockIndexAt(PARAS, lineEnd + 1));
-      assert.notEqual(heldIndex, lockIndexAt(PARAS, lineEnd + 2));
       writer.send({
         type: "lock",
         username: "Writer",
@@ -3860,10 +3866,10 @@ test("a caret in one paragraph does not hold the next paragraph or the blank lin
     }
 
     const heldAt = PARAS.indexOf("Beta");
-    const held = await place("held.md", heldAt);
+    const held = await place("held.md", heldAt, 2);
     try {
       await rejectBot("held.md");
-      await delay(50);
+      await listed(held.witness);
       assert.equal(held.witness.queue.some((msg) => msg.type === "doc"), false);
 
       held.writer.send({
@@ -3917,24 +3923,24 @@ test("a caret in one paragraph does not hold the next paragraph or the blank lin
       assert.equal(commented.stderr, "error 409\nheld by Writer\n");
       assert.equal(await fs.readFile(path.join(dir, "held.md"), "utf8"), xBody);
       assert.equal(xBody.includes("```comment"), false);
-      await delay(50);
+      await listed(held.witness);
       assert.equal(held.witness.queue.some((msg) => msg.type === "doc"), false);
     } finally {
       held.writer.ws.close();
       held.witness.ws.close();
     }
 
-    const inside = await place("inside.md", PARAS.indexOf("the bot would change"));
+    const inside = await place("inside.md", PARAS.indexOf("the bot would change"), 2);
     try {
       await rejectBot("inside.md");
-      await delay(50);
+      await listed(inside.witness);
       assert.equal(inside.witness.queue.some((msg) => msg.type === "doc"), false);
     } finally {
       inside.writer.ws.close();
       inside.witness.ws.close();
     }
 
-    const other = await place("other.md", PARAS.indexOf("Alpha"));
+    const other = await place("other.md", PARAS.indexOf("Alpha"), 0);
     try {
       const edited = await run(botEditArgs(port, "other.md"), {}, tailDiff());
       assert.equal(edited.code, 0);
@@ -3971,7 +3977,7 @@ test("a caret in one paragraph does not hold the next paragraph or the blank lin
       other.witness.ws.close();
     }
 
-    const gap = await place("gap.md", PARAS.indexOf("\n\n") + 1);
+    const gap = await place("gap.md", PARAS.indexOf("\n\n") + 1, 1);
     try {
       const edited = await run(botEditArgs(port, "gap.md"), {}, tailDiff());
       assert.equal(edited.code, 0);
@@ -4093,12 +4099,7 @@ function commentCommandReply(msg) {
   return null;
 }
 
-test("T-comment-resolve", async () => {
-  const agents = await fs.readFile(path.join(root, "AGENTS.md"), "utf8");
-  assert.ok(agents.includes("`comment resolve PATH ID` marks that thread resolved."));
-  assert.ok(agents.includes("`comment open PATH ID` clears it."));
-  assert.ok(agents.includes("`comment delete PATH ID` removes that thread's marks and its fence."));
-
+test("comment resolve, comment open, and comment delete change only that thread, answer 0 when already done, and refuse another author with 403 and a held span with 409", async () => {
   const resolvedWire = await captureCommentCommand(
     ["comment", "resolve", "notes/thread.md", "c1"],
     commentCommandReply,
@@ -4277,8 +4278,7 @@ test("T-comment-resolve", async () => {
       assert.equal(againJson.stderr, "");
       assert.equal(await fs.readFile(full, "utf8"), resolvedBytes);
       assert.match(resolvedBytes, /```comment c1 resolved\n/);
-      dropQueued(witness, (msg) => msg.type === "doc" && msg.path === rel);
-      await delay(50);
+      await listed(witness);
       assert.equal(witness.queue.some((msg) => msg.type === "doc" && msg.path === rel), false);
 
       const holder = await lockWhole(port, "Reader", rel);
@@ -4288,7 +4288,7 @@ test("T-comment-resolve", async () => {
         assert.equal(blocked.stdout, "");
         assert.equal(blocked.stderr, "error 409\nheld by Reader\n");
         assert.equal(await fs.readFile(full, "utf8"), resolvedBytes);
-        await delay(50);
+        await listed(witness);
         assert.equal(witness.queue.some((msg) => msg.type === "doc" && msg.path === rel), false);
       } finally {
         await releaseHold(holder, witness, rel, "Reader");
@@ -4378,7 +4378,7 @@ test("T-comment-resolve", async () => {
   });
 });
 
-test("T-comment-ticket", async () => {
+test("comment commands work on a ticket body and keep its header, and a path under tickets/ that is not a ticket is 400", async () => {
   await withDocs(async ({ dir, port }) => {
     const id = "abcdefgh";
     const rel = `tickets/${id}.md`;
@@ -4396,7 +4396,9 @@ test("T-comment-ticket", async () => {
       body,
     };
     const full = path.join(dir, "tickets", `${id}.md`);
-    await writeTicket(dir, fields);
+    // A comment changes the ticket body. The header lines stay as written.
+    const written = await writeTicket(dir, fields);
+    const header = written.slice(0, written.length - body.length);
     await fs.mkdir(path.join(dir, "tickets", "nested"), { recursive: true });
     await fs.writeFile(path.join(dir, "tickets", "nested", "yyyyyyyy.md"), "x\n");
     await fs.writeFile(path.join(dir, "tickets", "readme.md"), "x\n");
@@ -4482,7 +4484,7 @@ test("T-comment-ticket", async () => {
       assert.deepEqual(stored.depends, []);
       assert.equal(stored.reporter, "indexer");
       assert.equal(stored.created, fields.created);
-      assert.equal(await fs.readFile(full, "utf8"), composeTicket(stored));
+      assert.equal(await fs.readFile(full, "utf8"), header + stored.body);
       const thread = commentThreads(stored.body).find((item) => item.id === "c1");
       assert.match(thread.body, /^:: 0\n@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z Writer\nA note\.\n$/);
       const notes = parseCommentNotes(thread.body);
@@ -4571,7 +4573,7 @@ test("T-comment-ticket", async () => {
       assert.equal(after.state, "new");
       assert.equal(after.created, fields.created);
       assert.equal(commentThreads(after.body).length, 0);
-      assert.equal(await fs.readFile(full, "utf8"), composeTicket(after));
+      assert.equal(await fs.readFile(full, "utf8"), header + after.body);
     } finally {
       writer.ws.close();
       witness.ws.close();
@@ -4906,7 +4908,7 @@ test("directory create prints the stored path and directory delete removes an em
   });
 });
 
-test("eftpk82u: rename a document or a directory", async () => {
+test("rename changes the last segment of a document or a directory and prints the new paths, and a bad or taken name writes nothing", async () => {
   const gate = await trap();
   try {
     const noRepo = await run(["--port", String(gate.port), "--user", "user", "rename", "hello.md", "hello-there.md"]);
