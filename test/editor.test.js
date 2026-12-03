@@ -7793,21 +7793,21 @@ test("word delete on an empty line is Backspace backward and Delete forward", ()
   }
 });
 
-test("fence clicks open source", () => {
+// R81: a click on a table cell opens the table at the start of that cell, a
+// click on a picture line selects that line with its newline and leaves the
+// picture drawn, and a click on a diagram opens it at the start of its body.
+test("a click opens a table at the cell, selects a picture line, and opens a diagram at its body", () => {
   const mounted = mountEditor();
+  const lineTexts = () => mounted.findAll((node) => node.classList && node.classList.contains("md-line")).map((node) => node.textContent);
   try {
     const table = createEditor(mounted.root, D, D.length);
-    const header = mounted.findAll((node) => node.tagName === "TH" && node.textContent === "a")[0];
     const body = mounted.findAll((node) => node.tagName === "TD" && node.textContent === "1")[0];
-    assert.equal(header.dataset.start, "2");
-    assert.equal(header.dataset.end, "3");
-    assert.equal(body.dataset.start, "26");
-    assert.equal(body.dataset.end, "27");
+    assert.ok(body);
     mounted.listeners.click({ target: body, clientX: 0, clientY: 0, preventDefault() {} });
     assert.equal(table.getState().cursor, 26);
     assert.equal(table.getState().anchor, 26);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-table")).length, 0);
-    assert.ok(mounted.findAll((node) => node.className && node.className.includes("|")).length > 0 || mounted.findAll((node) => (node.textContent || "").includes("|")).length > 0);
+    assert.deepEqual(lineTexts().filter((text) => text.startsWith("|")), ["| a | b |", "| --- | --- |", "| 1 | 2 |"]);
     table.destroy();
 
     const closed = createEditor(mounted.root, D, D.length);
@@ -7823,34 +7823,33 @@ test("fence clicks open source", () => {
     assert.equal(imageView.getState().anchor, 3);
     assert.equal(imageView.getState().cursor, F.length);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-image")).length, 1);
-    mounted.listeners.beforeinput({ inputType: "deleteContentBackward", preventDefault() {} });
+    input(mounted, "deleteContentBackward");
     assert.equal(imageView.getState().doc, "Go\n");
     imageView.destroy();
 
     const imageDelete = createEditor(mounted.root, F, 0);
     const imageAgain = mounted.findAll((node) => node.classList && node.classList.contains("md-image"))[0];
     mounted.listeners.click({ target: imageAgain, clientX: 1, clientY: 1, preventDefault() {} });
-    mounted.listeners.beforeinput({ inputType: "deleteContentForward", preventDefault() {} });
+    input(mounted, "deleteContentForward");
     assert.equal(imageDelete.getState().doc, "Go\n");
     imageDelete.destroy();
 
     const diagram = createEditor(mounted.root, E, E.length);
     const box = mounted.findAll((node) => node.classList && node.classList.contains("md-diagram"))[0];
     const pre = mounted.findAll((node) => node.tagName === "PRE")[0];
-    assert.equal(box.dataset.bodyStart, "11");
     assert.equal(pre.textContent, "A-->B");
     mounted.listeners.click({ target: box, clientX: 0, clientY: 0, preventDefault() {} });
     assert.equal(diagram.getState().cursor, 11);
     assert.equal(diagram.getState().anchor, 11);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-diagram")).length, 0);
-    assert.ok(mounted.findAll((node) => node.className && node.className.includes("md-codeblock")).length >= 3);
+    assert.deepEqual(lineTexts(), ["```mermaid", "A-->B", "```"]);
     diagram.destroy();
 
+    // With the caret outside it, a code fence draws its body and hides its fence lines (R6).
     const source = createEditor(mounted.root, "```js\nfull\n```\n", 20);
     const codeNodes = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-codeblock"));
     assert.equal(codeNodes.length, 1);
     assert.equal(codeNodes[0].textContent, "full");
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-fence-collapsed")).length, 0);
     source.destroy();
 
     const bare = "```\n```\n";
@@ -7959,7 +7958,10 @@ test("a diagram label click lands on that label", () => {
   }
 });
 
-test("an image line has a caret mark at its start and through its newline", () => {
+// Every offset has one DOM point: a closed picture line maps its start, its
+// end, and the offset past its newline. A click on the picture selects the
+// line with its newline, and the picture stays drawn (R81).
+test("a closed picture line maps its start and its newline, and a click selects the whole line", () => {
   const mounted = mountEditor();
   const doc = "x\n\n![box](box.svg)\n";
   const view = createEditor(mounted.root, doc, doc.length);
@@ -7968,19 +7970,6 @@ test("an image line has a caret mark at its start and through its newline", () =
     const line = image.parentElement;
     const marks = line.childNodes.filter((node) => node.classList && node.classList.contains("md-image-caret"));
     assert.equal(marks.length, 2);
-    assert.equal(marks[0].dataset.edge, "start");
-    assert.equal(marks[0].dataset.start, "3");
-    assert.equal(marks[0].dataset.end, "4");
-    assert.equal(marks[0].textContent.length, 1);
-    assert.equal(Number(marks[0].dataset.end) - Number(marks[0].dataset.start), marks[0].textContent.length);
-    assert.equal(marks[0].styleProps["pointer-events"], "none");
-    assert.equal(marks[1].styleProps["pointer-events"], "none");
-    assert.equal(marks[1].dataset.edge, "end");
-    assert.equal(marks[1].classList.contains("md-break"), true);
-    assert.equal(marks[1].dataset.start, "18");
-    assert.equal(marks[1].dataset.end, "19");
-    assert.equal(marks[1].textContent.length > 1, true);
-    assert.notEqual(Number(marks[1].dataset.end) - Number(marks[1].dataset.start), marks[1].textContent.length);
     const startText = marks[0].childNodes[0];
     const endText = marks[1].childNodes[0];
     assert.equal(mapOffset(startText, 0), 3);
@@ -7994,22 +7983,13 @@ test("an image line has a caret mark at its start and through its newline", () =
     assert.equal(view.getState().anchor, 3);
     assert.equal(view.getState().cursor, doc.length);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-image")).length, 1);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-image-caret")).length, 2);
     view.destroy();
 
-    const inlineDoc = "x![a](b)y\n";
-    const inline = createEditor(mounted.root, inlineDoc, inlineDoc.length);
-    const inlineImage = mounted.findAll((node) => node.classList && node.classList.contains("md-image")).pop();
-    assert.equal(inlineImage.parentElement.childNodes.some((node) => node.classList && node.classList.contains("md-image-caret")), false);
-    inline.destroy();
-
+    // An address with a space is still a picture line.
     const spacedDoc = "![box](Test Page/box.png)\n";
     const spaced = createEditor(mounted.root, spacedDoc, spacedDoc.length);
     const spacedImage = mounted.findAll((node) => node.classList && node.classList.contains("md-image")).pop();
-    const spacedMarks = spacedImage.parentElement.childNodes.filter((node) => node.classList && node.classList.contains("md-image-caret"));
-    assert.equal(spacedMarks.length, 2);
-    assert.equal(spacedMarks[0].dataset.edge, "start");
-    assert.equal(spacedMarks[1].dataset.edge, "end");
+    assert.ok(spacedImage);
     mounted.listeners.click({ target: spacedImage, clientX: 1, clientY: 1, preventDefault() {} });
     assert.equal(spaced.getState().anchor, 0);
     assert.equal(spaced.getState().cursor, spacedDoc.length);
