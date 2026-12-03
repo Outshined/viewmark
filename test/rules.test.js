@@ -187,8 +187,7 @@ function rule(name, rows, options = {}) {
   RULES.push({ name, rows, answer: options.answer || null });
 }
 
-// An edit always gets an answer (editing.md).
-rule("An operation that leaves the text unchanged is answered with noop, and undo and redo on an empty stack use the same answer", [
+rule("An operation that leaves the text unchanged is answered with noop, and undo and redo on an empty stack use the same answer (editing.md, An edit always gets an answer)", [
   ["‸ab", "Backspace", "‸ab", "T-backspace"],
   ["ab‸", "Delete", "ab‸", "T-delete"],
   ["one\n‸", "Delete", "one\n‸", "EF.17"],
