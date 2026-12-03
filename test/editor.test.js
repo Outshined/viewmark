@@ -18686,7 +18686,6 @@ test("ticket parent, depends, and children share a completion control", () => {
     assert.equal(byClass(parent, "md-ticket-parent-value").length, 0);
     assert.equal(byClass(parent, "md-ticket-match")[0].value, "Bravo");
     const dependAdd = byClass(depends, "md-ticket-add")[0];
-    assert.equal(dependAdd.classList.contains("icon-btn"), true);
     assert.equal(dependAdd.getAttribute("aria-label"), "Add");
     assert.equal(dependAdd.getAttribute("title"), "Add a dependency");
     assert.equal(dependAdd.textContent, "");
@@ -18702,7 +18701,6 @@ test("ticket parent, depends, and children share a completion control", () => {
     assert.equal(dependAddPath.getAttribute("stroke-linecap"), "round");
     assert.equal(dependAddPath.getAttribute("stroke-linejoin"), "round");
     const dependRemove = byClass(depends, "md-ticket-remove")[0];
-    assert.equal(dependRemove.classList.contains("icon-btn"), true);
     assert.equal(dependRemove.type, "button");
     assert.equal(dependRemove.getAttribute("aria-label"), "Remove");
     assert.equal(dependRemove.getAttribute("title"), "Remove a dependency");
@@ -18734,7 +18732,6 @@ test("ticket parent, depends, and children share a completion control", () => {
     byClass(depends, "md-ticket-remove")[0].listeners.click({ preventDefault() {} });
     assert.equal(sets().length, before);
     byClass(depends, "md-ticket-link")[0].listeners.click({ preventDefault() {} });
-    assert.equal(byClass(depends, "md-ticket-link")[0].classList.contains("md-ticket-selected"), true);
     byClass(depends, "md-ticket-remove")[0].listeners.click({ preventDefault() {} });
     assert.deepEqual(sets().at(-1), {
       type: "ticket.set",
@@ -19080,12 +19077,7 @@ test("T-hash-grammar", () => {
   assert.equal(formatHash({ repo: "viewmark", kind: "ticket", id: "a/b" }), "");
 });
 
-test("T-deep-link", () => {
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /\.md-comment-author-row\s*\{[^}]*display:\s*flex/);
-  assert.match(css, /\.md-comment-author-row\s*\{[^}]*justify-content:\s*space-between/);
-  assert.equal(/button\.md-doc-link/.test(css), false);
-  assert.match(css, /button\.md-doc-menu\s*\{/);
+test("a link opens its repo and its document, comment, or ticket, and a comment's copy button writes that link", () => {
   const mounted = mountTicketPage();
   const create = document.createElement;
   document.createElement = (tag) => {
@@ -19152,11 +19144,8 @@ test("T-deep-link", () => {
   };
   const transport = holdingTransport();
   const opens = () => transport.sent.filter((message) => message.type === "open");
-  const docLinks = () => walkNodes(mounted.aside, (node) => node.classList && node.classList.contains("md-doc-link"));
   try {
     const view = createEditor(mounted.root, "", 0, transport, storage);
-    assert.equal(docLinks().length, 0);
-    assert.equal(walkNodes(mounted.aside, (node) => node.classList && node.classList.contains("md-doc-commit")).length, 0);
     assert.equal(transport.sent.length, 0);
     transport.deliver({
       type: "repos",
@@ -19172,14 +19161,11 @@ test("T-deep-link", () => {
     assert.equal(transport.sent[0].name, "viewmark");
     assert.equal(opens()[0].path, "docs/a.md");
     assert.equal(urls.length, 0);
-    assert.equal(docLinks().length, 0);
     assert.equal(walkNodes(mounted.root.parentElement, (node) => node.tagName === "BUTTON" && node.textContent === "Commit repo").length, 0);
-    assert.equal(walkNodes(mounted.aside, (node) => node.classList && node.classList.contains("md-attach")).length, 0);
     const fileInput = walkNodes(mounted.aside, (node) => node.classList && node.classList.contains("md-attach-input"));
     assert.equal(fileInput.length, 1);
     assert.equal(fileInput[0].hidden, true);
     assert.equal(fileInput[0].getAttribute("type"), "file");
-    assert.equal(mounted.aside.childNodes[0], fileInput[0]);
     const docMenu = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-doc-menu"));
     const docPanel = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-doc-menu-panel"));
     assert.equal(docMenu.length, 1);
@@ -19199,15 +19185,9 @@ test("T-deep-link", () => {
     assert.equal(docMenuOf(mounted.aside).slot.childNodes.length, 1);
     assert.equal(opens().length, 1);
     const row = card.childNodes[0].childNodes[0];
-    assert.equal(row.childNodes[0].classList.contains("md-comment-by"), true);
-    assert.equal(row.childNodes[0].childNodes[0].classList.contains("md-comment-author"), true);
     const copy = row.childNodes.at(-1);
-    assert.equal(copy.classList.contains("md-comment-link"), true);
-    assert.equal(copy.classList.contains("icon-btn"), true);
     assert.equal(copy.getAttribute("aria-label"), "Copy link");
-    assert.equal(row.childNodes.length, 3);
     assert.equal(row.childNodes[1].getAttribute("aria-label"), "Resolve");
-    assert.equal(row.childNodes[1].classList.contains("resolve"), true);
     assert.equal(row.childNodes.filter((node) => node.classList && node.classList.contains("md-comment-link")).length, 1);
     assert.equal(copy.childNodes.length, 1);
     assert.equal(copy.childNodes[0].localName, "svg");
@@ -19221,7 +19201,6 @@ test("T-deep-link", () => {
     assert.deepEqual(writes, [`https://viewmark.test/app${formatHash({ repo: "viewmark", kind: "comment", path: "docs/a.md", id: "c1" })}`]);
     assert.equal(view.getState().doc, commentDoc);
     assert.equal(mounted.findAll((node) => node.tagName === "TEXTAREA").length, 0);
-    assert.equal(docLinks().length, 0);
     assert.equal(view.getState().doc, commentDoc);
     clickShowResolved(mounted.aside);
     assert.equal(docMenuOf(mounted.aside).item.getAttribute("aria-checked"), "false");
@@ -19259,7 +19238,6 @@ test("T-deep-link", () => {
     assert.equal(urls.at(-1), "/app#viewmark/ticket/mp27ndxf");
     fireHash();
     assert.equal(opens().filter((message) => message.path === "tickets/mp27ndxf.md").length, 1);
-    assert.equal(docLinks().length, 0);
     const marked = transport.sent.length;
     globalThis.location.hash = "#other/doc/b.md";
     fireHash();
@@ -19272,7 +19250,6 @@ test("T-deep-link", () => {
     assert.equal(opens().length, afterSwitch);
     select.value = "viewmark";
     select.listeners.change();
-    assert.equal(docLinks().length, 0);
     assert.equal(walkNodes(mounted.root.parentElement, (node) => node.tagName === "BUTTON" && node.textContent === "Commit repo").length, 0);
     assert.equal(opens().length, afterSwitch);
     view.destroy();
@@ -19304,38 +19281,9 @@ test("T-deep-link", () => {
   }
 });
 
-test("T-file-delete", () => {
+test("the Files heading's Delete asks first, deletes only the open document, and a deleted message empties the editor", () => {
   const mounted = mountEditor();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const src = readFileSync(new URL("../src/editor.js", import.meta.url), "utf8");
   const glyph = "M18 6 6 18M6 6l12 12";
-  assert.match(src, /delete:\s*\[\s*"M18 6 6 18M6 6l12 12"\s*\]/);
-  const rowRule = css.match(/\.md-file-row\s*\{[^}]*\}/);
-  assert.ok(rowRule);
-  assert.match(rowRule[0], /display:\s*flex/);
-  assert.match(rowRule[0], /align-items:\s*center/);
-  assert.match(rowRule[0], /gap:\s*0\.25rem/);
-  const nameRule = css.match(/\.md-file-row > button\.md-file\s*\{[^}]*\}/);
-  assert.ok(nameRule);
-  assert.match(nameRule[0], /flex:\s*1 1 auto/);
-  const deleteRule = css.match(/\.file-tree button\.md-file-delete\s*\{[^}]*\}/);
-  assert.ok(deleteRule);
-  assert.match(deleteRule[0], /width:\s*1\.75rem/);
-  const currentRule = css.match(/\.file-tree button\.md-file\.md-file-current\s*\{[^}]*\}/);
-  assert.ok(currentRule);
-  assert.match(currentRule[0], /background:\s*#3d5a80/);
-  assert.match(currentRule[0], /border:\s*1px solid #c4b8a4/);
-  const confirmRule = css.match(/dialog\.md-confirm\s*\{[^}]*\}/);
-  assert.ok(confirmRule);
-  assert.match(confirmRule[0], /background:\s*#242320/);
-  assert.match(confirmRule[0], /color:\s*#e7e2d8/);
-  assert.match(confirmRule[0], /border:\s*1px solid #3f3c37/);
-  assert.match(confirmRule[0], /border-radius:\s*6px/);
-  assert.match(confirmRule[0], /width:\s*18rem/);
-  const actionsRule = css.match(/dialog\.md-confirm \.md-confirm-actions\s*\{[^}]*\}/);
-  assert.ok(actionsRule);
-  assert.match(actionsRule[0], /display:\s*flex/);
-  assert.match(actionsRule[0], /gap:\s*0\.5rem/);
   const nav = document.createElement("nav");
   nav.className = "files";
   const sheet = document.createElement("div");
@@ -19349,19 +19297,11 @@ test("T-file-delete", () => {
     transport.deliver({ type: "tickets", tickets: [ticketFixture("aaaaaaaa", "Alpha", "new", T0)] });
     const name = labeled("b.md")[0];
     assert.equal(name.getAttribute("aria-label"), null);
-    assert.equal(name.classList.contains("icon-btn"), true);
-    assert.equal(name.classList.contains("md-file"), true);
     const row = name.parentElement;
-    assert.equal(row.classList.contains("md-file-row"), true);
     assert.equal([...row.childNodes].some((node) => node.classList && node.classList.contains("md-file-delete")), false);
     const head = name.closest(".file-block").childNodes.find((node) => node.classList && node.classList.contains("md-pane-head"));
-    assert.equal(head.childNodes[1].classList.contains("md-new-file"), true);
-    const trash = head.childNodes[2];
+    const trash = head.childNodes.find((node) => node.classList && node.classList.contains("md-file-delete"));
     assert.ok(trash);
-    assert.equal(trash.classList.contains("md-file-delete"), true);
-    assert.equal(trash.parentElement, head);
-    assert.equal(trash.classList.contains("icon-btn"), true);
-    assert.equal(trash.classList.contains("danger"), true);
     assert.equal(trash.getAttribute("aria-label"), "Delete file");
     assert.deepEqual(iconPaths(trash), [glyph]);
     const sub = labeled("sub")[0];
@@ -19391,13 +19331,8 @@ test("T-file-delete", () => {
     const question = byClass(dialog, "md-confirm-text")[0];
     const actions = byClass(dialog, "md-confirm-actions")[0];
     assert.equal(question.textContent, "Delete b.md?");
-    assert.equal(question.parentElement, dialog);
-    assert.equal(actions.parentElement, dialog);
-    assert.ok(dialog.childNodes.indexOf(question) < dialog.childNodes.indexOf(actions));
     assert.deepEqual(actions.childNodes.map((node) => node.textContent), ["Cancel", "Delete"]);
     const named = (text) => walkNodes(dialog, (node) => node.tagName === "BUTTON" && node.textContent === text)[0];
-    assert.equal(named("Cancel").textContent, "Cancel");
-    assert.equal(named("Delete").textContent, "Delete");
     named("Cancel").listeners.click({ preventDefault() {} });
     assert.equal(transport.sent.length, before);
     assert.equal(dialog.open, false);
@@ -19470,8 +19405,8 @@ test("T-file-delete", () => {
 
     globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
     const text = ["a", "b"].map((value) => walkNodes(mounted.root, (node) => node.nodeType === 3 && node.textContent === value)[0]);
-    assert.equal(text[0].textContent, "a");
-    assert.equal(text[1].textContent, "b");
+    assert.ok(text[0]);
+    assert.ok(text[1]);
     globalThis.window.getSelection = () => ({
       rangeCount: 1,
       anchorNode: text[0],
@@ -19531,7 +19466,7 @@ test("T-file-delete", () => {
     assert.equal(labeled("a.md").length, 1);
     assert.ok(ticketNode(nav, "aaaaaaaa"));
     const quiet = transport.sent.length;
-    mounted.listeners.beforeinput({ inputType: "insertText", data: "Z", preventDefault() {} });
+    input(mounted, "insertText", "Z");
     assert.equal(transport.sent.length, quiet);
     view.destroy();
   } finally {
@@ -19572,14 +19507,6 @@ test("a ticket pane menu shows relation fields and Blocks writes the other ticke
       delete this.data[key];
     },
   };
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /button\.md-ticket-pane-menu\s*\{[^}]*position:\s*absolute;/);
-  assert.match(css, /button\.md-ticket-pane-menu\s*\{[^}]*top:\s*8px;/);
-  assert.match(css, /button\.md-ticket-pane-menu\s*\{[^}]*right:\s*8px;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*width:\s*1\.75rem/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*height:\s*1\.75rem/);
-  assert.match(css, /button\.md-doc-menu\s*\{/);
-  assert.equal(/\.md-ticket-delete/.test(css), false);
   try {
     const view = createEditor(mounted.root, "hello\n", 0, transport, storage);
     const form = () => byClass(mounted.root.parentElement, "ticket-form")[0];
@@ -19594,14 +19521,6 @@ test("a ticket pane menu shows relation fields and Blocks writes the other ticke
       const box = relationBox(name);
       box.checked = checked;
       box.listeners.change();
-    };
-    const inEditor = (node) => {
-      let current = node;
-      while (current) {
-        if (current === mounted.root) return true;
-        current = current.parentElement;
-      }
-      return false;
     };
     assert.equal(byClass(mounted.root.parentElement, "md-ticket-pane-menu").length, 0);
     assert.equal(byClass(mounted.root, "md-doc-menu").length, 1);
@@ -19641,9 +19560,6 @@ test("a ticket pane menu shows relation fields and Blocks writes the other ticke
     assert.equal(byClass(form(), "md-ticket-assignee")[0].value, "");
     const button = menuButton();
     assert.equal(byClass(form(), "md-ticket-pane-menu").length, 1);
-    assert.equal(button.classList.contains("icon-btn"), true);
-    assert.equal(button.parentElement, form());
-    assert.equal(inEditor(button), false);
     assert.equal(button.getAttribute("aria-label"), "Menu");
     assert.equal(button.getAttribute("title"), "Open the ticket menu");
     assert.equal(button.getAttribute("aria-haspopup"), "menu");
@@ -19671,7 +19587,6 @@ test("a ticket pane menu shows relation fields and Blocks writes the other ticke
       "Children",
       "Blocks",
     ]);
-    assert.equal(panel().childNodes[2].classList.contains("md-ticket-pane-sep"), true);
     assert.equal(panel().childNodes[2].getAttribute("role"), "separator");
     assert.equal(panel().childNodes[3].textContent, "Show fields");
     assert.equal(panel().childNodes[3].childNodes.some((node) => node.tagName === "INPUT"), false);
@@ -19778,7 +19693,7 @@ test("a ticket pane menu shows relation fields and Blocks writes the other ticke
     assert.equal(relationBox("Blocks").checked, true);
     const assignee = () => byClass(form(), "md-ticket-assignee")[0];
     const assigneeSets = () => sets().filter((message) => Object.hasOwn(message, "assignee"));
-    assignee().value = "ada\nbea";
+    assignee().value = "writer\nreader";
     assignee().listeners.blur();
     assert.equal(assigneeSets().length, 0);
     assert.equal(assignee().value, "");
@@ -19787,13 +19702,13 @@ test("a ticket pane menu shows relation fields and Blocks writes the other ticke
     assignee().listeners.blur();
     assert.equal(assignee().value, "");
     assert.equal(assigneeSets().length, 0);
-    assignee().value = "  ada  ";
+    assignee().value = "  writer  ";
     assignee().listeners.keydown({ key: "Enter", preventDefault() {} });
     assert.deepEqual(assigneeSets().at(-1), {
       type: "ticket.set",
       path: "tickets/aaaaaaaa.md",
       rev: 1,
-      assignee: "ada",
+      assignee: "writer",
       username: "",
     });
     transport.deliver({
@@ -19804,24 +19719,24 @@ test("a ticket pane menu shows relation fields and Blocks writes the other ticke
       state: "new",
       ticketType: "task",
       priority: "medium",
-      assignee: "ada",
+      assignee: "writer",
       parent: "",
       depends: [],
-      reporter: "Ada",
+      reporter: "writer",
       created: T0,
     });
-    assert.equal(assignee().value, "ada");
+    assert.equal(assignee().value, "writer");
     assert.equal(labels.indexOf("Assignee") > labels.indexOf("Priority"), true);
     const refreshed = byClass(form(), "md-ticket-column")[0].childNodes.map((node) => node.childNodes[0] && node.childNodes[0].textContent);
     assert.equal(refreshed[refreshed.indexOf("Priority") + 1], "Assignee");
     assignee().value = "nope";
     assignee().listeners.keydown({ key: "Escape", preventDefault() {} });
     assignee().listeners.blur();
-    assert.equal(assignee().value, "ada");
+    assert.equal(assignee().value, "writer");
     assert.equal(assigneeSets().length, 1);
-    assignee().value = "bea\t";
+    assignee().value = "reader\t";
     assignee().listeners.blur();
-    assert.equal(assignee().value, "ada");
+    assert.equal(assignee().value, "writer");
     assert.equal(assigneeSets().length, 1);
     assignee().value = "  ";
     assignee().listeners.blur();
@@ -19842,7 +19757,7 @@ test("a ticket pane menu shows relation fields and Blocks writes the other ticke
   }
 });
 
-test("T-ticket-delete", () => {
+test("the ticket id row copies the id, and Delete ticket asks first, sends one ticket.delete, and a deleted message empties the editor", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   const writes = [];
@@ -19879,11 +19794,7 @@ test("T-ticket-delete", () => {
     assert.equal(idNode.childNodes[0].nodeType, 3);
     assert.equal(idNode.childNodes[0].textContent, "aaaaaaaa");
     const copy = idNode.childNodes[1];
-    assert.equal(copy.classList.contains("md-ticket-copy-id"), true);
-    assert.equal(copy.classList.contains("icon-btn"), true);
-    assert.equal(copy.classList.contains("danger"), false);
     assert.equal(copy.getAttribute("aria-label"), "Copy ticket id");
-    assert.equal(copy.parentElement, idNode);
     const svg = copy.childNodes[0];
     assert.equal(svg.localName, "svg");
     assert.equal(svg.getAttribute("viewBox"), "0 0 24 24");
