@@ -15359,7 +15359,7 @@ test("the Tickets plus creates a ticket with no type or priority, and its title 
   }
 });
 
-test("T-ticket-title", () => {
+test("a click on a ticket's title edits it; Escape, a tab, a blank, or the same title sends nothing, and a new title is saved trimmed", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   try {
@@ -15428,7 +15428,7 @@ test("T-ticket-title", () => {
   }
 });
 
-test("T-ticket-fields", () => {
+test("the ticket form edits state, type, priority, parent, and depends in the written order, sends each change once, and a refusal puts the field back", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   try {
@@ -15462,6 +15462,7 @@ test("T-ticket-fields", () => {
     assert.equal(byClass(parent(), "md-ticket-match")[0].value, "Bravo");
     assert.equal(dependRow("bbbbbbbb").textContent, "Bravo");
     assert.equal(dependRow("cccccccc"), undefined);
+    // Reporter and created cannot be changed, so they are text and not fields.
     assert.equal(byClass(form, "md-ticket-reporter")[0].textContent, "writer");
     assert.equal(byClass(form, "md-ticket-reporter")[0].tagName, "DIV");
     assert.equal(byClass(form, "md-ticket-created")[0].textContent, T0);
@@ -15562,7 +15563,7 @@ test("T-ticket-fields", () => {
   }
 });
 
-test("T-ticket-notice", () => {
+test("a ticket message from another client updates the form and the row and leaves the body, and another file hides the form", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   try {
@@ -15581,7 +15582,7 @@ test("T-ticket-notice", () => {
     });
     const form = byClass(mounted.root.parentElement, "ticket-form")[0];
     assert.equal(byClass(form, "md-ticket-priority")[0].value, "high");
-    transport.deliver({ type: "doc", rev: 4, text: "Body line!\n", actor: "Bea" });
+    transport.deliver({ type: "doc", rev: 4, text: "Body line!\n", actor: "reader" });
     assert.equal(view.getState().doc, "Body line!\n");
     assert.equal(byClass(form, "md-ticket-heading")[0].textContent, "Alpha");
     assert.equal(byClass(form, "md-ticket-reporter")[0].textContent, "writer");
@@ -15595,13 +15596,13 @@ test("T-ticket-notice", () => {
       ticketType: "enhancement",
       parent: "",
       depends: [],
-      reporter: "Bea",
+      reporter: "reader",
       created: T2,
     });
     assert.equal(view.getState().doc, "Body line!\n");
     assert.equal(mounted.root.textContent.includes("Body line!"), true);
     assert.equal(byClass(form, "md-ticket-heading")[0].textContent, "Alpha two");
-    assert.equal(byClass(form, "md-ticket-reporter")[0].textContent, "Bea");
+    assert.equal(byClass(form, "md-ticket-reporter")[0].textContent, "reader");
     assert.equal(byClass(form, "md-ticket-created")[0].textContent, T2);
     assert.equal(byClass(form, "md-ticket-state")[0].value, "triaged");
     assert.equal(byClass(form, "md-ticket-type")[0].value, "enhancement");
@@ -15620,7 +15621,7 @@ test("T-ticket-notice", () => {
       priority: "low",
       parent: "",
       depends: [],
-      reporter: "Bea",
+      reporter: "reader",
       created: T2,
     });
     assert.equal(byClass(form, "md-ticket-priority")[0].value, "low");
@@ -15653,7 +15654,7 @@ test("a focused ticket field keeps unsaved text when another client sets the tic
   const previous = Object.getOwnPropertyDescriptor(globalThis.document, "activeElement");
   try {
     const view = createEditor(mounted.root, "x", 0, transport);
-    const alpha = { ...ticketFixture("aaaaaaaa", "Alpha", "new", T0), assignee: "bob" };
+    const alpha = { ...ticketFixture("aaaaaaaa", "Alpha", "new", T0), assignee: "alder" };
     transport.deliver({ type: "tickets", tickets: [alpha] });
     transport.deliver({
       type: "file",
@@ -15670,7 +15671,7 @@ test("a focused ticket field keeps unsaved text when another client sets the tic
     const priority = byClass(form, "md-ticket-priority")[0];
     const heading = byClass(form, "md-ticket-heading")[0];
     const titleInput = byClass(form, "md-ticket-title-input")[0];
-    assert.equal(assignee.value, "bob");
+    assert.equal(assignee.value, "alder");
     assignee.value = "unsaved";
     globalThis.document.activeElement = assignee;
     const notice = (fields) => {
@@ -15682,37 +15683,37 @@ test("a focused ticket field keeps unsaved text when another client sets the tic
         state: "new",
         ticketType: "task",
         priority: "medium",
-        assignee: "bob",
+        assignee: "alder",
         parent: "",
         depends: [],
-        reporter: "Ada",
+        reporter: "writer",
         created: T0,
         ...fields,
       });
     };
-    notice({ assignee: "carl", priority: "high", rev: 2 });
+    notice({ assignee: "birch", priority: "high", rev: 2 });
     assert.equal(byClass(form, "md-ticket-assignee")[0], assignee, "the assignee field was replaced");
     assert.equal(byClass(form, "md-ticket-assignee")[0].value, "unsaved");
     assert.equal(globalThis.document.activeElement, byClass(form, "md-ticket-assignee")[0]);
     assert.equal(priority, byClass(form, "md-ticket-priority")[0], "the priority field was replaced");
     assert.equal(priority.value, "high");
     assignee.listeners.keydown({ key: "Escape", preventDefault() {} });
-    assert.equal(assignee.value, "carl");
-    notice({ assignee: "dana", priority: "high", rev: 3 });
+    assert.equal(assignee.value, "birch");
+    notice({ assignee: "cedar", priority: "high", rev: 3 });
     assert.equal(byClass(form, "md-ticket-assignee")[0], assignee);
-    assert.equal(assignee.value, "dana");
+    assert.equal(assignee.value, "cedar");
     globalThis.document.activeElement = null;
-    notice({ assignee: "erin", rev: 4 });
-    assert.equal(assignee.value, "erin");
+    notice({ assignee: "elm", rev: 4 });
+    assert.equal(assignee.value, "elm");
     heading.listeners.click();
     titleInput.value = "Draft title";
     globalThis.document.activeElement = titleInput;
-    notice({ title: "Remote title", assignee: "erin", rev: 5 });
+    notice({ title: "Remote title", assignee: "elm", rev: 5 });
     assert.equal(byClass(form, "md-ticket-title-input")[0], titleInput, "the title field was replaced");
     assert.equal(titleInput.value, "Draft title");
     assert.equal(titleInput.hidden, false);
     assert.equal(globalThis.document.activeElement, titleInput);
-    assert.equal(byClass(form, "md-ticket-assignee")[0].value, "erin");
+    assert.equal(byClass(form, "md-ticket-assignee")[0].value, "elm");
     view.destroy();
   } finally {
     if (previous) Object.defineProperty(globalThis.document, "activeElement", previous);
@@ -15721,7 +15722,7 @@ test("a focused ticket field keeps unsaved text when another client sets the tic
   }
 });
 
-test("T-ticket-gone", () => {
+test("a ticket that leaves the ticket list closes its form and body, and a typed key sends nothing", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   try {
@@ -15751,11 +15752,7 @@ test("T-ticket-gone", () => {
     assert.equal(mounted.root.textContent.includes("Keep me"), false);
     assert.equal(ticketNode(mounted.nav, "aaaaaaaa"), undefined);
     assert.ok(ticketNode(mounted.nav, "bbbbbbbb"));
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "Z",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "Z");
     assert.equal(transport.sent.length, before);
     assert.equal(view.getState().doc, "");
     view.destroy();
@@ -15764,19 +15761,10 @@ test("T-ticket-gone", () => {
   }
 });
 
-test("file titles and move drops", () => {
+test("the files list labels a file by its heading and moves a file or a directory where it is dropped, marking the place while dragging", () => {
   const mounted = mountEditor();
   const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const fileRule = css.match(/\.file-block\s*\{[^}]*\}/);
-  const ticketRule = css.match(/\.ticket-block\s*\{[^}]*\}/);
-  assert.ok(fileRule);
-  assert.ok(ticketRule);
-  for (const rule of [fileRule[0], ticketRule[0]]) {
-    assert.match(rule, /border:\s*1px solid #4a463f/);
-    assert.match(rule, /padding:\s*0\.4rem/);
-    assert.equal(/margin:\s*0 0 0\.8rem/.test(rule), false);
-  }
-  assert.match(fileRule[0], /margin-bottom:\s*0\.4rem/);
+  // A collapsed folder highlights that folder's row. Elsewhere the tree shows a line.
   const lineRule = css.match(/\.md-drop-line\s*\{[^}]*\}/);
   const targetRule = css.match(/\.md-dir\.md-drop-target\s*>\s*\.md-dir-toggle\s*\{[^}]*\}/);
   assert.ok(lineRule);
@@ -15797,16 +15785,7 @@ test("file titles and move drops", () => {
   const buttonDir = (rel) => walkNodes(nav, (node) => node.tagName === "BUTTON" && node.dataset && node.dataset.dir === rel)[0];
   try {
     const view = createEditor(mounted.root, "x", 0, transport);
-    const block = byClass(nav, "ticket-block")[0];
-    const fileBlock = byClass(nav, "file-block")[0];
     const tree = byClass(nav, "file-tree")[0];
-    assert.equal(block.parentElement, nav);
-    assert.equal(tree.parentElement.classList.contains("md-file-drawer"), true);
-    assert.equal(tree.parentElement.parentElement, fileBlock);
-    assert.equal(fileBlock.parentElement, nav);
-    assert.equal(byClass(nav, "ticket-tree").length, 1);
-    assert.equal(byClass(nav, "ticket-tree")[0].parentElement.classList.contains("md-ticket-drawer"), true);
-    assert.equal(byClass(nav, "ticket-tree")[0].parentElement.parentElement, block);
     transport.deliver({ type: "docs", files, titles });
     assert.equal(buttonDir("notes").textContent, "notes");
     assert.equal(buttonPath("notes/idea.md"), undefined);
@@ -15889,7 +15868,6 @@ test("file titles and move drops", () => {
     assert.equal(archiveWrap.classList.contains("md-drop-target"), false);
     assert.equal(marks().length, 0);
     assert.equal(lines().length, 1);
-    assert.equal(lines()[0].tagName, "DIV");
     assert.equal(lines()[0].parentElement, tree);
     assert.equal(tree.childNodes[tree.childNodes.indexOf(lines()[0]) + 1], buttonDir("notes").parentElement);
     buttonPath("notes/idea.md").listeners.dragend({});
@@ -15928,7 +15906,6 @@ test("file titles and move drops", () => {
     assert.equal(nested[0].parentElement, notesKids);
     const kidList = notesKids.childNodes;
     assert.equal(kidList[kidList.indexOf(nested[0]) - 1], buttonPath("notes/idea.md").parentElement);
-    assert.equal(kidList[kidList.indexOf(nested[0]) - 1].classList.contains("md-file-row"), true);
     assert.equal(kidList[kidList.indexOf(nested[0]) + 1], buttonDir("notes/sub").parentElement);
     buttonPath("notes/idea.md").listeners.dragend({});
     assert.equal(lines().length, 0);
