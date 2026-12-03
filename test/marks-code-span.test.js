@@ -37,13 +37,13 @@ for (const [source, mark, words] of CASES) {
   });
 }
 
-test("**'foo' bar** paints as one strong run with its markers hidden (ticket um5jawr3)", () => {
+test("**'foo' bar** paints as one strong run with its markers hidden", () => {
   const runs = drawn("**'foo' bar**");
   assert.equal(runs.map((run) => run.text).join(""), "'foo' bar");
   for (const run of runs) assert.ok(run.classes.includes("md-strong"), `${JSON.stringify(run.text)} is drawn with ${JSON.stringify(run.classes)}`);
 });
 
-test("14. **`vim.js` returns an offset only for a motion the string can answer.** paints the sentence bold and the code span as code (ticket um5jawr3)", () => {
+test("14. **`vim.js` returns an offset only for a motion the string can answer.** paints the sentence bold and the code span as code", () => {
   const source = "14. **`vim.js` returns an offset only for a motion the string can answer.**";
   const runs = drawn(source);
   const shown = runs.map((run) => run.text).join("");
@@ -57,7 +57,7 @@ test("14. **`vim.js` returns an offset only for a motion the string can answer.*
   assert.ok(sentence && sentence.classes.includes("md-strong"), JSON.stringify(sentence && sentence.classes));
 });
 
-test("the caret line shows the markers and keeps the mark on both sides of the code span (ticket um5jawr3)", () => {
+test("the caret line shows the markers and keeps the mark on both sides of the code span", () => {
   const cases = [
     ["**`foo` bar**", "md-strong", "bar"],
     ["**before `code` after**", "md-strong", "before"],
@@ -78,7 +78,7 @@ test("the caret line shows the markers and keeps the mark on both sides of the c
   }
 });
 
-test("a marker inside the code span does not close the pair (ticket um5jawr3)", () => {
+test("a marker inside the code span does not close the pair", () => {
   const runs = drawn("**see `**` before**");
   const shown = runs.map((run) => run.text).join("");
   assert.equal(shown, "see ** before");
@@ -88,7 +88,7 @@ test("a marker inside the code span does not close the pair (ticket um5jawr3)", 
   assert.equal(runs.find((run) => run.classes.includes("md-code")).text, "**");
 });
 
-test("two code spans stay code inside one strong pair (ticket um5jawr3)", () => {
+test("two code spans stay code inside one strong pair", () => {
   const runs = drawn("**before `one` and `two` bar**");
   const shown = runs.map((run) => run.text).join("");
   assert.equal(shown, "before one and two bar");

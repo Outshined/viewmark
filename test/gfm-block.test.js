@@ -202,7 +202,7 @@ function orderedMarkers(doc, cursor = -1) {
     .map((block) => (block.raw ? null : block.marker));
 }
 
-test("df3gaq8m ordered lists render sequential numbers", () => {
+test("an ordered list numbers its items in order from its first number", () => {
   const ticket = "1. should have number 1 when rendered\n1. should have number 2 when rendered\n3. should be number 3 when rendered\n1. this is number four when rendered\n";
   assert.deepEqual(orderedMarkers(ticket), ["1. ", "2. ", "3. ", "4. "]);
   const drawn = plan(ticket, -1).blocks.filter((block) => block.classes && block.classes.includes("md-ol"));
