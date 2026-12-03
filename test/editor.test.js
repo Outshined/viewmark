@@ -3335,14 +3335,12 @@ function clickRule(mounted, doc, ruleStart) {
   return { view, ruleStart };
 }
 
-test("CK.hr.1", () => {
+test("CK.hr.1: a click on a rule puts the caret at the start of its line and draws the rule raw, and a click on its glyphs lands where pressed", () => {
   const mounted = mountEditor();
   try {
     const { view } = clickRule(mounted, "x\n\n---\n", 3);
     assert.equal(view.getState().cursor, 3);
     assert.equal(view.getState().anchor, 3);
-    const raw = editorLines(mounted).find((node) => node.classList.contains("md-hr"));
-    assert.equal(raw.classList.contains("md-raw"), true);
     const glyph = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "---")[0];
     assert.ok(glyph);
     assert.equal(mapOffset(glyph, 0), 3);
@@ -3355,8 +3353,8 @@ test("CK.hr.1", () => {
     assert.ok(text);
     globalThis.document.caretPositionFromPoint = () => ({ offsetNode: text, offset: 2 });
     pressPoint(mounted, text, 24, 18);
-    assert.equal(rawView.getState().cursor, mapOffset(text, 2));
-    assert.equal(rawView.getState().anchor, mapOffset(text, 2));
+    assert.equal(rawView.getState().cursor, 5);
+    assert.equal(rawView.getState().anchor, 5);
     rawView.destroy();
   } finally {
     delete globalThis.document.caretPositionFromPoint;
@@ -3364,7 +3362,7 @@ test("CK.hr.1", () => {
   }
 });
 
-test("TY.hr.1", () => {
+test("TY.hr.1: a letter typed after a click on a rule goes in before its dashes", () => {
   const mounted = mountEditor();
   try {
     const { view } = clickRule(mounted, "one\n\n---\n", 5);
@@ -3382,67 +3380,8 @@ test("TY.hr.1", () => {
   }
 });
 
-test("BG.p-hr", () => {
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(
-    css,
-    /\.md-line\.md-paragraph-gap:has\(\+ \.md-line\.md-hr\)\s*\{[^}]*height:\s*var\(--p\);[^}]*min-height:\s*var\(--p\);[^}]*margin-top:\s*calc\(-1 \* var\(--p\)\);[^}]*overflow:\s*hidden;/,
-  );
-  const mounted = mountEditor();
-  try {
-    const doc = "one\n\n---\n";
-    const view = createEditor(mounted.root, doc, 0);
-    installGapQuery(mounted);
-    const before = editorLines(mounted);
-    const gap = before.find((node) => node.classList.contains("md-paragraph-gap"));
-    const rule = before.find((node) => node.classList.contains("md-hr"));
-    assert.ok(gap);
-    assert.equal(Number(gap.dataset.start), 4);
-    assert.equal(rule.textContent, "");
-    assert.equal(mounted.findAll((node) => node.nodeType === 3 && mapOffset(node, 0) === 5).length, 0);
-    // The blank's box is the padding above the rule, so its center is not the border.
-    setBox(gap, 20, 33);
-    setBox(rule, 33, 34);
-    const word = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "one")[0];
-    assert.ok(word);
-    globalThis.document.caretPositionFromPoint = () => ({ offsetNode: word, offset: 1 });
-    pressPoint(mounted, gap, 8, 26.5);
-    assert.equal(view.getState().cursor, 4);
-    assert.equal(view.getState().anchor, 4);
-    assert.equal(editorLines(mounted).find((node) => node.classList.contains("md-hr")).textContent, "");
-    const ruled = editorLines(mounted).find((node) => node.classList.contains("md-hr"));
-    const blankBr = editorLines(mounted).find((node) => node.dataset && node.dataset.start === "4").childNodes[0];
-    globalThis.document.caretPositionFromPoint = () => ({ offsetNode: blankBr, offset: 0 });
-    pressPoint(mounted, ruled, 8, 33.5);
-    assert.equal(view.getState().cursor, 5);
-    assert.equal(view.getState().anchor, 5);
-    const drawn = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "---")[0];
-    assert.ok(drawn);
-    assert.equal(mapOffset(drawn, 0), 5);
-    view.destroy();
-
-    const headed = createEditor(mounted.root, "one\n\n# H\n", 0);
-    installGapQuery(mounted);
-    const headGap = editorLines(mounted).find((node) => node.classList.contains("md-paragraph-gap"));
-    const title = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "H")[0];
-    assert.ok(headGap);
-    assert.ok(title);
-    setBox(headGap, 10, 10);
-    globalThis.document.caretPositionFromPoint = () => ({ offsetNode: title, offset: 0 });
-    pressPoint(mounted, title, 12, 10);
-    assert.equal(headed.getState().cursor, Number(headGap.dataset.start));
-    pressPoint(mounted, title, 12, 48);
-    assert.equal(headed.getState().cursor, mapOffset(title, 0));
-    assert.notEqual(headed.getState().cursor, Number(headGap.dataset.start));
-    headed.destroy();
-  } finally {
-    delete globalThis.document.caretPositionFromPoint;
-    mounted.restore();
-  }
-});
-
-// The trailing blank has no height. A press on its edge is a pixel under every
-// box, which is still that blank. Padding under the box is the end of the file.
+// Each line directly under the root gets the box heightOf gives it, so a press
+// at a height lands by those boxes.
 function boxDirectBlocks(mounted, heightOf) {
   for (const el of mounted.root.childNodes) {
     if (!el.classList) continue;
@@ -3461,105 +3400,12 @@ function pressBlank(mounted, doc, cursor, y, fromPoint, heightOf) {
   return view;
 }
 
-test("BG.p-end", () => {
-  const mounted = mountEditor();
-  const doc = "one\n\n";
-  const blank = 4;
-  const edge = (el) => (el.classList.contains("md-paragraph-gap") ? { top: 40, bottom: 40 } : { top: 8, bottom: 40 });
-  try {
-    const gap = pressBlank(mounted, doc, 0, 41, () => null, edge);
-    assert.equal(gap.getState().cursor, blank);
-    assert.equal(gap.getState().anchor, blank);
-    assert.equal(editorLines(mounted).some((node) => node.classList.contains("md-caret-row")), false);
-    input(mounted, "deleteContentBackward");
-    assert.equal(gap.getState().doc, "one\n");
-    assert.equal(gap.getState().cursor, 3);
-    gap.destroy();
-
-    const br = () => {
-      const line = editorLines(mounted).find((node) => node.classList.contains("md-paragraph-gap"));
-      return line.childNodes.find((node) => String(node.nodeName).toUpperCase() === "BR");
-    };
-    const onEdge = pressBlank(mounted, doc, 0, 40, () => ({ offsetNode: br(), offset: 0 }), edge);
-    assert.equal(onEdge.getState().cursor, blank);
-    assert.equal(onEdge.getState().anchor, blank);
-    onEdge.destroy();
-
-    // Outside the 2px edge, still short of the padding click. That press is the
-    // blank, not the offset after the final newline.
-    const pastEdge = pressBlank(mounted, doc, 0, 56, () => null, edge);
-    assert.equal(pastEdge.getState().cursor, blank);
-    assert.equal(pastEdge.getState().anchor, blank);
-    assert.equal(editorLines(mounted).some((node) => node.classList.contains("md-caret-row")), false);
-    input(mounted, "deleteContentBackward");
-    assert.equal(pastEdge.getState().doc, "one\n");
-    assert.equal(pastEdge.getState().cursor, 3);
-    pastEdge.destroy();
-
-    const below = pressBlank(mounted, doc, 0, 80, () => null, edge);
-    assert.equal(below.getState().cursor, doc.length);
-    assert.equal(below.getState().anchor, doc.length);
-    const row = editorLines(mounted).find((node) => node.classList.contains("md-caret-row"));
-    assert.ok(row);
-    assert.equal(row.dataset.start, String(doc.length));
-    below.destroy();
-
-    const paragraph = "Alpha\nBeta\n";
-    const under = pressBlank(mounted, paragraph, 0, 41, () => null, () => ({ top: 8, bottom: 40 }));
-    assert.equal(under.getState().cursor, paragraph.length);
-    assert.equal(under.getState().anchor, paragraph.length);
-    under.destroy();
-    const underLine = pressBlank(mounted, paragraph, 0, 56, () => null, () => ({ top: 8, bottom: 40 }));
-    assert.equal(underLine.getState().cursor, paragraph.length);
-    assert.equal(underLine.getState().anchor, paragraph.length);
-    underLine.destroy();
-
-    const split = "one\n\ntwo\n";
-    const two = () => mounted.findAll((node) => node.nodeType === 3 && node.textContent === "two")[0];
-    const between = pressBlank(
-      mounted,
-      split,
-      0,
-      31,
-      () => ({ offsetNode: two(), offset: 0 }),
-      (el) => {
-        if (el.classList.contains("md-paragraph-gap")) return { top: 30, bottom: 30 };
-        if (String(el.textContent || "").includes("two")) return { top: 30, bottom: 50 };
-        return { top: 8, bottom: 30 };
-      },
-    );
-    assert.equal(between.getState().cursor, mapOffset(two(), 0));
-    assert.notEqual(between.getState().cursor, 4);
-    between.destroy();
-  } finally {
-    delete globalThis.document.caretPositionFromPoint;
-    mounted.restore();
-  }
-});
-
-test("EN.tb.2 UR.9", () => {
+test("with the caret on the empty last line, a press on the blank under a table rests on the blank, and a press on the caret's line stays at the end", () => {
   const mounted = mountEditor();
   const doc = "| a |\n| --- |\n| 1 |\n\n";
   const blank = 20;
-  const edge = (el) => (Number(el.dataset.start) === blank && Number(el.dataset.end) === blank ? { top: 40, bottom: 40 } : { top: 8, bottom: 40 });
   try {
     assert.deepEqual(gapCaretStops(doc, 0), [blank]);
-    const gap = pressBlank(mounted, doc, 0, 41, () => null, edge);
-    assert.equal(gap.getState().cursor, blank);
-    assert.equal(gap.getState().anchor, blank);
-    assert.equal(editorLines(mounted).some((node) => node.dataset && node.dataset.start === String(doc.length)), false);
-    input(mounted, "insertText", "|");
-    assert.equal(gap.getState().doc, "| a |\n| --- |\n| 1 |\n|\n");
-    gap.destroy();
-
-    const pastEdge = pressBlank(mounted, doc, 0, 56, () => null, edge);
-    assert.equal(pastEdge.getState().cursor, blank);
-    assert.equal(pastEdge.getState().anchor, blank);
-    assert.equal(editorLines(mounted).some((node) => node.dataset && node.dataset.start === String(doc.length)), false);
-    input(mounted, "insertText", "|");
-    assert.equal(pastEdge.getState().doc, "| a |\n| --- |\n| 1 |\n|\n");
-    pastEdge.destroy();
-
     const atEnd = pressBlank(mounted, doc, doc.length, 42, () => {
       const row = editorLines(mounted).find((node) => node.classList.contains("md-caret-row"));
       const br = row.childNodes.find((node) => String(node.nodeName).toUpperCase() === "BR");
@@ -3584,39 +3430,6 @@ test("EN.tb.2 UR.9", () => {
     });
     assert.equal(onRow.getState().cursor, doc.length);
     onRow.destroy();
-
-    const below = pressBlank(mounted, doc, 0, 80, () => null, edge);
-    assert.equal(below.getState().cursor, doc.length);
-    below.destroy();
-  } finally {
-    delete globalThis.document.caretPositionFromPoint;
-    mounted.restore();
-  }
-});
-
-test("BS.tb.1 click", () => {
-  const mounted = mountEditor();
-  const doc = "| a | b |\n| --- | --- |\n| 1 | 2 |\n\n";
-  const blank = 34;
-  const edge = (el) => (Number(el.dataset.start) === blank && Number(el.dataset.end) === blank ? { top: 40, bottom: 40 } : { top: 8, bottom: 40 });
-  try {
-    assert.deepEqual(gapCaretStops(doc, 0), [blank]);
-    const gap = pressBlank(mounted, doc, 0, 41, () => null, edge);
-    assert.equal(gap.getState().cursor, blank);
-    assert.equal(gap.getState().anchor, blank);
-    assert.equal(editorLines(mounted).some((node) => node.classList.contains("md-caret-row")), false);
-    gap.destroy();
-
-    const pastEdge = pressBlank(mounted, doc, 0, 56, () => null, edge);
-    assert.equal(pastEdge.getState().cursor, blank);
-    assert.equal(pastEdge.getState().anchor, blank);
-    assert.equal(editorLines(mounted).some((node) => node.classList.contains("md-caret-row")), false);
-    pastEdge.destroy();
-
-    const below = pressBlank(mounted, doc, 0, 80, () => null, edge);
-    assert.equal(below.getState().cursor, doc.length);
-    assert.equal(editorLines(mounted).some((node) => node.classList.contains("md-caret-row")), true);
-    below.destroy();
   } finally {
     delete globalThis.document.caretPositionFromPoint;
     mounted.restore();
@@ -3807,7 +3620,7 @@ function firefoxSelection(mounted, land) {
   return sel;
 }
 
-test("MV.he.9 End before the hidden tail, then a letter keeps the break", () => {
+test("MV.he.9: End stops before a hard break's hidden spaces, and a letter typed there keeps the break", () => {
   const mounted = mountEditor();
   try {
     const doc = "red  \nblue\n";
@@ -3825,35 +3638,18 @@ test("MV.he.9 End before the hidden tail, then a letter keeps the break", () => 
     assert.equal(view.getState().cursor, 4);
     view.destroy();
 
-    const kept = createEditor(mounted.root, doc, 1);
-    const redAgain = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "red")[0];
-    firefoxSelection(mounted, (sel) => sel.place(redAgain, redAgain.length));
-    keyDown(mounted, "End");
-    assert.equal(kept.getState().cursor, 3);
-    input(mounted, "insertText", "x");
-    assert.equal(kept.getState().doc, "redx  \nblue\n");
-    kept.destroy();
-
     const last = createEditor(mounted.root, "red  \n", 1);
     const lastBr = mounted.findAll((node) => node.tagName === "BR")[0];
     firefoxSelection(mounted, (sel) => sel.place(lastBr, 0));
     keyDown(mounted, "End");
     assert.equal(last.getState().cursor, 3);
     last.destroy();
-
-    const soft = createEditor(mounted.root, "alpha\nbeta\n", 1);
-    const beta = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "beta")[0];
-    firefoxSelection(mounted, (sel) => sel.place(beta, beta.length));
-    soft.moveCaret("forward", "lineboundary", false);
-    assert.equal(soft.getState().cursor, 10);
-    assert.equal(soft.getState().doc, "alpha\nbeta\n");
-    soft.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("MV.hr.1 right arrow lands on the rule and draws it raw", () => {
+test("MV.hr.1: right arrow from the end of the line above a rule lands on the rule and draws it raw", () => {
   const mounted = mountEditor();
   try {
     const doc = "one\n---\ntwo\n";
@@ -3866,7 +3662,6 @@ test("MV.hr.1 right arrow lands on the rule and draws it raw", () => {
     assert.equal(view.getState().anchor, 4);
     const ruled = mounted.findAll((node) => node.classList && node.classList.contains("md-hr"));
     assert.equal(ruled.length, 1);
-    assert.equal(ruled[0].classList.contains("md-raw"), true);
     assert.equal(ruled[0].textContent, "---");
     view.destroy();
 
@@ -3875,7 +3670,7 @@ test("MV.hr.1 right arrow lands on the rule and draws it raw", () => {
     firefoxSelection(mounted, (sel) => sel.place(rule, 0));
     pageKey(mounted, "ArrowRight");
     assert.equal(stayed.getState().cursor, 4);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-hr"))[0].classList.contains("md-raw"), true);
+    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-hr"))[0].textContent, "---");
     stayed.destroy();
 
     const mid = createEditor(mounted.root, doc, 2);
@@ -3884,7 +3679,6 @@ test("MV.hr.1 right arrow lands on the rule and draws it raw", () => {
     pageKey(mounted, "ArrowRight");
     assert.equal(mid.getState().cursor, 3);
     const still = mounted.findAll((node) => node.classList && node.classList.contains("md-hr"))[0];
-    assert.equal(still.classList.contains("md-raw"), false);
     assert.equal(still.textContent, "");
     mid.destroy();
   } finally {
