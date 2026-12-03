@@ -34,7 +34,7 @@ const D = "| a | b |\n| --- | --- |\n| 1 | 2 |\n";
 const E = "```mermaid\nA-->B\n```\n";
 const F = "Go\n![alt](sample.svg)\n";
 
-test("T-bold-rendered", () => {
+test("a bold run shows its markers while the caret is in its paragraph, and hides them and draws strong otherwise", () => {
   const inside = plan(A, 10);
   const insideProse = inside.lines.filter((line) => !line.empty);
   assert.equal(insideProse.length, 1);
@@ -62,7 +62,7 @@ test("T-bold-rendered", () => {
   assert.equal(next.text.length, next.end - next.start);
 });
 
-test("T-raw-line", () => {
+test("the caret's paragraph draws as source, with each marker in the run it opens", () => {
   const p = plan(A, 0);
   const prose = p.lines.filter((line) => !line.empty);
   assert.equal(prose.length, 1);
@@ -778,7 +778,7 @@ test("movement skips the blank between paragraphs", () => {
 // Ticket x5fxzp58. Down from the last code line continues to the closer. The
 // newline after the opener is the end of that line, so left stays there and
 // End does not advance.
-test("x5fxzp58 a fence step does not stop on the break before the closer", () => {
+test("a fence step does not stop on the break before the closer", () => {
   const doc = "```js\nfunction f() {\n  return 1;\n}\n```\n";
   const openBreak = doc.indexOf("\n");
   const fn = doc.indexOf("function");
@@ -2224,7 +2224,7 @@ test("quoted item child is not quoted", () => {
   assert.equal(doc, "> - a\n  - b\n");
 });
 
-test("T-heading-hides-marker", () => {
+test("a heading off the caret's line hides its marker", () => {
   const p = plan(B, 8);
   const heading = p.lines[0];
   assert.equal(heading.raw, false);
@@ -2240,7 +2240,7 @@ test("T-heading-hides-marker", () => {
   assert.equal(p.lines[1].empty, true);
 });
 
-test("T-map-offset", () => {
+test("an offset in a drawn node maps to its offset in the source", () => {
   assert.equal(mapOffset(2, 3), 5);
 
   const text = { nodeType: 3, length: 5, parentElement: null };
@@ -3781,7 +3781,7 @@ test("a document line peels quotes once and does not split on br", () => {
   assert.equal(plan(broken, broken.length).lines.filter((block) => block.text === "a" || block.text === "b").length, 0);
 });
 
-test("T-image-atom", () => {
+test("an image off the caret's line draws as one atom that holds its alt and url", () => {
   const p = plan(F, 0);
   assert.equal(p.lines[0].raw, true);
   assert.equal(p.lines[0].start, 0);
@@ -3867,7 +3867,7 @@ test("code fence is one block", () => {
   assert.equal(unclosedBlock.end, lockSpans(unclosed)[0].end);
 });
 
-test("T-diagram-atom", () => {
+test("a mermaid fence is drawn as source while the caret is in it, and as one diagram otherwise", () => {
   assert.equal(E.length, 21);
   for (const cursor of [0, 12, 20]) {
     const open = plan(E, cursor);
@@ -4033,7 +4033,7 @@ test("a press in a drawn svg fence opens it when the blank above is reported", (
   }
 });
 
-test("T-step-over", () => {
+test("a step at the edge of an image, a table, or a diagram crosses it whole", () => {
   const end = 1 + "![a](b)".length;
   assert.equal(stepOver(C, 1, "forward"), end);
   assert.equal(stepOver(C, end, "backward"), 1);
@@ -4046,7 +4046,7 @@ test("T-step-over", () => {
   assert.equal(stepOver(E, 20, "backward"), 0);
 });
 
-test("T-snap-rendered", () => {
+test("an arrow never stops inside a closed image, and entering a closed table or a diagram lands at its start going forward and at its end going backward (R72, D14)", () => {
   assert.equal(snapMove("![alt](sample.svg)", 0, 1, "forward"), 1);
   assert.equal(snapMove("Go\n![alt](sample.svg)\n", 0, 10, "forward"), 21);
   assert.equal(snapMove(D, 0, 4, "forward"), 4);
@@ -4174,7 +4174,7 @@ test("marks hide their markers", () => {
   assert.ok(h2.lines[0].runs[0].classes.includes("md-h2"));
 });
 
-test("T-ordered-list", () => {
+test("an ordered item off the caret's line draws its number as a marker, and on the caret's line as source", () => {
   const p = plan("12. num\n\nnext\n", 9);
   const line0 = p.lines[0];
   assert.equal(line0.raw, false);
@@ -4212,7 +4212,7 @@ test("T-ordered-list", () => {
   assert.equal(raw.lines[0].marker, undefined);
 });
 
-test("T-active-format", () => {
+test("on the caret's line each marker stays in the run of the mark it opens, with that mark's style", () => {
   const bold = plan("A **bold** x\n", 0).lines[0];
   const expected = [
     ["A ", 0, 2, ["md-p"]],
@@ -4489,7 +4489,7 @@ function assertPlainList(run, plain) {
   assert.equal(run.classes.includes("md-syntax"), false);
 }
 
-test("T-nested-lists", () => {
+test("nested items keep their indent, with a tab as four columns, and an ordered item off the caret line draws its number as a marker", () => {
   const doc = "- a\n  - b\n\t- c\n1. d\n   2. e\n\t3.\tf\n";
   const lines = plan(doc, 0).lines;
   assert.equal(lines[0].raw, true);
@@ -17987,7 +17987,7 @@ test("moving a child from one parent to another is one set on the child", () => 
   }
 });
 
-test("T-hash-grammar", () => {
+test("a location hash names a repo, a kind, and a path or an id, and any other hash parses to null", () => {
   assert.deepEqual(parseHash("#viewmark/ticket/mp27ndxf"), { repo: "viewmark", kind: "ticket", id: "mp27ndxf" });
   assert.equal(formatHash({ repo: "viewmark", kind: "ticket", id: "mp27ndxf" }), "#viewmark/ticket/mp27ndxf");
   const comment = { repo: "viewmark", kind: "comment", path: "docs/a.md", id: "c 1" };

@@ -134,7 +134,7 @@ test("a link title stays off the href and an image title stays off the url", () 
   assert.equal(image.alt, "alt");
 });
 
-test("autolinks, extended autolinks, and entities", () => {
+test("an autolink, a bare URL, and a bare address draw as links, an entity draws as its character, and HTML stays text", () => {
   const uri = off("<http://example.com>");
   assert.equal(textOf(uri), "http://example.com");
   assert.equal(uri.runs.find((run) => run.href).href, "http://example.com");
@@ -207,7 +207,7 @@ test("codeSpanAt uses the matching backtick run", () => {
   assert.equal(codeSpanAt("``", 0), null);
 });
 
-test("underline is its own rule", () => {
+test("the stylesheet draws emphasis in italics and underline as an underline", () => {
   const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
   assert.match(css, /\.md-em\s*\{[^}]*font-style:\s*italic;/);
   assert.match(css, /\.md-u\s*\{[^}]*text-decoration:\s*underline;/);
