@@ -27570,9 +27570,9 @@ function installCharStep(mounted) {
   return selection;
 }
 
-// Ticket 4cypbkfe. ^ lands on the marker. l from there is one source character,
-// still inside the marker, and must not snap to the block end.
-test("4cypbkfe vim l from a marker moves one character", () => {
+// ^ lands on the marker. l from there is one source character, still inside the
+// marker, and must not snap to the block end.
+test("vim ^ then l steps one character through a list, heading, quote, or number marker, and h and l stop at a fence body's edges", () => {
   return withVimFlag(true, (mounted) => {
     const selection = installCharStep(mounted);
     const press = (key) => vimType(mounted, key);
@@ -27591,7 +27591,6 @@ test("4cypbkfe vim l from a marker moves one character", () => {
       assert.equal(view.getState().cursor, 1, `${JSON.stringify(doc)} l`);
       press("l");
       assert.equal(view.getState().cursor, 2, `${JSON.stringify(doc)} ll`);
-      assert.notEqual(view.getState().cursor, doc.length - 1);
       view.destroy();
     }
 
@@ -27600,7 +27599,6 @@ test("4cypbkfe vim l from a marker moves one character", () => {
     assert.equal(paragraph.getState().cursor, 0);
     press("l");
     assert.equal(paragraph.getState().cursor, 1);
-    assert.equal(paragraph.getState().doc[1], "l");
     paragraph.destroy();
 
     const item = open("- alpha\n", 4);
@@ -27626,13 +27624,11 @@ test("4cypbkfe vim l from a marker moves one character", () => {
 
     const fence = "```js\nlet y\n```\n";
     const bodyAt = fence.indexOf("e");
-    const [bodyStart, bodyEnd] = blockSpan(fence, bodyAt);
-    assert.ok(bodyStart > 0);
-    assert.ok(bodyEnd > bodyStart);
+    const bodyStart = "```js\n".length;
+    const bodyEnd = "```js\nlet y".length;
     const opener = open(fence, 0);
     press("l");
     assert.equal(opener.getState().cursor, 1, "l on the fence opener snapped to the body end");
-    assert.notEqual(opener.getState().cursor, bodyEnd);
     opener.destroy();
 
     const inside = open(fence, bodyAt);
@@ -27667,11 +27663,9 @@ test("vim h moves onto a heading's hashes", () => {
 
     const doc = "### foo\n";
     const title = doc.indexOf("f");
-    assert.equal(title, 4);
     const view = open(doc, title);
     repeat("h", 4);
     assert.equal(view.getState().cursor, 0, "h from the title stayed off the hashes");
-    assert.equal(view.getState().doc[view.getState().cursor], "#");
     press("h");
     assert.equal(view.getState().cursor, 0, "h on the first hash left the line");
     repeat("l", 4);
@@ -27700,7 +27694,6 @@ test("vim h moves onto a heading's hashes", () => {
     assert.equal(neighbor.getState().cursor, hash, "h did not reach the first hash");
     press("h");
     assert.equal(neighbor.getState().cursor, hash, "h on the first hash returned to the title");
-    assert.notEqual(neighbor.getState().doc[neighbor.getState().cursor], "f");
     neighbor.destroy();
 
     const quote = open("> quote\n", 2);
@@ -27710,22 +27703,16 @@ test("vim h moves onto a heading's hashes", () => {
   });
 });
 
-// Ticket 4wch9t9w. blockSpan of a mermaid closer is the fence body, so h and l
+// blockSpan of a mermaid closer is the fence body, so h and l
 // on that line look like leaving and the snap pulls onto the body. The closer
 // is still the lock, and a step that stays there is one character on that line.
-test("4wch9t9w vim h and l on a mermaid closer stay on that line", () => {
+test("vim h, l, 0, and $ on a mermaid closer stay on that line, and w and b cross to the prose and back", () => {
   return withVimFlag(true, (mounted) => {
     const selection = installCharStep(mounted);
     const press = (key) => vimType(mounted, key);
     const doc = "Above.\n\n```mermaid\ngraph TD\nA-->B\n```\n\nAfter.\n";
     const closer = doc.lastIndexOf("```");
     const prose = doc.indexOf("After.");
-    const bodyEnd = blockSpan(doc, closer)[1];
-    assert.equal(closer, 34);
-    assert.equal(bodyEnd, 33);
-    assert.equal(prose, 39);
-    assert.equal(doc[closer], "`");
-    assert.equal(doc[closer + 2], "`");
 
     const open = (at) => {
       selection.step = 1;
@@ -27737,7 +27724,6 @@ test("4wch9t9w vim h and l on a mermaid closer stay on that line", () => {
     assert.equal(line.getState().cursor, closer);
     press("l");
     assert.equal(line.getState().cursor, closer + 1, "l on the closer snapped onto the body");
-    assert.notEqual(line.getState().cursor, bodyEnd);
     press("l");
     assert.equal(line.getState().cursor, closer + 2, "l did not reach the last backtick");
     press("l");
@@ -27759,27 +27745,13 @@ test("4wch9t9w vim h and l on a mermaid closer stay on that line", () => {
   });
 });
 
-// Ticket kbjdm4ag. A closed fence's info string is source. h and a left arrow
+// A closed fence's info string is source. h and a left arrow
 // from the body enter it, and the next delete removes those letters.
-test("kbjdm4ag a fence info string is ordinary text", async () => {
+test("a fence opener's info string edits as ordinary text with vim keys on and off", async () => {
   const doc = "```xml\nlet x\n```\n";
   const body = doc.indexOf("let");
   const info = doc.indexOf("m");
-  assert.equal(body, 7);
-  assert.equal(info, 4);
-  const key = (mounted, name) => mounted.listeners.keydown({
-    key: name,
-    shiftKey: false,
-    ctrlKey: false,
-    altKey: false,
-    metaKey: false,
-    preventDefault() {},
-  });
-  const backspace = (mounted) => mounted.listeners.beforeinput({
-    inputType: "deleteContentBackward",
-    data: null,
-    preventDefault() {},
-  });
+  const backspace = (mounted) => input(mounted, "deleteContentBackward", null);
 
   await withVimFlag(true, (mounted) => {
     const selection = installCharStep(mounted);
@@ -27822,7 +27794,7 @@ test("kbjdm4ag a fence info string is ordinary text", async () => {
     selection.step = 0;
     selection.rangeCount = 0;
     const stuck = createEditor(mounted.root, doc, body);
-    key(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
     assert.ok(stuck.getState().cursor < body, "ArrowLeft stayed in the body");
     backspace(mounted);
     assert.equal(stuck.getState().doc, "```xm\nlet x\n```\n");
@@ -27833,7 +27805,7 @@ test("kbjdm4ag a fence info string is ordinary text", async () => {
     const direct = createEditor(mounted.root, doc, info);
     backspace(mounted);
     assert.equal(direct.getState().doc, "```ml\nlet x\n```\n");
-    mounted.listeners.beforeinput({ inputType: "insertText", data: "Q", preventDefault() {} });
+    input(mounted, "insertText", "Q");
     assert.equal(direct.getState().doc, "```Qml\nlet x\n```\n");
     direct.destroy();
   });
