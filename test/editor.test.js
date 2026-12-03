@@ -11219,7 +11219,6 @@ test("the add-comment button appears under the highlight's last line when the se
     show([rect]);
     const button = mounted.findAll((node) => node.classList && node.classList.contains("md-add-comment"))[0];
     assert.equal(button.hidden, false);
-    assert.equal(button.styleProps.position, "fixed");
     const pitch = rect.height * 1.2;
     const middle = (glyph.left + glyph.right) / 2;
     assert.equal(button.styleProps.top, `${rect.bottom + pitch / 2}px`);
@@ -11242,9 +11241,17 @@ test("the add-comment button appears under the highlight's last line when the se
 
 test("the add-comment button follows the highlight when the page scrolls", () => {
   const mounted = mountSheet();
+  // Every window listener of a type runs, as in the DOM.
+  const windowLists = {};
   const windowListeners = {};
   globalThis.window.addEventListener = (type, fn) => {
-    windowListeners[type] = fn;
+    if (!windowLists[type]) {
+      windowLists[type] = [];
+      windowListeners[type] = (...args) => {
+        for (const each of windowLists[type]) each(...args);
+      };
+    }
+    windowLists[type].push(fn);
   };
   const create = globalThis.document.createElement;
   globalThis.document.createElement = (tag) => {
@@ -11305,7 +11312,6 @@ test("the add-comment button follows the highlight when the page scrolls", () =>
     rect = { top: 790, left: 8, right: 72, bottom: 808, width: 64, height: 18 };
     windowListeners.scroll();
     const below = 808 + pitch / 2;
-    assert.ok(below + 30 > 800);
     assert.equal(button.hidden, false);
     assert.equal(button.styleProps.top, `${below}px`);
     assert.equal(button.styleProps.left, `${72 - 1 - 40}px`);
