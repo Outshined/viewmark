@@ -495,13 +495,16 @@ rule("At the start of a paragraph directly under another paragraph, Backspace jo
   ["red  \n\n‸blue", "Backspace", "red‸blue", "BS.pad.2"],
   ["red  \n\n‸blue\n", "Backspace", "red‸blue\n"],
   ["red\\\n\n‸blue\n", "Backspace", "red‸blue\n"],
-  ["red \n\n‸blue\n", "Backspace", "red‸blue\n"],
+  // Open question for the owner: D34 is QA's reading, not approved, and the cells
+  // BS.pad.2 and DL.pad.2 cover two spaces only. A single trailing space stays
+  // until the owner decides.
+  ["red \n\n‸blue\n", "Backspace", "red ‸blue\n", "a single trailing space is kept when two paragraphs join (D34 not approved)"],
   ["he‸\n\nllo", "Delete", "he‸llo", "DL.pad.1"],
   ["one‸\n\ntwo\n", "Delete", "one‸two\n", "DL.p.3"],
   ["red‸  \n\nblue", "Delete", "red‸blue", "DL.pad.2"],
   ["red  ‸\n\nblue\n", "Delete", "red‸blue\n"],
   ["red‸\\\n\nblue\n", "Delete", "red‸blue\n"],
-  ["red ‸\n\nblue\n", "Delete", "red‸blue\n"],
+  ["red ‸\n\nblue\n", "Delete", "red ‸blue\n", "a single trailing space is kept when two paragraphs join (D34 not approved)"],
 ]);
 
 rule("Typing replaces a selection, and Backspace and Delete delete it (R90)", [
