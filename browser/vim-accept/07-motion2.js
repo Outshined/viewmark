@@ -463,7 +463,9 @@ cell("VN.19: f and F find a character on the source line, a miss leaves the care
   ]);
 });
 
-cell("VN.20: t and T stop beside the character, and ; and , repeat them forward and back", async (t) => {
+// R109: stock vim is the default. ; and , after t skip the stop the caret is already on, so , after
+// t-; on a-b-c has no earlier stop and leaves the caret on b.
+cell("VN.20: t and T stop beside the character, ; repeats t past the stop it is on, and , with no earlier stop leaves the caret", async (t) => {
   const body = "a-b-c\n";
   const { hub, page } = await setup(t, {
     "word.md": "alpha beta\n",
@@ -484,7 +486,8 @@ cell("VN.20: t and T stop beside the character, and ; and , repeat them forward 
   const got = mark(shown.text, caret.focus, caret.anchor);
   assert.equal(shown.text, body, `t-, bytes, got ${got}`);
   assert.equal(shown.rev, rev, "t-, rev");
-  assert.ok(caret.focus < "a-b".length && caret.anchor === caret.focus, `t-, reverses, got ${got}`);
+  assert.equal(caret.focus, "a-".length, `t-, got ${got}`);
+  assert.equal(caret.anchor, caret.focus, `t-, got ${got}`);
 });
 
 cell("VN.21: % jumps to the matching bracket, from a bracket or from the next bracket on the line, and does nothing without a match", async (t) => {
