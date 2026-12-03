@@ -180,7 +180,8 @@ test("VY.4: p of a yanked line with leading spaces puts it after and rests the c
   await expectMarked(hub, page, file, "  alpha\n\n  ‸alpha\n", snap.rev + 1);
 });
 
-test("VY.5: yw and P put the word before the caret, and x then p puts the deleted character after it", async (t) => {
+// R109: stock vim is the default. A put of characters leaves the caret on the last one put.
+test("VY.5: yw and P put the word and its space before the caret and rest on that space, and x then p puts the deleted character after it", async (t) => {
   const { hub, page } = await setup(t);
 
   const word = await openMarked(hub, page, "vy5-upper-p.md", "‸alpha beta\n", false);
@@ -189,7 +190,7 @@ test("VY.5: yw and P put the word before the caret, and x then p puts the delete
   await keys(page, "w");
   await unchanged(hub, "vy5-upper-p.md", word);
   await keys(page, "P");
-  await expectMarked(hub, page, "vy5-upper-p.md", "alpha ‸alpha beta\n", word.rev + 1);
+  await expectMarked(hub, page, "vy5-upper-p.md", "alpha alpha‸ beta\n", word.rev + 1);
 
   const cut = await openMarked(hub, page, "vy5-p.md", "‸ab\n", false);
   await keys(page, "x");

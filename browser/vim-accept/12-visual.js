@@ -183,13 +183,14 @@ test("VV.4: in Visual, c and s delete the highlight in one edit and enter Insert
   await expectMark(page, hub, "s.md", "‸ beta\n", "I", rev + 1);
 });
 
-test("VV.5: in Visual, y yanks the highlight with no edit and returns to Normal, and P puts it before the caret", async (t) => {
+// R109: stock vim is the default. A put of characters leaves the caret on the last one put.
+test("VV.5: in Visual, y yanks the highlight with no edit and returns to Normal, and P puts it before the caret and rests on its last letter", async (t) => {
   const { hub, page } = await setup(t, "alpha beta\n");
   const rev = await begin(page, hub, "a.md", "‸alpha beta\n");
   await keys(page, "v, e, y");
   await expectMark(page, hub, "a.md", "‸alpha beta\n", "N", rev);
   await keys(page, "w, P");
-  await expectMark(page, hub, "a.md", "alpha ‸alphabeta\n", "N", rev + 1);
+  await expectMark(page, hub, "a.md", "alpha alph‸abeta\n", "N", rev + 1);
 });
 
 test("VV.6: in Visual, o and O swap the ends of the highlight", async (t) => {
