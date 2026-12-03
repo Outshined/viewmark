@@ -4348,8 +4348,8 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     editTimer = null;
   }
 
-  // Two seconds of silence means the reply was lost. Keep the queue, drop the
-  // one in-flight waiter, and wait for this file before sending anything else.
+  // Two seconds of silence means the reply was lost. Drop the in-flight waiter
+  // and the queued edits, and wait for this file before sending anything else.
   function armEditTimer() {
     clearEditTimer();
     editTimer = setTimeout(() => {
@@ -4358,6 +4358,7 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
       const index = conflictWaiters.indexOf("edit");
       if (index < 0) return;
       conflictWaiters.splice(index, 1);
+      pendingEdits.length = 0;
       vimEditRegister = null;
       resumeAfterFile = true;
       waitingForFile = true;
@@ -12331,7 +12332,7 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
       if (start === end) {
         // An empty line has no word, so this is Backspace or Delete. Taking the
         // neighboring word would delete different bytes.
-        if (type === "deleteWordForward" && state.cursor === 0) emitEdit({ op: "delete" });
+        if (type === "deleteWordForward") emitEdit({ op: "delete" });
         else emitEdit({ op: "backspace" });
         return;
       }
@@ -13797,16 +13798,13 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
   }
 
   // The pulled break is a block, so a press on the open part of the line hits
-  // the newline. A spaces-or-tab line's click belongs at its start. The newline
-  // stays only for a press on the break's caret, the column a letter uses.
-  // That press is the one placed a pixel into the break.
+  // the newline. A spaces-or-tab line has one caret position, at its start
+  // (D16), so every press on it lands there, the break's caret included.
   function blankLinePress(event, offset) {
     const start = whitespaceLineStart(state.doc, offset);
     if (start == null || start === offset) return offset;
     const left = breakCaretLeft(offset);
     if (left == null || !event || !Number.isFinite(event.clientX)) return offset;
-    const dx = event.clientX - left;
-    if (dx >= 0 && dx <= 2) return offset;
     return start;
   }
 

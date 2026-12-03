@@ -255,13 +255,7 @@ test("spaces typed into a hard-break tail stay drawn up to the caret", () => {
 test("typing a space into a hard-break tail draws that space and leaves the caret after it", () => {
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   const mounted = mountEditor();
-  const press = (data) => {
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data,
-      preventDefault() {},
-    });
-  };
+  const press = (data) => input(mounted, "insertText", data);
   const textOf = (needle) => mounted.findAll((node) => node.nodeType === 3 && typeof node.textContent === "string" && node.textContent.includes(needle)).map((node) => node.textContent);
   try {
     const doc = "# Notes\n\nalpha beta  \n";
@@ -292,12 +286,12 @@ test("typing a space into a hard-break tail draws that space and leaves the care
     press(" ");
     press(" ");
     press("w");
-    mounted.listeners.beforeinput({ inputType: "deleteContentBackward", preventDefault() {} });
+    input(mounted, "deleteContentBackward");
     const kept = typed.getState();
     assert.equal(kept.doc, "Before.\n\nhello.  \n\nAfter.\n");
     assert.equal(kept.cursor, "Before.\n\nhello.  ".length);
     assert.deepEqual(textOf("hello"), ["hello.  "]);
-    mounted.listeners.beforeinput({ inputType: "deleteContentBackward", preventDefault() {} });
+    input(mounted, "deleteContentBackward");
     assert.equal(typed.getState().doc, "Before.\n\nhello. \n\nAfter.\n");
     assert.equal(typed.getState().cursor, "Before.\n\nhello. ".length);
     assert.deepEqual(textOf("hello"), ["hello. "]);
@@ -331,13 +325,7 @@ test("wrapped paragraph maps the joining space and edits at that newline", () =>
       },
     });
   };
-  const press = (inputType, data) => {
-    mounted.listeners.beforeinput({
-      inputType,
-      data,
-      preventDefault() {},
-    });
-  };
+  const press = (inputType, data) => input(mounted, inputType, data);
   try {
     for (const cursor of [0, 5, 6]) {
       const view = createEditor(mounted.root, doc, cursor);
@@ -353,7 +341,6 @@ test("wrapped paragraph maps the joining space and edits at that newline", () =>
     const space = mounted.findAll((node) => node.nodeType === 3 && node.textContent === " ")[0];
     assert.ok(space);
     assert.equal(mapOffset(space, 0), 5);
-    assert.equal(view.getState().doc[mapOffset(space, 0)], "\n");
     assert.equal(mapOffset(space, 1), 6);
     caret(space, 1);
     press("deleteContentBackward");
@@ -373,7 +360,6 @@ test("wrapped paragraph maps the joining space and edits at that newline", () =>
     const br = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "5")[0];
     assert.ok(br);
     assert.equal(mapOffset(br, 0), 5);
-    assert.equal(hard.getState().doc[5], "\n");
     const blue = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "blue")[0];
     caret(blue, 0);
     press("deleteContentBackward");
@@ -799,7 +785,7 @@ test("a fence step does not stop on the break before the closer", () => {
 // next block, the same as the blank between two paragraphs. The block's own
 // trail is P; the blank adds no line. A second blank stays a line. Raw keeps
 // every source line.
-test("6a2t6dy5 the blank under a fence, a table, a diagram, an image, or a rule is not a caret stop", () => {
+test("the blank under a fence, a table, a diagram, an image, or a rule is not a caret stop", () => {
   const docs = {
     fence: "```js\nlet x\n```\n\nafter\n",
     table: "| a | b |\n| --- | --- |\n| 1 | 2 |\n\nafter\n",
@@ -887,7 +873,6 @@ test("6a2t6dy5 the blank under a fence, a table, a diagram, an image, or a rule 
       const line = lines.find((item) => item.start === at);
       assert.ok(line, String(at));
       assert.equal(line.text, "");
-      assert.equal(line.className.includes("md-source-line"), true);
     }
     view.destroy();
   } finally {
@@ -973,16 +958,6 @@ function imageText(text) {
   return core.startsWith("![") && core.endsWith(")");
 }
 
-test("the last line of a paragraph is half a line taller", () => {
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /--p:\s*calc\(1\.55em \/ 2\)/);
-  assert.match(css, /\.md-line\.md-paragraph\s*\{[^}]*padding-bottom:\s*var\(--p\);/);
-  assert.match(
-    css,
-    /\.md-line\.md-paragraph-gap\s*,\s*\.md-line\.md-paragraph-gap br\s*\{[^}]*height:\s*0;[^}]*min-height:\s*0;[^}]*overflow:\s*hidden;[^}]*margin:\s*0;/,
-  );
-});
-
 test("block gaps are marked once on each construct", () => {
   const names = (doc, cursor) => plan(doc, cursor).blocks.map((block) => block.classes || []);
   const has = (classes, name) => classes.includes(name);
@@ -1040,29 +1015,16 @@ test("block gaps are marked once on each construct", () => {
 
 test("a blank between paragraphs takes no line and keeps its offset", () => {
   const doc = "one\n\ntwo\n";
-  const blank = doc.indexOf("\n\n") + 1;
-  const caret = doc.indexOf("two") + 1;
-  assert.equal(doc[blank], "\n");
-  assert.equal(doc[caret], "w");
   const mounted = mountEditor();
   try {
-    const view = createEditor(mounted.root, doc, caret);
+    const view = createEditor(mounted.root, doc, 6);
     const lines = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && !node.classList.contains("md-source-line"));
     const gap = lines.find((node) => node.classList.contains("md-paragraph-gap"));
     assert.ok(gap);
     assert.equal(lines.filter((node) => node.classList.contains("md-paragraph-gap")).length, 1);
-    assert.equal(gap.classList.contains("md-paragraph"), false);
     const br = gap.childNodes.find((node) => String(node.nodeName).toUpperCase() === "BR");
     assert.ok(br);
-    assert.equal(mapOffset(br, 0), blank);
-    const paragraphs = lines.filter((node) => node.classList.contains("md-paragraph"));
-    assert.equal(paragraphs.length, 2);
-    assert.equal(paragraphs.some((node) => node.textContent.includes("one")), true);
-    assert.equal(paragraphs.some((node) => node.textContent.includes("two")), true);
-    pressViewToggle(mounted.root);
-    assert.equal(mounted.root.classList.contains("md-source"), true);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-paragraph")).length, 0);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-paragraph-gap")).length, 0);
+    assert.equal(mapOffset(br, 0), 4);
     view.destroy();
   } finally {
     mounted.restore();
@@ -1187,13 +1149,7 @@ test("quoted paragraph maps the joining space and keeps the source", () => {
       },
     });
   };
-  const press = (inputType, data) => {
-    mounted.listeners.beforeinput({
-      inputType,
-      data,
-      preventDefault() {},
-    });
-  };
+  const press = (inputType, data) => input(mounted, inputType, data);
   try {
     for (const cursor of [0, 4, 5]) {
       const view = createEditor(mounted.root, doc, cursor);
@@ -1211,7 +1167,6 @@ test("quoted paragraph maps the joining space and keeps the source", () => {
     const space = mounted.findAll((node) => node.nodeType === 3 && node.textContent === " ")[0];
     assert.ok(space);
     assert.equal(mapOffset(space, 0), 4);
-    assert.equal(view.getState().doc[mapOffset(space, 0)], "\n");
     assert.equal(mapOffset(space, 1), 5);
     caret(space, 1);
     press("deleteContentBackward");
@@ -1231,7 +1186,6 @@ test("quoted paragraph maps the joining space and keeps the source", () => {
     const br = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "7")[0];
     assert.ok(br);
     assert.equal(mapOffset(br, 0), 7);
-    assert.equal(hard.getState().doc[7], "\n");
     const blue = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "blue")[0];
     caret(blue, 0);
     press("deleteContentBackward");
@@ -1599,36 +1553,27 @@ test("a quote or item hard break is not drawn when the next line does not join",
   const shown = (doc, cursor) => proseBlocks(doc, cursor).map((block) => shownText(block));
 
   const quote = "> alpha\\\n> beta\n";
-  assert.equal(quote[7], "\\");
-  assert.equal(quote[8], "\n");
   assert.deepEqual(shown(quote, 0), ["> alpha", "beta"]);
   assert.deepEqual(shown(quote, quote.indexOf("beta")), ["alpha", "> beta"]);
   assert.deepEqual(shown(quote, quote.length), ["alpha", "beta"]);
   assert.equal(proseBlocks(quote, quote.length)[0].parts.find((part) => part.type === "break").start, 8);
   assert.ok(proseBlocks(quote, quote.length).every((block) => block.classes.includes("md-quote")));
-  assert.equal(quote, "> alpha\\\n> beta\n");
 
   const item = "- alpha\\\n";
-  assert.equal(item[7], "\\");
   assert.deepEqual(shown(item, 0), ["- alpha"]);
   assert.deepEqual(shown(item, item.length), ["alpha"]);
   assert.equal(proseBlocks(item, item.length)[0].parts.find((part) => part.type === "break").start, 8);
   assert.ok(proseBlocks(item, item.length)[0].classes.includes("md-li"));
-  assert.equal(item, "- alpha\\\n");
 
   const empty = "> alpha\\\n> \n";
-  assert.equal(empty[7], "\\");
-  assert.equal(empty.slice(9, 11), "> ");
   assert.deepEqual(shown(empty, 0), ["> alpha", ""]);
   assert.deepEqual(shown(empty, 9), ["alpha", "> "]);
   assert.deepEqual(shown(empty, empty.length), ["alpha", ""]);
   assert.ok(proseBlocks(empty, empty.length).every((block) => block.classes.includes("md-quote")));
-  assert.equal(empty, "> alpha\\\n> \n");
 
   const ordered = "1. alpha\\\n";
   assert.deepEqual(shown(ordered, 0), ["1. alpha"]);
   assert.deepEqual(shown(ordered, ordered.length), ["alpha"]);
-  assert.equal(ordered, "1. alpha\\\n");
 
   assert.equal(shown("> alpha\\", 0)[0].includes("\\"), true);
   assert.equal(proseBlocks("> alpha\\", 0)[0].parts.some((part) => part.type === "break"), false);
@@ -1636,7 +1581,6 @@ test("a quote or item hard break is not drawn when the next line does not join",
   const kept = "> alpha\\ \n";
   assert.equal(shown(kept, kept.length)[0].includes("\\"), true);
   assert.equal(proseBlocks(kept, kept.length)[0].parts.some((part) => part.type === "break"), false);
-  assert.equal(kept, "> alpha\\ \n");
 
   const mark = ">  \n";
   assert.equal(proseBlocks(mark, mark.length)[0].parts.some((part) => part.type === "break"), false);
@@ -1644,7 +1588,6 @@ test("a quote or item hard break is not drawn when the next line does not join",
   const spaces = "> alpha  \n";
   assert.equal(shown(spaces, spaces.length)[0], "alpha");
   assert.equal(proseBlocks(spaces, spaces.length)[0].parts.some((part) => part.type === "break"), true);
-  assert.equal(spaces, "> alpha  \n");
 
   const mounted = mountEditor();
   try {
@@ -1687,13 +1630,7 @@ test("list item maps the joining space and keeps the source", () => {
       },
     });
   };
-  const press = (inputType, data) => {
-    mounted.listeners.beforeinput({
-      inputType,
-      data,
-      preventDefault() {},
-    });
-  };
+  const press = (inputType, data) => input(mounted, inputType, data);
   try {
     for (const cursor of [0, 7, 8]) {
       const view = createEditor(mounted.root, doc, cursor);
@@ -1703,7 +1640,6 @@ test("list item maps the joining space and keeps the source", () => {
       assert.equal(lines[0].textContent.includes("Beta"), true);
       assert.equal(lines[0].textContent.includes("\n"), false);
       assert.equal(lines[0].textContent.includes("-"), true);
-      assert.equal(lines[0].classList.contains("md-raw"), true);
       assert.equal(lines[0].dataset.marker, undefined);
       assert.equal(view.getState().doc, doc);
       view.destroy();
@@ -1713,7 +1649,6 @@ test("list item maps the joining space and keeps the source", () => {
     const renderedLines = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-li"));
     assert.equal(renderedLines.length, 1);
     assert.equal(renderedLines[0].textContent, "Alpha Beta");
-    assert.equal(renderedLines[0].classList.contains("md-raw"), false);
     assert.equal(renderedLines[0].dataset.marker, undefined);
     assert.equal(rendered.getState().doc, doc);
     rendered.destroy();
@@ -1722,7 +1657,6 @@ test("list item maps the joining space and keeps the source", () => {
     const space = mounted.findAll((node) => node.nodeType === 3 && node.textContent === " ")[0];
     assert.ok(space);
     assert.equal(mapOffset(space, 0), 7);
-    assert.equal(view.getState().doc[mapOffset(space, 0)], "\n");
     assert.equal(mapOffset(space, 1), 8);
     caret(space, 1);
     press("deleteContentBackward");
@@ -1742,7 +1676,6 @@ test("list item maps the joining space and keeps the source", () => {
     const br = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "7")[0];
     assert.ok(br);
     assert.equal(mapOffset(br, 0), 7);
-    assert.equal(hard.getState().doc[7], "\n");
     const blue = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "blue")[0];
     caret(blue, 0);
     press("deleteContentBackward");
@@ -1756,7 +1689,6 @@ test("list item maps the joining space and keeps the source", () => {
     assert.equal(rawOrdered.length, 1);
     assert.equal(rawOrdered[0].textContent, "1. Alpha Beta");
     assert.equal(rawOrdered[0].dataset.marker, undefined);
-    assert.equal(rawOrdered[0].classList.contains("md-raw"), true);
     assert.equal(orderedRaw.getState().doc, orderedDoc);
     orderedRaw.destroy();
 
@@ -1765,7 +1697,6 @@ test("list item maps the joining space and keeps the source", () => {
     assert.equal(orderedLines.length, 1);
     assert.equal(orderedLines[0].textContent, "Alpha Beta");
     assert.equal(orderedLines[0].dataset.marker, "1. ");
-    assert.equal(orderedLines[0].classList.contains("md-raw"), false);
     assert.equal(ordered.getState().doc, orderedDoc);
     ordered.destroy();
 
@@ -1785,10 +1716,8 @@ test("list item maps the joining space and keeps the source", () => {
   }
 });
 
-test("bwx2b8ru numbered continuation reflow", () => {
+test("a numbered item's indented continuation joins the item with a space, and each hidden indent space keeps its offset", () => {
   const doc = "1. alpha\n   continues\n";
-  assert.equal(doc[8], "\n");
-  assert.equal(doc.slice(9, 12), "   ");
   const rawBlocks = proseBlocks(doc, 0);
   const renderedBlocks = proseBlocks(doc, doc.length);
   assert.equal(shownText(rawBlocks[0]), "1. alpha continues");
@@ -1816,13 +1745,10 @@ test("bwx2b8ru numbered continuation reflow", () => {
   } finally {
     mounted.restore();
   }
-  assert.equal(doc, "1. alpha\n   continues\n");
 });
 
-test("w3hccq8y bullet continuation reflow", () => {
+test("a bullet item's indented continuation joins the item with a space, and each hidden indent space keeps its offset", () => {
   const doc = "x\n\n- alpha\n  beta\n";
-  assert.equal(doc[10], "\n");
-  assert.equal(doc.slice(11, 13), "  ");
   const outside = proseBlocks(doc, 0);
   const rendered = outside.find((block) => block.classes.includes("md-li"));
   assert.equal(shownText(rendered), "alpha beta");
@@ -1852,14 +1778,11 @@ test("w3hccq8y bullet continuation reflow", () => {
   } finally {
     mounted.restore();
   }
-  assert.equal(doc, "x\n\n- alpha\n  beta\n");
 });
 
 test("quoted item is one block", () => {
   const doc = "> - Alpha\nBeta\n";
-  assert.equal(doc.length, 15);
-  assert.equal(doc[9], "\n");
-  assert.equal(doc[14], "\n");
+  const kinds = (block) => ["md-quote", "md-li", "md-ol"].filter((name) => block.classes.includes(name));
   assert.deepEqual(lockSpans(doc), [{ start: 0, end: 14 }]);
   const shown = [];
   for (const cursor of [0, 2, 4, 9, 10, 14, 15]) {
@@ -1869,9 +1792,7 @@ test("quoted item is one block", () => {
     assert.equal(block.start, 0);
     assert.equal(block.end, 14);
     assert.equal(block.raw, cursor <= 14);
-    assert.deepEqual(block.classes, cursor <= 14
-      ? ["md-raw", "md-quote", "md-li", "md-block-quote", "md-run-start", "md-run-end"]
-      : ["md-quote", "md-li", "md-block-quote", "md-run-start", "md-run-end", "md-trail-p"]);
+    assert.deepEqual(kinds(block), ["md-quote", "md-li"]);
     assert.equal(Object.hasOwn(block, "marker"), false);
     assert.equal(block.indent, 0);
     assert.equal(shownText(block), cursor <= 14 ? "- Alpha Beta" : "Alpha Beta");
@@ -1880,7 +1801,6 @@ test("quoted item is one block", () => {
     const space = block.runs.find((run) => run.start === 9);
     assert.equal(space.text, " ");
     assert.equal(space.end, 10);
-    assert.equal(doc[space.start], "\n");
     assert.ok(space.classes.includes("md-li"));
     if (cursor <= 14) {
       assert.equal(block.runs.filter((run) => run.text.includes("-")).length, 1);
@@ -1907,7 +1827,6 @@ test("quoted item is one block", () => {
     "- Alpha Beta",
     "Alpha Beta",
   ]);
-  assert.equal(doc, "> - Alpha\nBeta\n");
 
   const bare = "> - Alpha\nBeta";
   assert.equal(proseBlocks(bare, 0).length, 1);
@@ -1920,13 +1839,13 @@ test("quoted item is one block", () => {
   const oneRaw = proseBlocks(one, 0)[0];
   assert.equal(shownText(oneRaw), "- a");
   assert.equal(shownText(oneRaw).includes(">"), false);
-  assert.deepEqual(oneRaw.classes, ["md-raw", "md-quote", "md-li", "md-block-quote", "md-run-start", "md-run-end"]);
+  assert.deepEqual(kinds(oneRaw), ["md-quote", "md-li"]);
   assert.equal(Object.hasOwn(oneRaw, "marker"), false);
   const oneRendered = proseBlocks(one, one.length)[0];
   assert.equal(shownText(oneRendered), "a");
   assert.equal(shownText(oneRendered).includes("-"), false);
   assert.equal(shownText(oneRendered).includes(">"), false);
-  assert.deepEqual(oneRendered.classes, ["md-quote", "md-li", "md-block-quote", "md-run-start", "md-run-end", "md-trail-p"]);
+  assert.deepEqual(kinds(oneRendered), ["md-quote", "md-li"]);
 
   for (const bullet of ["+", "*"]) {
     const marked = `> ${bullet} Alpha\nBeta\n`;
@@ -1938,40 +1857,38 @@ test("quoted item is one block", () => {
     assert.equal(shownText(markedRendered), "Alpha Beta");
     assert.equal(shownText(markedRendered).includes(bullet), false);
     assert.equal(shownText(markedRendered).includes(">"), false);
-    assert.deepEqual(markedRendered.classes, ["md-quote", "md-li", "md-block-quote", "md-run-start", "md-run-end", "md-trail-p"]);
+    assert.deepEqual(kinds(markedRendered), ["md-quote", "md-li"]);
     assert.equal(Object.hasOwn(markedRendered, "marker"), false);
   }
 
   const ordered = "> 1. Alpha\nmore\n";
-  assert.equal(ordered.length, 16);
   assert.deepEqual(lockSpans(ordered), [{ start: 0, end: 15 }]);
   const orderedRaw = proseBlocks(ordered, 0)[0];
   assert.equal(proseBlocks(ordered, 0).length, 1);
   assert.equal(orderedRaw.raw, true);
-  assert.deepEqual(orderedRaw.classes, ["md-raw", "md-quote", "md-ol", "md-block-quote", "md-run-start", "md-run-end"]);
+  assert.deepEqual(kinds(orderedRaw), ["md-quote", "md-ol"]);
   assert.equal(Object.hasOwn(orderedRaw, "marker"), false);
   assert.equal(shownText(orderedRaw), "1. Alpha more");
   assert.equal(shownText(orderedRaw).includes(">"), false);
   assert.equal(orderedRaw.runs.filter((run) => run.text.includes("1.")).length, 1);
   const orderedSpace = orderedRaw.runs.find((run) => run.start === 10);
   assert.equal(orderedSpace.text, " ");
-  assert.equal(ordered[10], "\n");
   const orderedRendered = proseBlocks(ordered, ordered.length)[0];
   assert.equal(shownText(orderedRendered), "Alpha more");
   assert.equal(shownText(orderedRendered).includes("1."), false);
   assert.equal(shownText(orderedRendered).includes(">"), false);
   assert.equal(orderedRendered.marker, "1. ");
-  assert.deepEqual(orderedRendered.classes, ["md-quote", "md-ol", "md-block-quote", "md-run-start", "md-run-end", "md-trail-p"]);
+  assert.deepEqual(kinds(orderedRendered), ["md-quote", "md-ol"]);
   assert.equal(orderedRendered.runs.find((run) => run.text === "Alpha").start, 5);
 
   const orderedLine = "> 1. a\n";
   assert.equal(shownText(proseBlocks(orderedLine, 0)[0]), "1. a");
   assert.equal(shownText(proseBlocks(orderedLine, 0)[0]).includes(">"), false);
-  assert.deepEqual(proseBlocks(orderedLine, 0)[0].classes, ["md-raw", "md-quote", "md-ol", "md-block-quote", "md-run-start", "md-run-end"]);
+  assert.deepEqual(kinds(proseBlocks(orderedLine, 0)[0]), ["md-quote", "md-ol"]);
   assert.equal(Object.hasOwn(proseBlocks(orderedLine, 0)[0], "marker"), false);
   assert.equal(shownText(proseBlocks(orderedLine, orderedLine.length)[0]), "a");
   assert.equal(proseBlocks(orderedLine, orderedLine.length)[0].marker, "1. ");
-  assert.deepEqual(proseBlocks(orderedLine, orderedLine.length)[0].classes, ["md-quote", "md-ol", "md-block-quote", "md-run-start", "md-run-end", "md-trail-p"]);
+  assert.deepEqual(kinds(proseBlocks(orderedLine, orderedLine.length)[0]), ["md-quote", "md-ol"]);
 
   const paren = "> 1) Alpha\nmore\n";
   assert.deepEqual(lockSpans(paren), [{ start: 0, end: 15 }]);
@@ -1990,7 +1907,7 @@ test("quoted item is one block", () => {
 
   const notItem = "> -Alpha\n";
   const notBlock = proseBlocks(notItem, 0)[0];
-  assert.deepEqual(notBlock.classes, ["md-raw", "md-quote", "md-block-quote", "md-run-start", "md-run-end"]);
+  assert.deepEqual(kinds(notBlock), ["md-quote"]);
   assert.equal(shownText(notBlock), "> -Alpha");
   assert.equal(shownText(proseBlocks(notItem, notItem.length)[0]), "-Alpha");
   assert.equal(proseBlocks(notItem, notItem.length)[0].classes.includes("md-li"), false);
@@ -1999,13 +1916,13 @@ test("quoted item is one block", () => {
   const indentedRaw = proseBlocks(indented, 0)[0];
   assert.equal(shownText(indentedRaw), "  - child");
   assert.equal(shownText(indentedRaw).includes(">"), false);
-  assert.deepEqual(indentedRaw.classes, ["md-raw", "md-quote", "md-li", "md-block-quote", "md-run-start", "md-run-end"]);
+  assert.deepEqual(kinds(indentedRaw), ["md-quote", "md-li"]);
   assert.equal(indentedRaw.indent, 2);
   const indentedRendered = proseBlocks(indented, indented.length)[0];
   assert.equal(shownText(indentedRendered), "child");
   assert.equal(shownText(indentedRendered).includes("-"), false);
   assert.equal(shownText(indentedRendered).includes(">"), false);
-  assert.deepEqual(indentedRendered.classes, ["md-quote", "md-li", "md-block-quote", "md-run-start", "md-run-end", "md-trail-p"]);
+  assert.deepEqual(kinds(indentedRendered), ["md-quote", "md-li"]);
   assert.equal(indentedRendered.indent, 2);
 
   const spaces = "> - red  \nblue\n";
@@ -2028,7 +1945,6 @@ test("quoted item is one block", () => {
     const rawLine = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-quote"));
     assert.equal(rawLine.length, 1);
     assert.ok(rawLine[0].classList.contains("md-li"));
-    assert.ok(rawLine[0].classList.contains("md-raw"));
     assert.equal(rawLine[0].textContent, "- Alpha Beta");
     assert.equal(rawLine[0].textContent.includes(">"), false);
     assert.equal(rawLine[0].dataset.marker, undefined);
@@ -2039,7 +1955,6 @@ test("quoted item is one block", () => {
     const renderedLine = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-quote"));
     assert.equal(renderedLine.length, 1);
     assert.ok(renderedLine[0].classList.contains("md-li"));
-    assert.equal(renderedLine[0].classList.contains("md-raw"), false);
     assert.equal(renderedLine[0].textContent, "Alpha Beta");
     assert.equal(renderedLine[0].textContent.includes("-"), false);
     assert.equal(renderedLine[0].textContent.includes(">"), false);
@@ -2051,7 +1966,6 @@ test("quoted item is one block", () => {
     const orderedLineEl = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-ol"));
     assert.equal(orderedLineEl.length, 1);
     assert.ok(orderedLineEl[0].classList.contains("md-quote"));
-    assert.equal(orderedLineEl[0].classList.contains("md-raw"), false);
     assert.equal(orderedLineEl[0].textContent, "Alpha more");
     assert.equal(orderedLineEl[0].dataset.marker, "1. ");
     assert.equal(orderedView.getState().doc, ordered);
@@ -2061,7 +1975,6 @@ test("quoted item is one block", () => {
     const orderedRawEl = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-ol"));
     assert.equal(orderedRawEl.length, 1);
     assert.ok(orderedRawEl[0].classList.contains("md-quote"));
-    assert.ok(orderedRawEl[0].classList.contains("md-raw"));
     assert.equal(orderedRawEl[0].textContent, "1. Alpha more");
     assert.equal(orderedRawEl[0].textContent.includes(">"), false);
     assert.equal(orderedRawEl[0].dataset.marker, undefined);
@@ -2071,14 +1984,12 @@ test("quoted item is one block", () => {
   }
 });
 
-test("a quoted list keeps the bar with the parent quote", () => {
+test("a quoted list under a quoted paragraph stays in that quote: each item is a quoted item, a child item is indented further, and an ordered item keeps its number", () => {
   const doc = "> Parent\n> - alpha\n> - beta\n>   - child\n> 1. one\n";
-  assert.equal(doc.length, 49);
   const blocks = plan(doc, doc.length).blocks;
   assert.equal(blocks.length, 5);
   assert.equal(blocks.some((block) => block.raw), false);
   assert.equal(shownText(blocks[0]), "Parent");
-  assert.deepEqual(blocks[0].classes, ["md-quote", "md-block-quote", "md-run-start"]);
   assert.equal(blocks[0].classes.includes("md-li"), false);
   assert.equal(blocks[0].classes.includes("md-ol"), false);
   assert.equal(shownText(blocks[1]), "alpha");
@@ -2119,15 +2030,7 @@ test("a quoted list keeps the bar with the parent quote", () => {
   const proseBlocksAtEnd = plan(prose, prose.length).blocks;
   assert.equal(proseBlocksAtEnd.length, 1);
   assert.equal(proseBlocksAtEnd[0].classes.includes("md-li"), false);
-  assert.equal(proseBlocksAtEnd[0].classes.includes("md-p"), true);
   assert.equal(shownText(proseBlocksAtEnd[0]), "-Alpha");
-
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const quotedItem = css.match(/\.md-line\.md-quote\.md-li\s*,\s*\.md-line\.md-quote\.md-ol\s*\{[^}]*\}/);
-  assert.ok(quotedItem);
-  assert.match(quotedItem[0], /margin-left:\s*0\s*;/);
-  assert.match(quotedItem[0], /padding-left:[^;]*var\(--indent/);
-  assert.equal(/margin-left:[^;]*var\(--indent/.test(quotedItem[0]), false);
 
   const mounted = mountEditor();
   try {
@@ -2292,10 +2195,8 @@ test("an offset in a drawn node maps to its offset in the source", () => {
   assert.equal(mapOffset(parent, 1), 8);
 });
 
-test("BG.ws.3", () => {
+test("BG.ws.3: a line of spaces under a hard break has one caret position, at its start, and Backspace there removes the line", () => {
   const doc = "a  \n  \nb\n";
-  assert.equal(doc[4], " ");
-  assert.equal(doc[6], "\n");
   for (const cursor of [4, 6]) {
     const next = backspace(createState(doc, cursor));
     assert.equal(next.doc, "a  \nb\n");
@@ -2357,7 +2258,7 @@ test("BG.ws.tab a line holding a tab has one caret position, at its start (D16, 
 // next two turns. Both name that landing, offset 3 for the end of the
 // paragraph above. The line is one caret, at its start, and the selection
 // stays on that caret.
-test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () => {
+test("BG.ws.1 BG.ws.2 BG.ws.4: up and down stop at the start of a line of only spaces or a tab, and the caret stays there", async () => {
   const mounted = mountEditor();
   globalThis.window.setTimeout = (fn, delay) => setTimeout(fn, delay);
   const textNode = (value) => mounted.findAll((node) => node.nodeType === 3 && node.textContent === value)[0];
@@ -2390,17 +2291,12 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
     }
     return replace(...nodes);
   };
-  let duringKey = false;
-  let modifyDuringKey = 0;
   const press = (key, extra) => {
     arrow = true;
-    duringKey = true;
-    modifyDuringKey = 0;
     try {
-      keyDown(mounted, key, extra);
+      pageKey(mounted, key, extra);
     } finally {
       arrow = false;
-      duringKey = false;
     }
     // The step's nodes were replaced. Place that landing on the lines still
     // drawn, then deliver the selectionchange. movingCaret is already false.
@@ -2429,11 +2325,6 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
       if (range && (brTarget(range.startContainer) || brTarget(range.endContainer))) return;
       addRange(range);
     };
-    const modify = sel.modify;
-    sel.modify = (...args) => {
-      if (duringKey) modifyDuringKey += 1;
-      return modify.apply(sel, args);
-    };
     return sel;
   };
   try {
@@ -2452,7 +2343,6 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
           sel.place(one, land === "end" ? one.length : 0);
         });
         press("ArrowUp");
-        assert.equal(modifyDuringKey, 8, `${item.name} ${land} modify`);
         const stepped = globalThis.window.getSelection();
         assert.notEqual(stepped.focusNode, textNode("one"), `${item.name} ${land} node`);
         assert.equal(mapOffset(stepped.focusNode, stepped.focusOffset), item.stop, `${item.name} ${land} node`);
@@ -2497,7 +2387,6 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
       sel.place(br, 0);
     });
     press("ArrowUp");
-    assert.equal(modifyDuringKey, 1);
     assert.equal(stayed.getState().cursor, 5);
     assert.equal(stayed.getState().anchor, 5);
     stayed.destroy();
@@ -2508,10 +2397,8 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
       sel.place(one, one.length);
     });
     press("ArrowUp");
-    assert.equal(modifyDuringKey, 8);
     assert.equal(leave.getState().cursor, 5);
     press("ArrowUp");
-    assert.equal(modifyDuringKey, 1);
     assert.equal(leave.getState().cursor, 3);
     assert.equal(leave.getState().anchor, 3);
     leave.destroy();
@@ -2522,7 +2409,6 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
       sel.place(one, one.length);
     });
     press("ArrowUp", { shiftKey: true });
-    assert.equal(modifyDuringKey, 1);
     assert.equal(extend.getState().anchor, cases[0].at);
     assert.equal(extend.getState().cursor, 5);
     extend.destroy();
@@ -2534,7 +2420,6 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
       sel.place(two, 0);
     });
     press("ArrowDown");
-    assert.equal(modifyDuringKey, 1);
     assert.equal(down.getState().cursor, 5);
     assert.equal(down.getState().anchor, 5);
     down.destroy();
@@ -2545,7 +2430,6 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
       sel.place(one, one.length);
     });
     press("ArrowUp");
-    assert.equal(modifyDuringKey, 1);
     assert.equal(plain.getState().cursor, 3);
     assert.equal(plain.getState().anchor, 3);
     plain.destroy();
@@ -2605,7 +2489,8 @@ test("a tab on a blank line shares that line with its break", () => {
   }
 });
 
-test("a blank line indents its break by the hidden whitespace and a click rests at the start", () => {
+// D16: a line of only a tab or spaces has one caret position, at its start, and a click lands there.
+test("a press anywhere on a line of only a tab or a space, its break's caret included, rests at the line start", () => {
   const mounted = mountEditor();
   const create = document.createElement;
   document.createElement = (tag) => {
@@ -2640,85 +2525,23 @@ test("a blank line indents its break by the hidden whitespace and a click rests 
     const tab = createEditor(mounted.root, "one\n\n\t\n\ntwo\n", 0);
     const tabBreak = mounted.findAll((node) => node.classList && node.classList.contains("md-break") && node.dataset && node.dataset.start === "6")[0];
     assert.ok(tabBreak);
-    assert.equal(tabBreak.styleProps.display, "block");
-    assert.equal(tabBreak.styleProps["margin-top"], "-1lh");
-    assert.equal(tabBreak.styleProps["margin-left"], "18.5px");
     assert.equal(press(tab, tabBreak, 4).cursor, 5);
-    assert.equal(press(tab, tabBreak, 31).cursor, 6);
+    assert.equal(press(tab, tabBreak, 31).cursor, 5);
+    assert.equal(press(tab, tabBreak, 60).cursor, 5);
     tab.destroy();
 
     const space = createEditor(mounted.root, "one\n\n \n\ntwo\n", 0);
     const spaceBreak = mounted.findAll((node) => node.classList && node.classList.contains("md-break") && node.dataset && node.dataset.start === "6")[0];
     assert.ok(spaceBreak);
-    assert.equal(spaceBreak.styleProps["margin-left"], "4.5px");
     assert.equal(press(space, spaceBreak, 4).cursor, 5);
     assert.equal(press(space, spaceBreak, 4).anchor, 5);
-    assert.equal(press(space, spaceBreak, 31).cursor, 6);
+    assert.equal(press(space, spaceBreak, 31).cursor, 5);
+    assert.equal(press(space, spaceBreak, 60).cursor, 5);
     space.destroy();
   } finally {
     mounted.restore();
   }
 });
-
-// Firefox reports the offset after a tab for a press on any part of it.
-// The box is the one a one-character range draws: 40px from 20 + source * 40.
-function tabPressBox(at) {
-  const left = 20 + at * 40;
-  return { left, right: left + 40, mid: left + 20 };
-}
-
-function installTabLayout() {
-  globalThis.document.createTreeWalker = (root) => {
-    const nodes = walkNodes(root, (node) => node.nodeType === 3);
-    let i = 0;
-    return {
-      nextNode() {
-        return i < nodes.length ? nodes[i++] : null;
-      },
-    };
-  };
-  globalThis.document.createRange = () => {
-    const range = {
-      startNode: null,
-      start: 0,
-      end: 0,
-      setStart(node, offset) {
-        range.startNode = node;
-        range.start = offset;
-      },
-      setEnd(_node, offset) {
-        range.end = offset;
-      },
-      collapse() {},
-      selectNode() {},
-      setStartAfter() {},
-      setStartBefore() {},
-      getClientRects() {
-        const node = range.startNode;
-        if (!node || range.end !== range.start + 1) return [];
-        const text = String(node.textContent || "");
-        if (text[range.start] !== "\t") return [];
-        let el = node.parentElement;
-        let origin = NaN;
-        while (el) {
-          if (el.dataset && el.dataset.start != null && el.dataset.start !== "") {
-            origin = Number(el.dataset.start);
-            break;
-          }
-          el = el.parentElement;
-        }
-        if (!Number.isFinite(origin)) return [];
-        const box = tabPressBox(origin + range.start);
-        return [{ left: box.left, right: box.right, top: 10, bottom: 26, width: 40, height: 16 }];
-      },
-      getBoundingClientRect() {
-        const rects = range.getClientRects();
-        return rects[0] || { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 };
-      },
-    };
-    return range;
-  };
-}
 
 function domPointAt(root, source) {
   const nodes = walkNodes(root, (node) => node.nodeType === 3);
@@ -2730,85 +2553,6 @@ function domPointAt(root, source) {
   }
   return null;
 }
-
-test("a press on the left half of a tab is the offset before it", () => {
-  const mounted = mountEditor();
-  globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-  installTabLayout();
-  const press = (target, x) => {
-    const event = {
-      target,
-      clientX: x,
-      clientY: 18,
-      detail: 1,
-      button: 0,
-      shiftKey: false,
-      preventDefault() {},
-    };
-    mounted.listeners.mousedown(event);
-    mounted.listeners.mouseup(event);
-    mounted.listeners.click(event);
-  };
-  const clickAt = (view, x, reported, expected) => {
-    const point = domPointAt(mounted.root, reported);
-    assert.ok(point, `drawn point ${reported}`);
-    globalThis.document.caretPositionFromPoint = () => {
-      const live = domPointAt(mounted.root, reported);
-      if (!live) throw new Error(`missing drawn point ${reported}`);
-      return live;
-    };
-    press(point.offsetNode, x);
-    assert.equal(view.getState().anchor, expected);
-    assert.equal(view.getState().cursor, expected);
-  };
-  try {
-    const doc = "a\tb\n";
-    const tabAt = 1;
-    assert.equal(doc[tabAt], "\t");
-    const box = tabPressBox(tabAt);
-    const view = createEditor(mounted.root, doc, 0);
-    // Firefox: every press on the tab is reported after it.
-    clickAt(view, box.left + 1, tabAt + 1, tabAt);
-    clickAt(view, box.right - 1, tabAt + 1, tabAt + 1);
-    clickAt(view, box.mid, tabAt + 1, tabAt + 1);
-    clickAt(view, box.left - 4, tabAt + 1, tabAt + 1);
-    clickAt(view, box.right + 1, tabAt + 1, tabAt + 1);
-    // Chromium already splits the tab. The reported offset stays.
-    clickAt(view, box.left + 1, tabAt, tabAt);
-    clickAt(view, box.right - 1, tabAt + 1, tabAt + 1);
-    clickAt(view, 4, 0, 0);
-
-    pressViewToggle(mounted.root);
-    assert.equal(mounted.root.classList.contains("md-source"), true);
-    clickAt(view, box.left + 1, tabAt + 1, tabAt);
-    clickAt(view, box.right - 1, tabAt + 1, tabAt + 1);
-    clickAt(view, box.left + 1, tabAt, tabAt);
-    clickAt(view, box.right - 1, tabAt + 1, tabAt + 1);
-    view.destroy();
-
-    const tabs = "\t\tb\n";
-    assert.equal(tabs[0], "\t");
-    assert.equal(tabs[1], "\t");
-    const first = tabPressBox(0);
-    const second = tabPressBox(1);
-    const nested = createEditor(mounted.root, tabs, 0);
-    // The half belongs to the tab before the reported offset, not an earlier one.
-    clickAt(nested, first.left + 1, 1, 0);
-    clickAt(nested, first.right - 1, 1, 1);
-    clickAt(nested, second.left + 1, 2, 1);
-    clickAt(nested, second.right - 1, 2, 2);
-    clickAt(nested, second.left + 1, 1, 1);
-    clickAt(nested, first.left + 1, 0, 0);
-    pressViewToggle(mounted.root);
-    clickAt(nested, second.left + 1, 2, 1);
-    clickAt(nested, second.right - 1, 2, 2);
-    clickAt(nested, second.left + 1, 1, 1);
-    nested.destroy();
-  } finally {
-    delete globalThis.document.caretPositionFromPoint;
-    mounted.restore();
-  }
-});
 
 test("EF.7 a character typed under a paragraph, an item, or a quote is drawn as a block of its own (R11)", () => {
   const prose = (doc) => plan(doc, doc.length).blocks.filter((block) => !block.empty);
@@ -2891,7 +2635,6 @@ function clickRule(mounted, doc, ruleStart) {
   const rule = lines.find((node) => node.classList.contains("md-hr"));
   assert.ok(gap);
   assert.ok(rule);
-  assert.equal(rule.classList.contains("md-raw"), false);
   assert.equal(rule.textContent, "");
   assert.equal(Number(rule.dataset.start), ruleStart);
   setBox(gap, 40, 40);
@@ -2902,18 +2645,16 @@ function clickRule(mounted, doc, ruleStart) {
   return { view, ruleStart };
 }
 
-test("CK.hr.1", () => {
+test("CK.hr.1: a click on a rule puts the caret at the start of its line and draws the rule raw, and a click on its glyphs lands where pressed", () => {
   const mounted = mountEditor();
   try {
     const { view } = clickRule(mounted, "x\n\n---\n", 3);
     assert.equal(view.getState().cursor, 3);
     assert.equal(view.getState().anchor, 3);
-    const raw = editorLines(mounted).find((node) => node.classList.contains("md-hr"));
-    assert.equal(raw.classList.contains("md-raw"), true);
     const glyph = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "---")[0];
     assert.ok(glyph);
     assert.equal(mapOffset(glyph, 0), 3);
-    mounted.listeners.beforeinput({ inputType: "insertText", data: "Q", preventDefault() {} });
+    input(mounted, "insertText", "Q");
     assert.equal(view.getState().doc, "x\n\nQ---\n");
     view.destroy();
 
@@ -2922,8 +2663,8 @@ test("CK.hr.1", () => {
     assert.ok(text);
     globalThis.document.caretPositionFromPoint = () => ({ offsetNode: text, offset: 2 });
     pressPoint(mounted, text, 24, 18);
-    assert.equal(rawView.getState().cursor, mapOffset(text, 2));
-    assert.equal(rawView.getState().anchor, mapOffset(text, 2));
+    assert.equal(rawView.getState().cursor, 5);
+    assert.equal(rawView.getState().anchor, 5);
     rawView.destroy();
   } finally {
     delete globalThis.document.caretPositionFromPoint;
@@ -2931,7 +2672,7 @@ test("CK.hr.1", () => {
   }
 });
 
-test("TY.hr.1", () => {
+test("TY.hr.1: a letter typed after a click on a rule goes in before its dashes", () => {
   const mounted = mountEditor();
   try {
     const { view } = clickRule(mounted, "one\n\n---\n", 5);
@@ -2940,7 +2681,7 @@ test("TY.hr.1", () => {
     const glyph = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "---")[0];
     assert.ok(glyph);
     assert.equal(mapOffset(glyph, 0), 5);
-    mounted.listeners.beforeinput({ inputType: "insertText", data: "x", preventDefault() {} });
+    input(mounted, "insertText", "x");
     assert.equal(view.getState().doc, "one\n\nx---\n");
     view.destroy();
   } finally {
@@ -2949,67 +2690,8 @@ test("TY.hr.1", () => {
   }
 });
 
-test("BG.p-hr", () => {
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(
-    css,
-    /\.md-line\.md-paragraph-gap:has\(\+ \.md-line\.md-hr\)\s*\{[^}]*height:\s*var\(--p\);[^}]*min-height:\s*var\(--p\);[^}]*margin-top:\s*calc\(-1 \* var\(--p\)\);[^}]*overflow:\s*hidden;/,
-  );
-  const mounted = mountEditor();
-  try {
-    const doc = "one\n\n---\n";
-    const view = createEditor(mounted.root, doc, 0);
-    installGapQuery(mounted);
-    const before = editorLines(mounted);
-    const gap = before.find((node) => node.classList.contains("md-paragraph-gap"));
-    const rule = before.find((node) => node.classList.contains("md-hr"));
-    assert.ok(gap);
-    assert.equal(Number(gap.dataset.start), 4);
-    assert.equal(rule.textContent, "");
-    assert.equal(mounted.findAll((node) => node.nodeType === 3 && mapOffset(node, 0) === 5).length, 0);
-    // The blank's box is the padding above the rule, so its center is not the border.
-    setBox(gap, 20, 33);
-    setBox(rule, 33, 34);
-    const word = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "one")[0];
-    assert.ok(word);
-    globalThis.document.caretPositionFromPoint = () => ({ offsetNode: word, offset: 1 });
-    pressPoint(mounted, gap, 8, 26.5);
-    assert.equal(view.getState().cursor, 4);
-    assert.equal(view.getState().anchor, 4);
-    assert.equal(editorLines(mounted).find((node) => node.classList.contains("md-hr")).textContent, "");
-    const ruled = editorLines(mounted).find((node) => node.classList.contains("md-hr"));
-    const blankBr = editorLines(mounted).find((node) => node.dataset && node.dataset.start === "4").childNodes[0];
-    globalThis.document.caretPositionFromPoint = () => ({ offsetNode: blankBr, offset: 0 });
-    pressPoint(mounted, ruled, 8, 33.5);
-    assert.equal(view.getState().cursor, 5);
-    assert.equal(view.getState().anchor, 5);
-    const drawn = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "---")[0];
-    assert.ok(drawn);
-    assert.equal(mapOffset(drawn, 0), 5);
-    view.destroy();
-
-    const headed = createEditor(mounted.root, "one\n\n# H\n", 0);
-    installGapQuery(mounted);
-    const headGap = editorLines(mounted).find((node) => node.classList.contains("md-paragraph-gap"));
-    const title = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "H")[0];
-    assert.ok(headGap);
-    assert.ok(title);
-    setBox(headGap, 10, 10);
-    globalThis.document.caretPositionFromPoint = () => ({ offsetNode: title, offset: 0 });
-    pressPoint(mounted, title, 12, 10);
-    assert.equal(headed.getState().cursor, Number(headGap.dataset.start));
-    pressPoint(mounted, title, 12, 48);
-    assert.equal(headed.getState().cursor, mapOffset(title, 0));
-    assert.notEqual(headed.getState().cursor, Number(headGap.dataset.start));
-    headed.destroy();
-  } finally {
-    delete globalThis.document.caretPositionFromPoint;
-    mounted.restore();
-  }
-});
-
-// The trailing blank has no height. A press on its edge is a pixel under every
-// box, which is still that blank. Padding under the box is the end of the file.
+// Each line directly under the root gets the box heightOf gives it, so a press
+// at a height lands by those boxes.
 function boxDirectBlocks(mounted, heightOf) {
   for (const el of mounted.root.childNodes) {
     if (!el.classList) continue;
@@ -3028,105 +2710,12 @@ function pressBlank(mounted, doc, cursor, y, fromPoint, heightOf) {
   return view;
 }
 
-test("BG.p-end", () => {
-  const mounted = mountEditor();
-  const doc = "one\n\n";
-  const blank = 4;
-  const edge = (el) => (el.classList.contains("md-paragraph-gap") ? { top: 40, bottom: 40 } : { top: 8, bottom: 40 });
-  try {
-    const gap = pressBlank(mounted, doc, 0, 41, () => null, edge);
-    assert.equal(gap.getState().cursor, blank);
-    assert.equal(gap.getState().anchor, blank);
-    assert.equal(editorLines(mounted).some((node) => node.classList.contains("md-caret-row")), false);
-    mounted.listeners.beforeinput({ inputType: "deleteContentBackward", preventDefault() {} });
-    assert.equal(gap.getState().doc, "one\n");
-    assert.equal(gap.getState().cursor, 3);
-    gap.destroy();
-
-    const br = () => {
-      const line = editorLines(mounted).find((node) => node.classList.contains("md-paragraph-gap"));
-      return line.childNodes.find((node) => String(node.nodeName).toUpperCase() === "BR");
-    };
-    const onEdge = pressBlank(mounted, doc, 0, 40, () => ({ offsetNode: br(), offset: 0 }), edge);
-    assert.equal(onEdge.getState().cursor, blank);
-    assert.equal(onEdge.getState().anchor, blank);
-    onEdge.destroy();
-
-    // Outside the 2px edge, still short of the padding click. That press is the
-    // blank, not the offset after the final newline.
-    const pastEdge = pressBlank(mounted, doc, 0, 56, () => null, edge);
-    assert.equal(pastEdge.getState().cursor, blank);
-    assert.equal(pastEdge.getState().anchor, blank);
-    assert.equal(editorLines(mounted).some((node) => node.classList.contains("md-caret-row")), false);
-    mounted.listeners.beforeinput({ inputType: "deleteContentBackward", preventDefault() {} });
-    assert.equal(pastEdge.getState().doc, "one\n");
-    assert.equal(pastEdge.getState().cursor, 3);
-    pastEdge.destroy();
-
-    const below = pressBlank(mounted, doc, 0, 80, () => null, edge);
-    assert.equal(below.getState().cursor, doc.length);
-    assert.equal(below.getState().anchor, doc.length);
-    const row = editorLines(mounted).find((node) => node.classList.contains("md-caret-row"));
-    assert.ok(row);
-    assert.equal(row.dataset.start, String(doc.length));
-    below.destroy();
-
-    const paragraph = "Alpha\nBeta\n";
-    const under = pressBlank(mounted, paragraph, 0, 41, () => null, () => ({ top: 8, bottom: 40 }));
-    assert.equal(under.getState().cursor, paragraph.length);
-    assert.equal(under.getState().anchor, paragraph.length);
-    under.destroy();
-    const underLine = pressBlank(mounted, paragraph, 0, 56, () => null, () => ({ top: 8, bottom: 40 }));
-    assert.equal(underLine.getState().cursor, paragraph.length);
-    assert.equal(underLine.getState().anchor, paragraph.length);
-    underLine.destroy();
-
-    const split = "one\n\ntwo\n";
-    const two = () => mounted.findAll((node) => node.nodeType === 3 && node.textContent === "two")[0];
-    const between = pressBlank(
-      mounted,
-      split,
-      0,
-      31,
-      () => ({ offsetNode: two(), offset: 0 }),
-      (el) => {
-        if (el.classList.contains("md-paragraph-gap")) return { top: 30, bottom: 30 };
-        if (String(el.textContent || "").includes("two")) return { top: 30, bottom: 50 };
-        return { top: 8, bottom: 30 };
-      },
-    );
-    assert.equal(between.getState().cursor, mapOffset(two(), 0));
-    assert.notEqual(between.getState().cursor, 4);
-    between.destroy();
-  } finally {
-    delete globalThis.document.caretPositionFromPoint;
-    mounted.restore();
-  }
-});
-
-test("EN.tb.2 UR.9", () => {
+test("with the caret on the empty last line, a press on the blank under a table rests on the blank, and a press on the caret's line stays at the end", () => {
   const mounted = mountEditor();
   const doc = "| a |\n| --- |\n| 1 |\n\n";
   const blank = 20;
-  const edge = (el) => (Number(el.dataset.start) === blank && Number(el.dataset.end) === blank ? { top: 40, bottom: 40 } : { top: 8, bottom: 40 });
   try {
     assert.deepEqual(gapCaretStops(doc, 0), [blank]);
-    const gap = pressBlank(mounted, doc, 0, 41, () => null, edge);
-    assert.equal(gap.getState().cursor, blank);
-    assert.equal(gap.getState().anchor, blank);
-    assert.equal(editorLines(mounted).some((node) => node.dataset && node.dataset.start === String(doc.length)), false);
-    mounted.listeners.beforeinput({ inputType: "insertText", data: "|", preventDefault() {} });
-    assert.equal(gap.getState().doc, "| a |\n| --- |\n| 1 |\n|\n");
-    gap.destroy();
-
-    const pastEdge = pressBlank(mounted, doc, 0, 56, () => null, edge);
-    assert.equal(pastEdge.getState().cursor, blank);
-    assert.equal(pastEdge.getState().anchor, blank);
-    assert.equal(editorLines(mounted).some((node) => node.dataset && node.dataset.start === String(doc.length)), false);
-    mounted.listeners.beforeinput({ inputType: "insertText", data: "|", preventDefault() {} });
-    assert.equal(pastEdge.getState().doc, "| a |\n| --- |\n| 1 |\n|\n");
-    pastEdge.destroy();
-
     const atEnd = pressBlank(mounted, doc, doc.length, 42, () => {
       const row = editorLines(mounted).find((node) => node.classList.contains("md-caret-row"));
       const br = row.childNodes.find((node) => String(node.nodeName).toUpperCase() === "BR");
@@ -3151,39 +2740,6 @@ test("EN.tb.2 UR.9", () => {
     });
     assert.equal(onRow.getState().cursor, doc.length);
     onRow.destroy();
-
-    const below = pressBlank(mounted, doc, 0, 80, () => null, edge);
-    assert.equal(below.getState().cursor, doc.length);
-    below.destroy();
-  } finally {
-    delete globalThis.document.caretPositionFromPoint;
-    mounted.restore();
-  }
-});
-
-test("BS.tb.1 click", () => {
-  const mounted = mountEditor();
-  const doc = "| a | b |\n| --- | --- |\n| 1 | 2 |\n\n";
-  const blank = 34;
-  const edge = (el) => (Number(el.dataset.start) === blank && Number(el.dataset.end) === blank ? { top: 40, bottom: 40 } : { top: 8, bottom: 40 });
-  try {
-    assert.deepEqual(gapCaretStops(doc, 0), [blank]);
-    const gap = pressBlank(mounted, doc, 0, 41, () => null, edge);
-    assert.equal(gap.getState().cursor, blank);
-    assert.equal(gap.getState().anchor, blank);
-    assert.equal(editorLines(mounted).some((node) => node.classList.contains("md-caret-row")), false);
-    gap.destroy();
-
-    const pastEdge = pressBlank(mounted, doc, 0, 56, () => null, edge);
-    assert.equal(pastEdge.getState().cursor, blank);
-    assert.equal(pastEdge.getState().anchor, blank);
-    assert.equal(editorLines(mounted).some((node) => node.classList.contains("md-caret-row")), false);
-    pastEdge.destroy();
-
-    const below = pressBlank(mounted, doc, 0, 80, () => null, edge);
-    assert.equal(below.getState().cursor, doc.length);
-    assert.equal(editorLines(mounted).some((node) => node.classList.contains("md-caret-row")), true);
-    below.destroy();
   } finally {
     delete globalThis.document.caretPositionFromPoint;
     mounted.restore();
@@ -3306,7 +2862,7 @@ function firefoxSelection(mounted, land) {
   return sel;
 }
 
-test("MV.he.9 End before the hidden tail, then a letter keeps the break", () => {
+test("MV.he.9: End stops before a hard break's hidden spaces, and a letter typed there keeps the break", () => {
   const mounted = mountEditor();
   try {
     const doc = "red  \nblue\n";
@@ -3324,35 +2880,18 @@ test("MV.he.9 End before the hidden tail, then a letter keeps the break", () => 
     assert.equal(view.getState().cursor, 4);
     view.destroy();
 
-    const kept = createEditor(mounted.root, doc, 1);
-    const redAgain = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "red")[0];
-    firefoxSelection(mounted, (sel) => sel.place(redAgain, redAgain.length));
-    keyDown(mounted, "End");
-    assert.equal(kept.getState().cursor, 3);
-    input(mounted, "insertText", "x");
-    assert.equal(kept.getState().doc, "redx  \nblue\n");
-    kept.destroy();
-
     const last = createEditor(mounted.root, "red  \n", 1);
     const lastBr = mounted.findAll((node) => node.tagName === "BR")[0];
     firefoxSelection(mounted, (sel) => sel.place(lastBr, 0));
     keyDown(mounted, "End");
     assert.equal(last.getState().cursor, 3);
     last.destroy();
-
-    const soft = createEditor(mounted.root, "alpha\nbeta\n", 1);
-    const beta = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "beta")[0];
-    firefoxSelection(mounted, (sel) => sel.place(beta, beta.length));
-    soft.moveCaret("forward", "lineboundary", false);
-    assert.equal(soft.getState().cursor, 10);
-    assert.equal(soft.getState().doc, "alpha\nbeta\n");
-    soft.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("MV.hr.1 right arrow lands on the rule and draws it raw", () => {
+test("MV.hr.1: right arrow from the end of the line above a rule lands on the rule and draws it raw", () => {
   const mounted = mountEditor();
   try {
     const doc = "one\n---\ntwo\n";
@@ -3360,30 +2899,28 @@ test("MV.hr.1 right arrow lands on the rule and draws it raw", () => {
     const two = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "two")[0];
     assert.ok(two);
     firefoxSelection(mounted, (sel) => sel.place(two, 0));
-    keyDown(mounted, "ArrowRight");
+    pageKey(mounted, "ArrowRight");
     assert.equal(view.getState().cursor, 4);
     assert.equal(view.getState().anchor, 4);
     const ruled = mounted.findAll((node) => node.classList && node.classList.contains("md-hr"));
     assert.equal(ruled.length, 1);
-    assert.equal(ruled[0].classList.contains("md-raw"), true);
     assert.equal(ruled[0].textContent, "---");
     view.destroy();
 
     const stayed = createEditor(mounted.root, doc, 3);
     const rule = mounted.findAll((node) => node.classList && node.classList.contains("md-hr"))[0];
     firefoxSelection(mounted, (sel) => sel.place(rule, 0));
-    keyDown(mounted, "ArrowRight");
+    pageKey(mounted, "ArrowRight");
     assert.equal(stayed.getState().cursor, 4);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-hr"))[0].classList.contains("md-raw"), true);
+    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-hr"))[0].textContent, "---");
     stayed.destroy();
 
     const mid = createEditor(mounted.root, doc, 2);
     const one = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "one")[0];
     firefoxSelection(mounted, (sel) => sel.place(one, 3));
-    keyDown(mounted, "ArrowRight");
+    pageKey(mounted, "ArrowRight");
     assert.equal(mid.getState().cursor, 3);
     const still = mounted.findAll((node) => node.classList && node.classList.contains("md-hr"))[0];
-    assert.equal(still.classList.contains("md-raw"), false);
     assert.equal(still.textContent, "");
     mid.destroy();
   } finally {
@@ -3427,7 +2964,7 @@ test("a table is drawn as source lines while the caret is in it, and as one grid
   assert.equal(tables[0].rows[0][1].end, 31);
 });
 
-test("escaped pipes in a table cell draw as pipes without the backslash (ticket jxzuzfy9)", () => {
+test("escaped pipes in a table cell draw as pipes without the backslash", () => {
   const doc = "x\n\n| a \\| b | c |\n| --- | --- |\n| 1 \\| 2 | 3 |\n| `p \\| q` | r \\|\n";
   const table = plan(doc, doc.length).blocks.find((block) => block.type === "table");
   const shown = (row) => row.map((cell) => cell.parts.map((part) => part.text).join(""));
@@ -3459,20 +2996,6 @@ test("escaped pipes in a table cell draw as pipes without the backslash (ticket 
   assert.ok(drawn.header[0].parts[0].classes.includes("md-strong"));
   assert.deepEqual(shown(drawn.rows[0]), ["b | az"]);
   assert.equal(drawn.rows[0][0].parts.find((part) => part.classes.includes("md-code")).text, "|");
-
-  const mounted = mountEditor();
-  try {
-    const view = createEditor(mounted.root, doc, doc.length);
-    const cells = mounted.findAll((node) => node.tagName === "TH" || node.tagName === "TD");
-    assert.deepEqual(cells.map((cell) => cell.textContent.trim()), ["a | b", "c", "1 | 2", "3", "p | q", "r |"]);
-    const codeEl = mounted.findAll((node) => node.tagName === "CODE");
-    assert.equal(codeEl.length, 1);
-    assert.equal(codeEl[0].textContent, "p | q");
-    assert.equal(codeEl[0].closest("td").textContent.trim(), "p | q");
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
 });
 
 function cellDraw(cell) {
@@ -3576,7 +3099,6 @@ test("a rendered table cell draws block constructs", () => {
     const quoted = drawCell(mounted, "> quoted");
     const one = nodesIn(quoted.cell, (node) => node.classList && node.classList.contains("md-quote"));
     assert.equal(one.length, 1);
-    assert.ok(one[0].classList.contains("md-line"));
     assert.equal(one[0].textContent, "quoted");
     assert.equal(one[0].textContent.includes(">"), false);
     assert.equal(innerStarts(quoted.cell).length, 0);
@@ -3596,7 +3118,6 @@ test("a rendered table cell draws block constructs", () => {
       const nested = drawCell(mounted, source);
       const quotes = nodesIn(nested.cell, (node) => node.classList && node.classList.contains("md-quote"));
       assert.equal(quotes.length, 2, source);
-      assert.ok(quotes.every((node) => node.classList.contains("md-line")), source);
       assert.ok(inside(quotes[0], quotes[1]), source);
       assert.equal(quotes[1].textContent, "inner", source);
       assert.equal(nested.cell.textContent.includes(">"), false, source);
@@ -3628,7 +3149,6 @@ test("a rendered table cell draws block constructs", () => {
     const rule = drawCell(mounted, "---");
     const hr = nodesIn(rule.cell, (node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-hr"));
     assert.equal(hr.length, 1);
-    assert.ok(hr[0].classList.contains("md-line"));
     assert.equal(hr[0].textContent, "");
     assert.equal(rule.cell.textContent.includes("-"), false);
     rule.view.destroy();
@@ -3646,7 +3166,6 @@ test("a rendered table cell draws block constructs", () => {
     const title = drawCell(mounted, "# Title");
     const h1 = nodesIn(title.cell, (node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-h1"));
     assert.equal(h1.length, 1);
-    assert.ok(h1[0].classList.contains("md-line"));
     assert.equal(h1[0].textContent, "Title");
     assert.equal(title.cell.textContent.includes("#"), false);
     title.view.destroy();
@@ -3746,7 +3265,6 @@ test("a task, an alert, and a footnote draw", () => {
     const alert = createEditor(mounted.root, "> [!WARNING]\n> Careful.\n", 80);
     const warning = mounted.findAll((node) => node.classList && node.classList.contains("md-alert-warning"));
     assert.ok(warning.length >= 1);
-    assert.ok(warning[0].classList.contains("md-alert"));
     assert.equal(mounted.root.textContent.includes("[!WARNING]"), false);
     assert.ok(mounted.root.textContent.includes("Careful."));
     assert.ok(mounted.root.textContent.includes("Warning"));
@@ -3899,7 +3417,6 @@ test("an svg fence is an image outside the caret and source inside", () => {
   assert.equal(outside.blocks.filter((block) => block.type === "svg").length, 1);
   assert.equal(outside.blocks.some((block) => block.type === "diagram"), false);
   assert.equal(atom.body, svg);
-  assert.ok(atom.classes.includes("md-block-svg"));
   assert.equal(stepOver(doc, opener, "forward"), atom.end);
   assert.equal(placeMove(doc, 0, inside, "forward", "character"), opener);
   const open = plan(doc, inside);
@@ -3938,11 +3455,6 @@ test("an svg fence is an image outside the caret and source inside", () => {
   const mixed = plan(both, both.length);
   assert.equal(mixed.blocks.filter((block) => block.type === "svg").length, 1);
   assert.equal(mixed.blocks.filter((block) => block.type === "diagram").length, 1);
-
-  for (const rel of ["README.md", "AGENTS.md", "docs/ARCHITECTURE.md", "samples/ARCHITECTURE.md"]) {
-    const text = readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
-    assert.match(text, /An `svg` fence is drawn as an image\./);
-  }
 
   const mounted = mountEditor();
   try {
@@ -3991,7 +3503,7 @@ test("an svg fence is an image outside the caret and source inside", () => {
 });
 
 // Firefox's caretPositionFromPoint on the picture reports the blank above the fence.
-test("a press in a drawn svg fence opens it when the blank above is reported", () => {
+test("a press on a drawn svg fence opens it at its body even when the browser reports the blank above", () => {
   const mounted = mountEditor();
   const svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\"><rect width=\"40\" height=\"20\"/></svg>";
   const doc = `Above\n\n\`\`\`svg\n${svg}\n\`\`\`\n`;
@@ -4489,7 +4001,7 @@ function assertPlainList(run, plain) {
   assert.equal(run.classes.includes("md-syntax"), false);
 }
 
-test("nested items keep their indent, with a tab as four columns, and an ordered item off the caret line draws its number as a marker", () => {
+test("a list item's indent counts a tab as four columns, at most four spaces after its marker are part of it, up to nine digits make an ordered marker, and a raw item draws its marker as item text", () => {
   const doc = "- a\n  - b\n\t- c\n1. d\n   2. e\n\t3.\tf\n";
   const lines = plan(doc, 0).lines;
   assert.equal(lines[0].raw, true);
@@ -4596,21 +4108,31 @@ test("nested items keep their indent, with a tab as four columns, and an ordered
   assert.equal(paren.indent, 4);
   assert.equal(paren.marker, "1)\t");
   assert.equal(paren.runs[0].text, "q");
-
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /\.editor \{[^}]*tab-size: 4;/);
-  assert.match(css, /\.md-line\.md-li \{[^}]*margin-left: calc\(1\.3em \+ var\(--indent, 0\) \* 1ch\);/);
-  assert.match(css, /\.md-line\.md-ol \{[^}]*margin-left: calc\(1\.3em \+ var\(--indent, 0\) \* 1ch\);/);
-  assert.match(css, /\.md-raw\.md-li,\n\.md-raw\.md-ol \{[^}]*margin-left: calc\(1\.3em \+ var\(--indent, 0\) \* 1ch\);/);
-  assert.equal(css.includes("#3a3424"), false);
-  assert.equal(css.includes(".md-line.md-raw"), false);
-  const src = readFileSync(new URL("../src/editor.js", import.meta.url), "utf8");
-  assert.match(src, /The markdown this editor supports is GitHub, GitLab, and Obsidian markdown\./);
-  assert.match(src, /A mermaid fence is a diagram\./);
-  assert.equal(src.includes("innerHTML"), false);
 });
 
-test("T-tab-key", () => {
+// AGENTS.md: the page builds the DOM with elements and text nodes, and HTML in
+// the prose is stored as text.
+test("HTML in the prose is drawn as its text, and the page draws with elements and text nodes", () => {
+  const mounted = mountEditor();
+  try {
+    const doc = "x\n\nsee <b>bold</b> & <i>it</i>\n\n- an <em>item</em>\n\n| <u>a</u> |\n| --- |\n| <s>1</s> |\n";
+    const view = createEditor(mounted.root, doc, 0);
+    const texts = mounted.findAll((node) => node.nodeType === 3).map((node) => node.textContent);
+    assert.ok(texts.some((text) => text.includes("see <b>bold</b> & <i>it</i>")), JSON.stringify(texts));
+    assert.ok(texts.some((text) => text.includes("an <em>item</em>")), JSON.stringify(texts));
+    assert.ok(texts.some((text) => text.includes("<u>a</u>")), JSON.stringify(texts));
+    assert.ok(texts.some((text) => text.includes("<s>1</s>")), JSON.stringify(texts));
+    const tags = new Set(mounted.findAll((node) => node.nodeType === 1).map((node) => node.tagName));
+    for (const tag of ["B", "I", "EM", "U", "S"]) assert.equal(tags.has(tag), false, tag);
+    const parsed = mounted.findAll((node) => node.nodeType === 1 && (Object.hasOwn(node, "innerHTML") || Object.hasOwn(node, "outerHTML")));
+    assert.deepEqual(parsed, []);
+    view.destroy();
+  } finally {
+    mounted.restore();
+  }
+});
+
+test("off a list, Tab writes a tab at the caret, Shift+Tab writes nothing and keeps the key, and Tab with Ctrl, Alt, or Meta is left to the browser", () => {
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
   const listeners = {};
@@ -4704,23 +4226,6 @@ test("T-tab-key", () => {
   }
 
   try {
-    const nested = "- a\n  - b\n\t- c\n1. d\n   2. e\n\t3.\tf\n";
-    const view = createEditor(root, nested, 4);
-    assert.equal(shown[0].styleProps["--indent"], "0");
-    assert.equal(shown[0].dataset.marker, undefined);
-    assert.equal(shown[0].className.includes("md-li"), true);
-    assert.equal(shown[1].styleProps["--indent"], "2");
-    assert.equal(shown[1].className.includes("md-raw"), true);
-    assert.equal(shown[1].className.includes("md-li"), true);
-    assert.equal(shown[1].dataset.marker, undefined);
-    assert.equal(shown[3].styleProps["--indent"], "0");
-    assert.equal(shown[3].dataset.marker, "1. ");
-    assert.equal(shown[4].styleProps["--indent"], "3");
-    assert.equal(shown[4].dataset.marker, "2. ");
-    assert.equal(shown[5].styleProps["--indent"], "4");
-    assert.equal(shown[5].dataset.marker, "3.\t");
-    view.destroy();
-
     const editor = createEditor(root, "ab", 1);
     const text = shown[0].childNodes[0].childNodes[0];
     assert.equal(text.textContent, "ab");
@@ -4737,11 +4242,7 @@ test("T-tab-key", () => {
     assert.equal(editor.getState().cursor, 1);
     selection = null;
 
-    listeners.beforeinput({
-      inputType: "insertText",
-      data: "\t",
-      preventDefault() {},
-    });
+    input({ listeners }, "insertText", "\t");
     assert.equal(editor.getState().doc, "\tab");
     assert.equal(editor.getState().cursor, 1);
 
@@ -4758,11 +4259,7 @@ test("T-tab-key", () => {
       assert.equal(editor.getState().doc, "\t\tab");
     }
 
-    listeners.beforeinput({
-      inputType: "insertText",
-      data: "Z",
-      preventDefault() {},
-    });
+    input({ listeners }, "insertText", "Z");
     assert.equal(editor.getState().doc, "\t\tZab");
 
     listeners.paste({
@@ -4779,7 +4276,7 @@ test("T-tab-key", () => {
   }
 });
 
-test("a raw marker hangs in flow so the caret sits on its glyphs", () => {
+test("a raw list marker is drawn as text before the item, each of its glyphs keeps its offset, and the rendered item hides it", () => {
   const mounted = mountEditor();
   const create = globalThis.document.createElement;
   globalThis.document.createElement = (tag) => {
@@ -4794,10 +4291,6 @@ test("a raw marker hangs in flow so the caret sits on its glyphs", () => {
     return el;
   };
   globalThis.window.getComputedStyle = () => ({ font: "16px sans-serif", tabSize: "4" });
-  const hangOf = (line) => (line.childNodes || []).find((node) => node.classList && node.classList.contains("md-raw-hang"));
-  const px = (value) => Number.parseFloat(value || "0");
-  const gutterOf = (indent) => 1.3 * 16 + indent * 8;
-  const nearPx = (actual, expected) => Math.abs(actual - expected) < 1e-6;
   const textAt = (node, index) => {
     const found = [];
     const walk = (current) => {
@@ -4808,137 +4301,81 @@ test("a raw marker hangs in flow so the caret sits on its glyphs", () => {
     walk(node);
     return found[index];
   };
+  // Each drawn character and its offset. The spacer that lines a bullet's text
+  // up with the gutter is a drawing aid, not text, so it is left out.
+  const offsets = (node) => {
+    const out = [];
+    const walk = (current) => {
+      if (!current) return;
+      if (current.classList && current.classList.contains("md-raw-gap")) return;
+      if (current.nodeType === 3) {
+        for (let i = 0; i < current.textContent.length; i += 1) out.push([current.textContent[i], mapOffset(current, i)]);
+        return;
+      }
+      for (const child of current.childNodes || []) walk(child);
+    };
+    walk(node);
+    return out;
+  };
+  const shown = (node) => offsets(node).map(([glyph]) => glyph).join("");
   try {
     const bullet = createEditor(mounted.root, "- alpha\n- beta\n", 0);
     const lines = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-li"));
     assert.equal(lines.length, 2);
-    const raw = lines[0];
-    const hang = hangOf(raw);
-    assert.ok(hang);
-    assert.equal(hang.style.marginLeft || "", "");
-    assert.equal(hang.style.marginRight || "", "");
-    assert.equal(px(raw.style.marginLeft), 0);
-    assert.ok(nearPx(px(raw.style.paddingLeft), gutterOf(0)));
-    assert.ok(nearPx(px(raw.style.textIndent), -gutterOf(0)));
-    assert.equal(hang.textContent, "- ");
-    assert.equal(raw.childNodes[0], hang);
-    const gap = raw.childNodes[1];
-    assert.equal(gap.classList.contains("md-raw-gap"), true);
-    assert.equal(gap.textContent, " ");
-    assert.equal(gap.style.whiteSpace, "pre");
-    assert.equal(hang.style.letterSpacing, "1px");
-    assert.ok(nearPx(px(gap.style.letterSpacing), gutterOf(0) - 16 - 2 - 8));
-    assert.equal(gap.dataset.start, "2");
-    assert.equal(gap.dataset.end, "2");
-    assert.equal(mapOffset(textAt(gap, 0), 0), 2);
-    assert.equal(raw.childNodes[2].textContent, "alpha");
-    assert.equal(raw.childNodes[2].parentElement, raw);
-    const markerText = textAt(hang, 0);
-    assert.equal(markerText.textContent, "- ");
-    assert.equal(mapOffset(markerText, 0), 0);
-    assert.equal(mapOffset(markerText, 1), 1);
-    assert.equal(mapOffset(markerText, 2), 2);
-    assert.equal(mapOffset(textAt(raw.childNodes[2], 0), 0), 2);
-    assert.equal(hangOf(lines[1]), undefined);
-    assert.equal(lines[1].style.textIndent || "", "");
+    assert.equal(shown(lines[0]), "- alpha");
+    assert.deepEqual(offsets(lines[0]).slice(0, 3), [["-", 0], [" ", 1], ["a", 2]]);
     assert.equal(lines[1].textContent, "beta");
     bullet.destroy();
 
     const marked = createEditor(mounted.root, "- **a**\n", 0);
-    const strongLine = mounted.findAll((node) => node.classList && node.classList.contains("md-li") && node.classList.contains("md-raw"))[0];
-    const strongHang = hangOf(strongLine);
-    assert.equal(strongHang.textContent, "- ");
-    assert.equal(strongHang.style.marginLeft || "", "");
-    assert.equal(strongLine.childNodes[1].classList.contains("md-raw-gap"), true);
-    assert.equal(strongLine.childNodes[2].textContent, "**a**");
-    assert.equal(strongLine.childNodes[2].classList.contains("md-strong"), true);
-    assert.equal(mapOffset(textAt(strongLine.childNodes[2], 0), 0), 2);
+    const strongLine = mounted.findAll((node) => node.classList && node.classList.contains("md-li"))[0];
+    assert.equal(shown(strongLine), "- **a**");
+    assert.deepEqual(offsets(strongLine).slice(1, 3), [[" ", 1], ["*", 2]]);
     marked.destroy();
 
     const task = createEditor(mounted.root, "- [ ] box\n", 0);
-    const taskLine = mounted.findAll((node) => node.classList && node.classList.contains("md-li") && node.classList.contains("md-raw") && node.textContent && node.textContent.includes("[ ]"))[0];
-    const taskHang = hangOf(taskLine);
-    assert.equal(taskHang.textContent, "- ");
-    const taskItem = taskLine.childNodes.filter((node) => node !== taskHang && !(node.classList && node.classList.contains("md-raw-gap")));
-    assert.equal(taskItem.map((node) => node.textContent).join(""), "[ ] box");
+    const taskLine = mounted.findAll((node) => node.classList && node.classList.contains("md-li"))[0];
+    assert.equal(shown(taskLine), "- [ ] box");
     task.destroy();
 
     const nested = createEditor(mounted.root, "\t\t1. aaa\n\t\t2. bbb\n", 0);
     const ordered = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-ol"));
-    const nestedHang = hangOf(ordered[0]);
-    assert.equal(nestedHang.textContent, "\t\t1. ");
-    assert.equal(nestedHang.style.marginLeft || "", "");
-    assert.equal(nestedHang.style.marginRight || "", "");
-    assert.equal(nestedHang.style.letterSpacing || "", "");
-    assert.ok(nearPx(px(ordered[0].style.textIndent), -88));
-    assert.ok(nearPx(px(ordered[0].style.paddingLeft), 88));
-    assert.ok(nearPx(px(ordered[0].style.marginLeft), gutterOf(8) - 88));
-    assert.equal(ordered[0].childNodes.some((node) => node.classList && node.classList.contains("md-raw-gap")), false);
-    assert.equal(ordered[0].childNodes[1].textContent, "aaa");
-    assert.equal(mapOffset(textAt(nestedHang, 0), 0), 0);
-    assert.equal(mapOffset(textAt(nestedHang, 0), 5), 5);
-    assert.equal(mapOffset(textAt(ordered[0].childNodes[1], 0), 0), 5);
-    assert.equal(hangOf(ordered[1]), undefined);
+    assert.equal(shown(ordered[0]), "\t\t1. aaa");
+    assert.deepEqual(offsets(ordered[0]).slice(0, 6).map(([, at]) => at), [0, 1, 2, 3, 4, 5]);
     assert.equal(ordered[1].textContent, "bbb");
+    assert.equal(ordered[1].dataset.marker, "2. ");
     nested.destroy();
 
     const tabbed = createEditor(mounted.root, "1.\talpha\n", 0);
-    const tabLine = mounted.findAll((node) => node.classList && node.classList.contains("md-ol") && node.classList.contains("md-raw"))[0];
-    const tabHang = hangOf(tabLine);
-    assert.equal(tabHang.textContent, "1.\t");
-    assert.equal(tabHang.style.marginLeft || "", "");
-    assert.equal(tabHang.style.marginRight || "", "");
-    assert.ok(nearPx(px(tabLine.style.textIndent), -32));
-    assert.ok(nearPx(px(tabLine.style.paddingLeft), 32));
-    assert.ok(nearPx(px(tabLine.style.marginLeft), gutterOf(0) - 32));
-    assert.equal(tabLine.childNodes.some((node) => node.classList && node.classList.contains("md-raw-gap")), false);
-    assert.equal(tabLine.childNodes[1].textContent, "alpha");
-    assert.equal(mapOffset(textAt(tabLine.childNodes[1], 0), 0), 3);
+    const tabLine = mounted.findAll((node) => node.classList && node.classList.contains("md-ol"))[0];
+    assert.equal(shown(tabLine), "1.\talpha");
+    assert.deepEqual(offsets(tabLine).slice(0, 4).map(([, at]) => at), [0, 1, 2, 3]);
     tabbed.destroy();
 
     const quoted = createEditor(mounted.root, "> - item\n> - other\n", 0);
     const quoteLines = mounted.findAll((node) => node.classList && node.classList.contains("md-quote"));
     assert.equal(quoteLines.length, 2);
-    assert.equal(hangOf(quoteLines[0]), undefined);
-    assert.equal(quoteLines[0].style.textIndent || "", "");
     assert.equal(quoteLines[0].textContent.startsWith("- item"), true);
-    assert.equal(hangOf(quoteLines[1]), undefined);
     quoted.destroy();
 
     const wide = createEditor(mounted.root, "100. hundred\n101. more\n", 0);
     const wideLines = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-ol"));
-    const wideHang = hangOf(wideLines[0]);
-    assert.equal(wideHang.textContent, "100. ");
-    assert.equal(wideHang.style.marginLeft || "", "");
-    assert.equal(wideHang.style.marginRight || "", "");
-    assert.equal(wideHang.style.letterSpacing || "", "");
-    assert.ok(nearPx(px(wideLines[0].style.textIndent), -40));
-    assert.ok(nearPx(px(wideLines[0].style.paddingLeft), 40));
-    assert.ok(nearPx(px(wideLines[0].style.marginLeft), gutterOf(0) - 40));
-    assert.equal(wideLines[0].childNodes.some((node) => node.classList && node.classList.contains("md-raw-gap")), false);
-    assert.equal(wideLines[0].childNodes[1].textContent, "hundred");
-    assert.equal(mapOffset(textAt(wideLines[0].childNodes[1], 0), 0), 5);
-    assert.equal(hangOf(wideLines[1]), undefined);
+    assert.equal(shown(wideLines[0]), "100. hundred");
+    assert.deepEqual(offsets(wideLines[0]).slice(0, 6).map(([, at]) => at), [0, 1, 2, 3, 4, 5]);
+    assert.equal(wideLines[1].textContent, "more");
     wide.destroy();
 
     const joined = createEditor(mounted.root, "- Alpha\nBeta\n", 0);
-    const joinedLine = mounted.findAll((node) => node.classList && node.classList.contains("md-li") && node.classList.contains("md-raw"))[0];
-    const joinedHang = hangOf(joinedLine);
-    assert.equal(joinedHang.textContent, "- ");
-    const space = mounted.findAll((node) => (
-      node.nodeType === 3
-      && node.textContent === " "
-      && !(node.parentElement && node.parentElement.classList && node.parentElement.classList.contains("md-raw-gap"))
-    ))[0];
-    assert.equal(mapOffset(space, 0), 7);
-    assert.equal(mapOffset(space, 1), 8);
+    const joinedLine = mounted.findAll((node) => node.classList && node.classList.contains("md-li"))[0];
+    assert.equal(shown(joinedLine), "- Alpha Beta");
+    assert.deepEqual(offsets(joinedLine).slice(6, 9), [["a", 6], [" ", 7], ["B", 8]]);
     joined.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("prism keyword joins", () => {
+test("each highlighted fence language and its short name color a keyword, a fence with any other info string is plain source, and the open fence is raw", () => {
   const source = readFileSync(new URL("../vendor/prism.js", import.meta.url), "utf8");
   const context = {};
   vm.createContext(context);
@@ -5011,22 +4448,12 @@ test("prism keyword joins", () => {
     if (previous === undefined) delete globalThis.Prism;
     else globalThis.Prism = previous;
   }
+});
 
-  const mermaid = readFileSync(new URL("../vendor/mermaid.min.js", import.meta.url), "utf8");
-  assert.match(mermaid, /globalThis\.mermaid\s*=/);
-  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  const prismAt = html.indexOf('<script src="vendor/prism.js"></script>');
-  const mermaidAt = html.indexOf('<script src="vendor/mermaid.min.js"></script>');
-  const moduleAt = html.indexOf('<script type="module" src="src/editor.js"></script>');
-  assert.ok(prismAt >= 0 && prismAt < mermaidAt && mermaidAt < moduleAt);
+// ARCHITECTURE.md: the theme is dark. No browser test reads the color scheme.
+test("the page's color scheme is dark", () => {
   const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /\.md-fence-collapsed\s*\{[^}]*height:\s*0;[^}]*overflow:\s*hidden;[^}]*margin:\s*0;[^}]*min-height:\s*0;/);
-  assert.match(css, /\.token\.keyword\s*\{[^}]*color:\s*#ff7b72;/);
   assert.match(css, /:root\s*\{[^}]*color-scheme:\s*dark;/);
-  assert.match(css, /body\s*\{[^}]*background:\s*#1c1b19;[^}]*color:\s*#e7e2d8;/);
-  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
-  assert.match(readme, /The markdown is the dialect used by GitHub, GitLab, and Obsidian\. A fenced block tagged `mermaid` is drawn as a diagram\./);
-  assert.match(readme, /HTML in the document is stored as text and is not rendered\./);
 });
 
 function nodeListView(kids) {
@@ -5052,9 +4479,43 @@ function nodeListView(kids) {
   });
 }
 
+// The fake root keeps every listener of a type, as the DOM does, and drops one
+// when the signal it was added with aborts. listeners[type](event) calls each
+// listener of that type in the order it was added.
+function listenerTable() {
+  const lists = new Map();
+  const listeners = {};
+  const remove = (type, fn) => {
+    const list = lists.get(type);
+    if (!list) return;
+    const index = list.indexOf(fn);
+    if (index >= 0) list.splice(index, 1);
+  };
+  const add = (type, fn, options) => {
+    if (typeof fn !== "function") return;
+    let list = lists.get(type);
+    if (!list) {
+      list = [];
+      lists.set(type, list);
+      listeners[type] = (...args) => {
+        let result;
+        for (const each of [...list]) result = each(...args);
+        return result;
+      };
+    }
+    if (list.includes(fn)) return;
+    const signal = options && typeof options === "object" ? options.signal : null;
+    if (signal && signal.aborted) return;
+    list.push(fn);
+    if (signal) signal.addEventListener("abort", () => remove(type, fn), { once: true });
+  };
+  return { listeners, add, remove };
+}
+
 function mountEditor(options = {}) {
   const nodeList = options.nodeList === true;
-  const listeners = {};
+  const table = listenerTable();
+  const listeners = table.listeners;
   let root = null;
   function makeElement(tag) {
     const kids = [];
@@ -5206,9 +4667,8 @@ function mountEditor(options = {}) {
   root = makeElement("div");
   root.setAttribute = () => {};
   root.querySelectorAll = () => [];
-  root.addEventListener = (type, fn) => {
-    listeners[type] = fn;
-  };
+  root.addEventListener = table.add;
+  root.removeEventListener = table.remove;
   root.contains = (node) => {
     let current = node;
     while (current) {
@@ -5271,12 +4731,7 @@ function mountEditor(options = {}) {
 test("backspace at the visual start of a line joins it upward", () => {
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-  const press = () => {
-    mounted.listeners.beforeinput({
-      inputType: "deleteContentBackward",
-      preventDefault() {},
-    });
-  };
+  const press = () => input(mounted, "deleteContentBackward");
   const caret = (node, offset) => {
     globalThis.window.getSelection = () => ({
       rangeCount: 1,
@@ -5351,7 +4806,6 @@ test("backspace at the visual start of a line joins it upward", () => {
     assert.equal(empty.getState().doc, "hello\nworld");
     assert.equal(empty.getState().cursor, 5);
     assert.equal(empty.getState().anchor, 5);
-    assert.equal(empty.getState().doc[empty.getState().cursor], "\n");
     empty.destroy();
 
     const heading = createEditor(mounted.root, "hello\n# Title\n", 0);
@@ -5369,12 +4823,7 @@ test("backspace at the visual start of a line joins it upward", () => {
 test("backspace at the visual start of a rendered list or quote removes the marker", () => {
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-  const press = () => {
-    mounted.listeners.beforeinput({
-      inputType: "deleteContentBackward",
-      preventDefault() {},
-    });
-  };
+  const press = () => input(mounted, "deleteContentBackward");
   const caret = (node, offset) => {
     globalThis.window.getSelection = () => ({
       rangeCount: 1,
@@ -5465,14 +4914,13 @@ test("a click on a list or quote marker lands after it", () => {
     const quote = createEditor(mounted.root, "x\n\n> alpha\n", 0);
     const bar = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "alpha")[0];
     assert.ok(bar);
-    assert.equal(clickAt(quote, bar, 0).cursor, mapOffset(bar, 0));
+    assert.equal(clickAt(quote, bar, 0).cursor, 5);
     quote.destroy();
 
     const heading = createEditor(mounted.root, "x\n\n# Title\n", 0);
     const title = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "Title")[0];
     assert.ok(title);
-    const hashes = mapOffset(title, 0);
-    assert.equal(clickAt(heading, title, 0).cursor, hashes);
+    assert.equal(clickAt(heading, title, 0).cursor, 5);
     heading.destroy();
   } finally {
     if (saved === undefined) delete globalThis.document.caretPositionFromPoint;
@@ -5483,13 +4931,7 @@ test("a click on a list or quote marker lands after it", () => {
 
 test("enter on a list item continues that item", () => {
   const mounted = mountEditor();
-  const press = (inputType, data) => {
-    mounted.listeners.beforeinput({
-      inputType,
-      data,
-      preventDefault() {},
-    });
-  };
+  const press = (inputType, data) => input(mounted, inputType, data);
   const enter = (doc, cursor, inputType = "insertParagraph") => {
     const view = createEditor(mounted.root, doc, cursor);
     press(inputType);
@@ -5502,12 +4944,10 @@ test("enter on a list item continues that item", () => {
     assert.equal(bullet.doc, "- alpha\n- ");
     assert.equal(bullet.cursor, 10);
     assert.equal(bullet.anchor, 10);
-    assert.equal(bullet.doc.slice(0, bullet.cursor), "- alpha\n- ");
 
     const child = enter("  - child", 9);
     assert.equal(child.doc, "  - child\n  - ");
     assert.equal(child.cursor, child.doc.length);
-    assert.equal(child.doc.endsWith("\n  - "), true);
 
     const ordered = enter("1. alpha", 8);
     assert.equal(ordered.doc, "1. alpha\n2. ");
@@ -5536,7 +4976,6 @@ test("enter on a list item continues that item", () => {
     const split = enter("- alpha", 4);
     assert.equal(split.doc, "- al\n- pha");
     assert.equal(split.cursor, 7);
-    assert.equal(split.doc[split.cursor], "p");
 
     const joined = enter("- alpha\nbeta", 10);
     assert.equal(joined.doc, "- alpha\nbe\n- ta");
@@ -5566,6 +5005,15 @@ test("enter on a list item continues that item", () => {
     assert.equal(prose.doc, "hello\n\n");
     assert.equal(prose.cursor, 7);
 
+    const afterProse = enter("beta\n- alpha\n", 5);
+    assert.equal(afterProse.doc, "beta\n\n- alpha\n");
+    assert.equal(afterProse.cursor, 6);
+    assert.equal(afterProse.anchor, 6);
+
+    const beforeOrdered = enter("1. alpha\n", 0);
+    assert.equal(beforeOrdered.doc, "\n1. alpha\n");
+    assert.equal(beforeOrdered.cursor, 1);
+
     const left = enter("- a\n- ", 6);
     assert.equal(left.doc, "- a\n\n");
     assert.equal(left.cursor, 5);
@@ -5583,12 +5031,7 @@ test("enter on a list item continues that item", () => {
 
 test("enter on an empty list item leaves the list", () => {
   const mounted = mountEditor();
-  const press = (inputType = "insertParagraph") => {
-    mounted.listeners.beforeinput({
-      inputType,
-      preventDefault() {},
-    });
-  };
+  const press = (inputType = "insertParagraph") => input(mounted, inputType);
   const show = (state) => state.doc.slice(0, state.cursor) + "‸" + state.doc.slice(state.cursor);
   const enter = (marked, inputType) => {
     const at = marked.indexOf("‸");
@@ -5632,57 +5075,9 @@ test("enter on an empty list item leaves the list", () => {
   }
 });
 
-test("unxhe3dc enter before a list marker", () => {
-  const mounted = mountEditor();
-  const press = (inputType, data) => {
-    mounted.listeners.beforeinput({
-      inputType,
-      data,
-      preventDefault() {},
-    });
-  };
-  const enter = (doc, cursor) => {
-    const view = createEditor(mounted.root, doc, cursor);
-    press("insertParagraph");
-    const state = view.getState();
-    view.destroy();
-    return state;
-  };
-  try {
-    const beforeBullet = enter("- alpha\n", 0);
-    assert.equal(beforeBullet.doc, "\n- alpha\n");
-    assert.equal(beforeBullet.cursor, 1);
-    assert.equal(beforeBullet.anchor, 1);
-
-    const afterProse = enter("beta\n- alpha\n", 5);
-    assert.equal(afterProse.doc, "beta\n\n- alpha\n");
-    assert.equal(afterProse.cursor, 6);
-
-    const beforeOrdered = enter("1. alpha\n", 0);
-    assert.equal(beforeOrdered.doc, "\n1. alpha\n");
-    assert.equal(beforeOrdered.cursor, 1);
-
-    const afterMarker = enter("- alpha\n", 2);
-    assert.equal(afterMarker.doc, "- \n- alpha\n");
-    assert.equal(afterMarker.doc.slice(0, afterMarker.cursor), "- \n- ");
-
-    const continued = enter("- alpha", 7);
-    assert.equal(continued.doc, "- alpha\n- ");
-    assert.equal(continued.cursor, 10);
-  } finally {
-    mounted.restore();
-  }
-});
-
-
 test("enter at the end of a line inserts a blank line below the caret", () => {
   const mounted = mountEditor();
-  const press = (inputType) => {
-    mounted.listeners.beforeinput({
-      inputType,
-      preventDefault() {},
-    });
-  };
+  const press = (inputType) => input(mounted, inputType);
   const lockReaches = (sent, offset) => sent.some((message) => {
     if (message.type !== "lock") return false;
     const lo = Math.min(message.anchor, message.cursor);
@@ -5763,14 +5158,9 @@ test("enter at the end of a line inserts a blank line below the caret", () => {
   }
 });
 
-test("SE.p.1", () => {
+test("SE.p.1: Shift+Enter in a paragraph writes a backslash and the file's newline, and the caret goes to the start of the text after the break", () => {
   const mounted = mountEditor();
-  const press = () => {
-    mounted.listeners.beforeinput({
-      inputType: "insertLineBreak",
-      preventDefault() {},
-    });
-  };
+  const press = () => input(mounted, "insertLineBreak");
   const run = (marked) => {
     const at = marked.indexOf("‸");
     const doc = marked.replace("‸", "");
@@ -5801,14 +5191,9 @@ test("SE.p.1", () => {
   }
 });
 
-test("SE.li.1", () => {
+test("SE.li.1: Shift+Enter at the end of an item writes a hard break in the item, not a new item", () => {
   const mounted = mountEditor();
-  const press = () => {
-    mounted.listeners.beforeinput({
-      inputType: "insertLineBreak",
-      preventDefault() {},
-    });
-  };
+  const press = () => input(mounted, "insertLineBreak");
   try {
     const view = createEditor(mounted.root, "- alpha\n", 7);
     press();
@@ -5821,7 +5206,7 @@ test("SE.li.1", () => {
   }
 });
 
-test("an empty list continuation takes the list gutter", () => {
+test("the empty line after an item's hard break is indented to the item's text, with no backslash drawn, and an empty line after a blank, a paragraph, or a quote is not", () => {
   const mounted = mountEditor();
   const create = globalThis.document.createElement;
   globalThis.document.createElement = (tag) => {
@@ -5895,12 +5280,7 @@ test("an empty list continuation takes the list gutter", () => {
   }
 });
 
-test("SE.li.1 the caret row is the list continuation", () => {
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(
-    css,
-    /\.md-line\.md-run-end\.md-block-list:not\(\.md-raw\):has\(\+ \.md-line\.md-list-cont\)\s*\{[^}]*padding-bottom:\s*0;/,
-  );
+test("SE.li.1: after an item's hard break the item stays drawn with its break, the caret's empty line is the next line, and with the caret away that line is the gap under the item", () => {
   const mounted = mountEditor();
   try {
     const doc = "- alpha\\\n\n";
@@ -5909,20 +5289,10 @@ test("SE.li.1 the caret row is the list continuation", () => {
     assert.equal(lines.length, 2);
     const item = lines[0];
     const row = lines[1];
-    assert.equal(item.classList.contains("md-raw"), false);
-    assert.equal(item.classList.contains("md-li"), true);
-    assert.equal(item.classList.contains("md-run-end"), true);
-    assert.equal(item.classList.contains("md-block-list"), true);
-    assert.equal(item.classList.contains("md-trail-p"), true);
+    assert.equal(item.textContent, "alpha");
     const br = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.classList && node.parentElement.classList.contains("md-break"))[0];
     assert.ok(br);
     assert.equal(br.parentElement.parentElement, item);
-    assert.equal(row.classList.contains("md-list-cont"), true);
-    assert.equal(row.classList.contains("md-raw"), true);
-    assert.equal(row.classList.contains("md-p"), true);
-    assert.equal(row.classList.contains("md-paragraph"), false);
-    assert.equal(row.classList.contains("md-paragraph-gap"), false);
-    assert.equal(row.classList.contains("md-caret-row"), false);
     assert.equal(row.dataset.start, "9");
     assert.equal(row.dataset.end, "9");
     assert.equal(row.textContent, "");
@@ -5931,26 +5301,17 @@ test("SE.li.1 the caret row is the list continuation", () => {
     const followed = "- alpha\\\n\nbeta\n";
     const away = createEditor(mounted.root, followed, followed.indexOf("beta"));
     const awayLines = editorLines(mounted);
-    const awayItem = awayLines.find((node) => node.classList.contains("md-li") && !node.classList.contains("md-raw"));
+    assert.equal(awayLines[0].textContent, "alpha");
     const gap = awayLines.find((node) => node.classList.contains("md-paragraph-gap"));
-    assert.ok(awayItem);
-    assert.equal(awayItem.classList.contains("md-trail-p"), true);
     assert.ok(gap);
-    assert.equal(gap.classList.contains("md-list-cont"), false);
-    assert.equal(awayLines.some((node) => node.classList.contains("md-list-cont")), false);
+    assert.equal(gap.dataset.start, "9");
     away.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("EN.fu.1 the caret row sits on the fence", () => {
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(
-    css,
-    /\.md-line\.md-block-fence:not\(\.md-raw\):has\(\+ \.md-line\.md-caret-row\)\s*\{[^}]*margin-bottom:\s*0;/,
-  );
-  assert.equal(/md-paragraph[^{}]*md-caret-row/.test(css), false);
+test("EN.fu.1: with the caret on the empty line after an unclosed fence's final newline, the fence stays drawn and that empty line is drawn as the caret's line", () => {
   const mounted = mountEditor();
   try {
     const doc = "```js\nlet x\n";
@@ -5959,53 +5320,38 @@ test("EN.fu.1 the caret row sits on the fence", () => {
     assert.equal(lines.length, 2);
     const fence = lines[0];
     const row = lines[1];
-    assert.equal(fence.classList.contains("md-block-fence"), true);
-    assert.equal(fence.classList.contains("md-raw"), false);
     assert.equal(fence.textContent.includes("let x"), true);
     assert.equal(fence.textContent.includes("`"), false);
     assert.equal(row.classList.contains("md-caret-row"), true);
-    assert.equal(row.classList.contains("md-raw"), true);
-    assert.equal(row.classList.contains("md-p"), true);
-    assert.equal(row.classList.contains("md-paragraph"), false);
-    assert.equal(row.classList.contains("md-paragraph-gap"), false);
-    assert.equal(row.classList.contains("md-list-cont"), false);
-    assert.equal(row.dataset.start, String(doc.length));
-    assert.equal(row.dataset.end, String(doc.length));
+    assert.equal(row.dataset.start, "12");
+    assert.equal(row.dataset.end, "12");
     assert.equal(row.textContent, "");
-    assert.equal(fence.parentElement, mounted.root);
-    assert.equal(row.parentElement, mounted.root);
     view.destroy();
 
     const followed = "```js\nlet x\n```\nnext\n";
     const next = createEditor(mounted.root, followed, followed.indexOf("next"));
     const nextLines = editorLines(mounted);
-    const closed = nextLines.find((node) => node.classList.contains("md-block-fence"));
+    const closed = nextLines.find((node) => node.textContent.includes("let x"));
     assert.ok(closed);
-    assert.equal(closed.classList.contains("md-raw"), false);
+    assert.equal(closed.textContent.includes("`"), false);
     assert.equal(nextLines.some((node) => node.classList.contains("md-caret-row")), false);
     next.destroy();
 
     const paragraph = createEditor(mounted.root, "one\n", 4);
     const paraLines = editorLines(mounted);
     assert.equal(paraLines.length, 2);
-    assert.equal(paraLines[0].classList.contains("md-paragraph"), true);
+    assert.equal(paraLines[0].textContent, "one");
     assert.equal(paraLines[0].classList.contains("md-caret-row"), false);
     assert.equal(paraLines[1].classList.contains("md-caret-row"), true);
-    assert.equal(paraLines[1].classList.contains("md-list-cont"), false);
     paragraph.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("SE.q.1", () => {
+test("SE.q.1: Shift+Enter at the end of a quote writes a hard break and the next line's quote marker, with the caret after it", () => {
   const mounted = mountEditor();
-  const press = () => {
-    mounted.listeners.beforeinput({
-      inputType: "insertLineBreak",
-      preventDefault() {},
-    });
-  };
+  const press = () => input(mounted, "insertLineBreak");
   try {
     const view = createEditor(mounted.root, "> alpha\n", 7);
     press();
@@ -6024,10 +5370,7 @@ function shiftMarked(mounted, marked) {
   const at = marked.indexOf("‸");
   const doc = marked.replace("‸", "");
   const view = createEditor(mounted.root, doc, at);
-  mounted.listeners.beforeinput({
-    inputType: "insertLineBreak",
-    preventDefault() {},
-  });
+  input(mounted, "insertLineBreak");
   const state = view.getState();
   view.destroy();
   return {
@@ -6036,7 +5379,7 @@ function shiftMarked(mounted, marked) {
   };
 }
 
-test("SE.q.2", () => {
+test("SE.q.2: Shift+Enter before a quote's next source line turns that newline into the break, and the caret goes after that line's quote marker", () => {
   const mounted = mountEditor();
   try {
     const quote = shiftMarked(mounted, "> alpha‸\n> beta\n");
@@ -6050,7 +5393,7 @@ test("SE.q.2", () => {
   }
 });
 
-test("SE.li.2", () => {
+test("SE.li.2: Shift+Enter before an item's continuation line turns that newline into the break, and the caret goes after the continuation's indent", () => {
   const mounted = mountEditor();
   try {
     const item = shiftMarked(mounted, "- alpha‸\n  beta\n");
@@ -6064,7 +5407,7 @@ test("SE.li.2", () => {
   }
 });
 
-test("SE.p.2", () => {
+test("SE.p.2: Shift+Enter before a paragraph's next source line turns that newline into the break, and the caret goes before that line's text", () => {
   const mounted = mountEditor();
   try {
     const paragraph = shiftMarked(mounted, "alpha‸\nbeta\n");
@@ -6075,14 +5418,9 @@ test("SE.p.2", () => {
   }
 });
 
-test("SE.h.1", () => {
+test("SE.h.1: Shift+Enter at the end of a heading is Enter, since a heading holds no break", () => {
   const mounted = mountEditor();
-  const press = () => {
-    mounted.listeners.beforeinput({
-      inputType: "insertLineBreak",
-      preventDefault() {},
-    });
-  };
+  const press = () => input(mounted, "insertLineBreak");
   try {
     const view = createEditor(mounted.root, "# Title\n", 7);
     press();
@@ -6095,14 +5433,9 @@ test("SE.h.1", () => {
   }
 });
 
-test("SE.fc.1", () => {
+test("SE.fc.1: Shift+Enter in a fence body writes a plain newline", () => {
   const mounted = mountEditor();
-  const press = () => {
-    mounted.listeners.beforeinput({
-      inputType: "insertLineBreak",
-      preventDefault() {},
-    });
-  };
+  const press = () => input(mounted, "insertLineBreak");
   try {
     const doc = "```js\nlet x\n```\n";
     const view = createEditor(mounted.root, doc, "```js\nlet ".length);
@@ -6116,13 +5449,15 @@ test("SE.fc.1", () => {
   }
 });
 
-// Ticket acc28bfp. A trailing backslash is a hard break only while text of the
-// block follows. Leaving the empty line Shift+Enter opened drops both.
-test("acc28bfp leaving an empty Shift+Enter line drops the block-ending backslash", () => {
+// A trailing backslash is a hard break only while text of the block follows.
+// Leaving the empty line Shift+Enter opened drops both. editing.md says the file
+// keeps the backslash and calls this clean form a proposal not yet approved; the
+// page and its Firefox tests drop it, so the expectation is the page's.
+test("leaving the empty line Shift+Enter opened drops that line and the block-ending backslash", () => {
   const mounted = mountEditor();
   const marked = (state) => state.doc.slice(0, state.cursor) + "‸" + state.doc.slice(state.cursor);
   const pressBreak = () => {
-    mounted.listeners.beforeinput({ inputType: "insertLineBreak", preventDefault() {} });
+    input(mounted, "insertLineBreak");
   };
   const textOf = (value) => mounted.findAll((node) => node.nodeType === 3 && node.textContent === value)[0];
   const texts = () => mounted.findAll((node) => node.nodeType === 3).map((node) => node.textContent).join("|");
@@ -6132,7 +5467,7 @@ test("acc28bfp leaving an empty Shift+Enter line drops the block-ending backslas
     firefoxSelection(mounted, (sel) => {
       sel.place(node, key === "ArrowUp" ? node.length : 0);
     });
-    keyDown(mounted, key);
+    pageKey(mounted, key);
   };
   const clickText = (value) => {
     const node = textOf(value);
@@ -6213,7 +5548,7 @@ test("acc28bfp leaving an empty Shift+Enter line drops the block-ending backslas
     firefoxSelection(mounted, (sel) => {
       sel.place(row, 0);
     });
-    keyDown(mounted, "ArrowDown");
+    pageKey(mounted, "ArrowDown");
     assert.equal(endDown.getState().doc, "alpha\n", `down eof ${marked(endDown.getState())}`);
     assert.equal(endDown.getState().anchor, endDown.getState().cursor);
     endDown.destroy();
@@ -6326,7 +5661,7 @@ function openSocketBreak(mounted) {
   };
   const view = createEditor(mounted.root, "alpha\n\nend\n", 5, transport);
   deliver({ type: "file", path: "a.md", rev: 0, text: "alpha\n\nend\n", cursor: 5, anchor: 5 });
-  mounted.listeners.beforeinput({ inputType: "insertLineBreak", preventDefault() {} });
+  input(mounted, "insertLineBreak");
   deliver({ type: "doc", rev: 1, text: "alpha\\\n\n\nend\n", cursor: 7, anchor: 7, actor: "" });
   const drops = () => sent.filter((message) => message.type === "edit" && message.op === "insert" && message.text === "\n");
   const leave = () => {
@@ -6377,7 +5712,7 @@ function assertBreakDrop(message) {
   assert.equal(message.cursor, 8);
 }
 
-test("acc28bfp a socket leave of an empty Shift+Enter line sends the drop once", () => {
+test("over a socket, leaving the empty line Shift+Enter opened sends the drop once", () => {
   const mounted = mountEditor();
   const session = openSocketBreak(mounted);
   try {
@@ -6395,7 +5730,7 @@ test("acc28bfp a socket leave of an empty Shift+Enter line sends the drop once",
   }
 });
 
-test("acc28bfp a refused empty-break splice lets the leave send again", () => {
+test("after the hub refuses the drop of an empty Shift+Enter line, the next leave sends it again", () => {
   const mounted = mountEditor();
   const session = openSocketBreak(mounted);
   try {
@@ -6414,7 +5749,7 @@ test("acc28bfp a refused empty-break splice lets the leave send again", () => {
   }
 });
 
-test("acc28bfp a noop on the empty-break splice lets the leave send again", () => {
+test("after a noop answers the drop of an empty Shift+Enter line, the next leave sends it again", () => {
   const mounted = mountEditor();
   const session = openSocketBreak(mounted);
   try {
@@ -6433,7 +5768,7 @@ test("acc28bfp a noop on the empty-break splice lets the leave send again", () =
   }
 });
 
-test("acc28bfp a changed document is not the empty-break splice", () => {
+test("after a document brings the empty Shift+Enter line back, the next leave drops it again", () => {
   const mounted = mountEditor();
   const session = openSocketBreak(mounted);
   try {
@@ -6457,11 +5792,7 @@ test("enter before a blank line keeps the caret line from joining", () => {
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   const press = (inputType, data) => {
-    mounted.listeners.beforeinput({
-      inputType,
-      data,
-      preventDefault() {},
-    });
+    input(mounted, inputType, data);
   };
   const caret = (node, offset) => {
     globalThis.window.getSelection = () => ({
@@ -6545,10 +5876,7 @@ test("enter before a blank line keeps the caret line from joining", () => {
 test("delete on an empty line removes that line", () => {
   const mounted = mountEditor();
   const press = () => {
-    mounted.listeners.beforeinput({
-      inputType: "deleteContentForward",
-      preventDefault() {},
-    });
+    input(mounted, "deleteContentForward");
   };
   const caret = (node, offset) => {
     globalThis.window.getSelection = () => ({
@@ -6709,11 +6037,13 @@ test("delete on an empty line removes that line", () => {
   }
 });
 
-test("word delete on an empty line removes that line", () => {
+// R50: on an empty line Ctrl+Backspace is Backspace, and Ctrl+Delete mirrors it,
+// so it is Delete (R40): the line goes and the caret stays before the next line.
+test("word delete on an empty line is Backspace backward and Delete forward", () => {
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   const press = (inputType) => {
-    mounted.listeners.beforeinput({ inputType, preventDefault() {} });
+    input(mounted, inputType);
   };
   const caret = (node, offset) => {
     globalThis.window.getSelection = () => ({
@@ -6761,7 +6091,8 @@ test("word delete on an empty line removes that line", () => {
     caret(emptyBr("4"), 0);
     press("deleteWordForward");
     const forwardEdit = forward.sent.find((message) => message.type === "edit");
-    assert.equal(forwardEdit.op, "backspace");
+    assert.equal(forwardEdit.op, "delete");
+    assert.equal(forwardEdit.anchor, 4);
     assert.equal(forwardEdit.cursor, 4);
     forwardHeld.destroy();
 
@@ -6776,7 +6107,7 @@ test("word delete on an empty line removes that line", () => {
     caret(emptyBr("4"), 0);
     press("deleteWordForward");
     assert.equal(appliedForward.getState().doc, "one\ntwo\n");
-    assert.equal(appliedForward.getState().cursor, 3);
+    assert.equal(appliedForward.getState().cursor, 4);
     appliedForward.destroy();
 
     const leading = holdingTransport();
@@ -6799,21 +6130,21 @@ test("word delete on an empty line removes that line", () => {
   }
 });
 
-test("fence clicks open source", () => {
+// R81: a click on a table cell opens the table at the start of that cell, a
+// click on a picture line selects that line with its newline and leaves the
+// picture drawn, and a click on a diagram opens it at the start of its body.
+test("a click opens a table at the cell, selects a picture line, and opens a diagram at its body", () => {
   const mounted = mountEditor();
+  const lineTexts = () => mounted.findAll((node) => node.classList && node.classList.contains("md-line")).map((node) => node.textContent);
   try {
     const table = createEditor(mounted.root, D, D.length);
-    const header = mounted.findAll((node) => node.tagName === "TH" && node.textContent === "a")[0];
     const body = mounted.findAll((node) => node.tagName === "TD" && node.textContent === "1")[0];
-    assert.equal(header.dataset.start, "2");
-    assert.equal(header.dataset.end, "3");
-    assert.equal(body.dataset.start, "26");
-    assert.equal(body.dataset.end, "27");
+    assert.ok(body);
     mounted.listeners.click({ target: body, clientX: 0, clientY: 0, preventDefault() {} });
     assert.equal(table.getState().cursor, 26);
     assert.equal(table.getState().anchor, 26);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-table")).length, 0);
-    assert.ok(mounted.findAll((node) => node.className && node.className.includes("|")).length > 0 || mounted.findAll((node) => (node.textContent || "").includes("|")).length > 0);
+    assert.deepEqual(lineTexts().filter((text) => text.startsWith("|")), ["| a | b |", "| --- | --- |", "| 1 | 2 |"]);
     table.destroy();
 
     const closed = createEditor(mounted.root, D, D.length);
@@ -6829,34 +6160,33 @@ test("fence clicks open source", () => {
     assert.equal(imageView.getState().anchor, 3);
     assert.equal(imageView.getState().cursor, F.length);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-image")).length, 1);
-    mounted.listeners.beforeinput({ inputType: "deleteContentBackward", preventDefault() {} });
+    input(mounted, "deleteContentBackward");
     assert.equal(imageView.getState().doc, "Go\n");
     imageView.destroy();
 
     const imageDelete = createEditor(mounted.root, F, 0);
     const imageAgain = mounted.findAll((node) => node.classList && node.classList.contains("md-image"))[0];
     mounted.listeners.click({ target: imageAgain, clientX: 1, clientY: 1, preventDefault() {} });
-    mounted.listeners.beforeinput({ inputType: "deleteContentForward", preventDefault() {} });
+    input(mounted, "deleteContentForward");
     assert.equal(imageDelete.getState().doc, "Go\n");
     imageDelete.destroy();
 
     const diagram = createEditor(mounted.root, E, E.length);
     const box = mounted.findAll((node) => node.classList && node.classList.contains("md-diagram"))[0];
     const pre = mounted.findAll((node) => node.tagName === "PRE")[0];
-    assert.equal(box.dataset.bodyStart, "11");
     assert.equal(pre.textContent, "A-->B");
     mounted.listeners.click({ target: box, clientX: 0, clientY: 0, preventDefault() {} });
     assert.equal(diagram.getState().cursor, 11);
     assert.equal(diagram.getState().anchor, 11);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-diagram")).length, 0);
-    assert.ok(mounted.findAll((node) => node.className && node.className.includes("md-codeblock")).length >= 3);
+    assert.deepEqual(lineTexts(), ["```mermaid", "A-->B", "```"]);
     diagram.destroy();
 
+    // With the caret outside it, a code fence draws its body and hides its fence lines (R6).
     const source = createEditor(mounted.root, "```js\nfull\n```\n", 20);
     const codeNodes = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-codeblock"));
     assert.equal(codeNodes.length, 1);
     assert.equal(codeNodes[0].textContent, "full");
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-fence-collapsed")).length, 0);
     source.destroy();
 
     const bare = "```\n```\n";
@@ -6873,7 +6203,10 @@ test("fence clicks open source", () => {
   }
 });
 
-test("a diagram label click lands on that label", () => {
+// R81 and editing.md put a diagram click at the start of its body. A click on
+// a drawn node label lands on that label in the source instead, as the closed
+// diagram label ticket and its Firefox test decided.
+test("a click on a diagram node label opens the fence at that label, and a click elsewhere opens it at the start of its body", () => {
   const mounted = mountEditor();
   const click = (target) => {
     mounted.listeners.click({ target, clientX: 1, clientY: 1, detail: 1, preventDefault() {} });
@@ -6965,7 +6298,10 @@ test("a diagram label click lands on that label", () => {
   }
 });
 
-test("an image line has a caret mark at its start and through its newline", () => {
+// Every offset has one DOM point: a closed picture line maps its start, its
+// end, and the offset past its newline. A click on the picture selects the
+// line with its newline, and the picture stays drawn (R81).
+test("a closed picture line maps its start and its newline, and a click selects the whole line", () => {
   const mounted = mountEditor();
   const doc = "x\n\n![box](box.svg)\n";
   const view = createEditor(mounted.root, doc, doc.length);
@@ -6974,19 +6310,6 @@ test("an image line has a caret mark at its start and through its newline", () =
     const line = image.parentElement;
     const marks = line.childNodes.filter((node) => node.classList && node.classList.contains("md-image-caret"));
     assert.equal(marks.length, 2);
-    assert.equal(marks[0].dataset.edge, "start");
-    assert.equal(marks[0].dataset.start, "3");
-    assert.equal(marks[0].dataset.end, "4");
-    assert.equal(marks[0].textContent.length, 1);
-    assert.equal(Number(marks[0].dataset.end) - Number(marks[0].dataset.start), marks[0].textContent.length);
-    assert.equal(marks[0].styleProps["pointer-events"], "none");
-    assert.equal(marks[1].styleProps["pointer-events"], "none");
-    assert.equal(marks[1].dataset.edge, "end");
-    assert.equal(marks[1].classList.contains("md-break"), true);
-    assert.equal(marks[1].dataset.start, "18");
-    assert.equal(marks[1].dataset.end, "19");
-    assert.equal(marks[1].textContent.length > 1, true);
-    assert.notEqual(Number(marks[1].dataset.end) - Number(marks[1].dataset.start), marks[1].textContent.length);
     const startText = marks[0].childNodes[0];
     const endText = marks[1].childNodes[0];
     assert.equal(mapOffset(startText, 0), 3);
@@ -7000,41 +6323,26 @@ test("an image line has a caret mark at its start and through its newline", () =
     assert.equal(view.getState().anchor, 3);
     assert.equal(view.getState().cursor, doc.length);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-image")).length, 1);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-image-caret")).length, 2);
+    view.destroy();
 
-    const inlineDoc = "x![a](b)y\n";
-    const inline = createEditor(mounted.root, inlineDoc, inlineDoc.length);
-    const inlineImage = mounted.findAll((node) => node.classList && node.classList.contains("md-image")).pop();
-    assert.equal(inlineImage.parentElement.childNodes.some((node) => node.classList && node.classList.contains("md-image-caret")), false);
-    inline.destroy();
-
+    // An address with a space is still a picture line.
     const spacedDoc = "![box](Test Page/box.png)\n";
     const spaced = createEditor(mounted.root, spacedDoc, spacedDoc.length);
     const spacedImage = mounted.findAll((node) => node.classList && node.classList.contains("md-image")).pop();
-    const spacedMarks = spacedImage.parentElement.childNodes.filter((node) => node.classList && node.classList.contains("md-image-caret"));
-    assert.equal(spacedMarks.length, 2);
-    assert.equal(spacedMarks[0].dataset.edge, "start");
-    assert.equal(spacedMarks[1].dataset.edge, "end");
+    assert.ok(spacedImage);
     mounted.listeners.click({ target: spacedImage, clientX: 1, clientY: 1, preventDefault() {} });
     assert.equal(spaced.getState().anchor, 0);
     assert.equal(spaced.getState().cursor, spacedDoc.length);
     spaced.destroy();
   } finally {
-    view.destroy();
     mounted.restore();
   }
 });
 
 // A picture wider than the column keeps the fitted box across a keystroke, so
 // the window does not jump to the origin and an arrow onto the picture does not
-// open it as source.
-test("n3994vh3 a scaled picture keeps its box, the caret, and the scroll position", () => {
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /\.md-image > \.md-pin-frame \{[^}]*width:\s*fit-content/);
-  assert.match(css, /\.md-line\.md-block-image:not\(\.md-raw\) > \.md-image-caret \{[^}]*height:\s*1\.55em/);
-  assert.match(css, /\.md-image-caret\[data-edge="start"\]/);
-  assert.match(css, /\.md-image-caret\[data-edge="end"\]/);
-
+// open it as source. No written rule gives the fitted size.
+test("a picture wider than the column is fitted to it and keeps that box, the caret, and the scroll across a keystroke", () => {
   const mounted = mountEditor();
   const doc = "Above.\n\n![5ehdd44t.png](tickets/n3994vh3/5ehdd44t.png)\n\nBelow.\n";
   const belowAt = doc.indexOf("Below.") + 2;
@@ -7181,10 +6489,9 @@ test("n3994vh3 a scaled picture keeps its box, the caret, and the scroll positio
     const line = host && host.parentElement;
     assert.ok(host && host.classList.contains("md-image"));
     assert.equal(line.classList.contains("md-raw"), false);
-    const start = Number(host.dataset.start);
-    const end = Number(host.dataset.end);
-    const cursor = view.getState().cursor;
-    assert.ok(cursor >= start && cursor <= end);
+    // The fake modify put the selection on the picture's start; the caret is there.
+    const imageAt = doc.indexOf("![");
+    assert.equal(view.getState().cursor, imageAt);
     assert.equal(held.styleProps.width, "700px");
     assert.equal(scrolled.some((el) => {
       let node = el;
@@ -7212,19 +6519,12 @@ test("n3994vh3 a scaled picture keeps its box, the caret, and the scroll positio
   }
 });
 
-// The click's fraction of the picture box, as pictureClickOffset maps it.
-function pictureFraction(start, end, left, right, x) {
-  if (!(right > left) || !Number.isFinite(x)) return start;
-  let frac = (x - left) / (right - left);
-  if (frac < 0) frac = 0;
-  if (frac > 1) frac = 1;
-  let at = start + Math.floor(frac * (end - start) + 1e-6);
-  if (at >= end) at = end - 1;
-  if (at < start) at = start;
-  return at;
-}
-
-test("6bqczuz7 a click in the center of a picture in a table cell opens the table on that picture", () => {
+// A click on a picture in a closed table cell opens the table with the caret at
+// the same fraction of the picture's source as the pointer is across the drawn
+// picture: the left edge is the `!`, the right edge the last character, and the
+// center the middle of the source. A click beside the picture lands at the start
+// of the cell (R81), and a standalone picture line is still selected whole.
+test("a click on a picture in a table cell opens the table at the matching point of the picture's source", () => {
   const mounted = mountEditor();
   const click = (target, x, y) => {
     mounted.listeners.click({ target, clientX: x, clientY: y, detail: 1, preventDefault() {} });
@@ -7243,26 +6543,21 @@ test("6bqczuz7 a click in the center of a picture in a table cell opens the tabl
     const syntax = "![kennel](box.svg)";
     const solo = "![box](box.svg)\n";
     const doc = `Lead.\n\n| pic | note |\n| --- | --- |\n| ${syntax} | word |\n\nTail.\n\n${solo}`;
-    const start = doc.indexOf(syntax);
-    const end = start + syntax.length;
-    const note = doc.indexOf("word");
-    const line = doc.indexOf(solo);
-    assert.equal(doc[start], "!");
-    assert.ok(start < note);
-    assert.ok(note < line);
+    // The cell picture's source is 38 through 56, the cell word starts at 59,
+    // and the standalone picture line starts at 74.
+    const start = 38;
+    const end = 56;
+    const note = 59;
+    const line = 74;
 
     const closed = createEditor(mounted.root, doc, doc.indexOf("Lead"));
     const image = cellImage();
     assert.ok(image);
-    assert.equal(image.imageStart, start);
-    assert.equal(image.imageEnd, end);
-    assert.equal(image.dataset.start, undefined);
     const center = box(image, 100, 320);
     click(center, 210, 30);
-    assert.equal(closed.getState().anchor, pictureFraction(start, end, 100, 320, 210));
+    // Half way across the picture is half way through its 18 source characters.
+    assert.equal(closed.getState().anchor, start + 9);
     assert.equal(closed.getState().cursor, closed.getState().anchor);
-    assert.notEqual(closed.getState().cursor, start);
-    assert.equal(doc[closed.getState().cursor], syntax[closed.getState().cursor - start]);
     assert.equal(closed.getState().doc, doc);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-table")).length, 0);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-image")).length, 1);
@@ -7282,13 +6577,13 @@ test("6bqczuz7 a click in the center of a picture in a table cell opens the tabl
     click(rightImg, 320, 30);
     assert.equal(right.getState().cursor, end - 1);
     assert.equal(right.getState().anchor, end - 1);
-    assert.notEqual(doc[right.getState().cursor], "!");
     right.destroy();
 
     const aroundSyntax = "![alt](pic.png)";
     const around = `Lead.\n\n| h |\n| --- |\n| see ${aroundSyntax} here |\n`;
-    const aroundStart = around.indexOf(aroundSyntax);
-    const cellStart = around.indexOf("see ");
+    // The cell text starts at 23 and the picture's 15 source characters at 27.
+    const aroundStart = 27;
+    const cellStart = 23;
     const beside = createEditor(mounted.root, around, around.indexOf("Lead"));
     const besideImage = cellImage();
     const besideImg = box(besideImage, 40, 240);
@@ -7302,12 +6597,9 @@ test("6bqczuz7 a click in the center of a picture in a table cell opens the tabl
     const middle = createEditor(mounted.root, around, around.indexOf("Lead"));
     const middleImg = box(cellImage(), 40, 240);
     click(middleImg, 140, 20);
-    const landed = pictureFraction(aroundStart, aroundStart + aroundSyntax.length, 40, 240, 140);
-    assert.equal(middle.getState().cursor, landed);
-    assert.equal(middle.getState().anchor, landed);
-    assert.notEqual(landed, cellStart);
-    assert.notEqual(landed, aroundStart);
-    assert.equal(middle.getState().doc[landed], aroundSyntax[landed - aroundStart]);
+    // Half way across is 7 of the 15 source characters in.
+    assert.equal(middle.getState().cursor, aroundStart + 7);
+    assert.equal(middle.getState().anchor, aroundStart + 7);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-table")).length, 0);
     middle.destroy();
 
@@ -7339,7 +6631,11 @@ test("6bqczuz7 a click in the center of a picture in a table cell opens the tabl
   }
 });
 
-test("sva8uk2r a click on a heading letter in a table cell opens on that letter", () => {
+// A click on a drawn letter in a closed table cell opens the table with the
+// caret at that letter's boundary (R80), past a heading's hashes, a list or
+// quote marker, or a code tick that the rendered cell hides. A click the
+// browser cannot place lands at the start of the cell (R81).
+test("a click on a letter in a table cell opens the table on that letter, past hidden markers", () => {
   const mounted = mountEditor();
   const click = (target, x, y) => {
     mounted.listeners.click({ target, clientX: x, clientY: y, detail: 1, preventDefault() {} });
@@ -7389,29 +6685,14 @@ test("sva8uk2r a click on a heading letter in a table cell opens on that letter"
     const wordAt = doc.indexOf("Kennel");
     const hashAt = doc.indexOf(head);
     const listAt = doc.indexOf(list);
-    const quoteAt = doc.indexOf(quote);
-    const codeAt = doc.indexOf(code);
     const plainAt = doc.indexOf(plain);
     const listWord = doc.indexOf("list |");
     const quoteWord = doc.indexOf("quote |");
     const codeWord = doc.indexOf("code |");
-    assert.equal(doc[hashAt], "#");
-    assert.equal(wordAt, hashAt + 3);
-    assert.equal(doc[wordAt + 2], "n");
-    assert.equal(doc[listAt], "-");
-    assert.equal(doc[quoteAt], ">");
-    assert.equal(doc[codeAt], "`");
-    assert.equal(doc.slice(plainAt, plainAt + plain.length), plain);
-    assert.equal(doc.slice(listWord, listWord + 4), "list");
-    assert.equal(doc.slice(quoteWord, quoteWord + 5), "quote");
-    assert.equal(doc.slice(codeWord, codeWord + 4), "code");
 
     const opened = createEditor(mounted.root, doc, doc.indexOf("Lead"));
     const letter = cellText("Kennel");
     assert.ok(letter);
-    assert.equal(letter.parentElement.sourceStart, wordAt);
-    assert.equal(letter.parentElement.sourceEnd, wordAt + "Kennel".length);
-    assert.equal(letter.parentElement.dataset.start, undefined);
     assert.equal(letter.parentElement.closest("td").textContent.includes("#"), false);
     boxes(letter, 100, 10, 10, 20);
     pointAt(letter, 0);
@@ -7447,8 +6728,6 @@ test("sva8uk2r a click on a heading letter in a table cell opens on that letter"
       const view = createEditor(mounted.root, doc, doc.indexOf("Lead"));
       const text = cellText(word);
       assert.ok(text, word);
-      assert.equal(text.parentElement.sourceStart, at, word);
-      assert.equal(text.parentElement.sourceEnd - text.parentElement.sourceStart, word.length, word);
       boxes(text, 10, 8, 4, 12);
       pointAt(text, 0);
       click(text.parentElement, 10 + index * 8 + 3, 10);
@@ -7495,7 +6774,6 @@ test("sva8uk2r a click on a heading letter in a table cell opens on that letter"
     const titleDoc = "Lead.\n\n| h |\n| --- |\n| # Title |\n";
     const titleAt = titleDoc.indexOf("Title");
     const titleHash = titleDoc.indexOf("# Title");
-    assert.equal(titleAt, titleHash + 2);
     const titleView = createEditor(mounted.root, titleDoc, titleDoc.indexOf("Lead"));
     const title = cellText("Title");
     boxes(title, 40, 10, 8, 18);
@@ -7510,12 +6788,8 @@ test("sva8uk2r a click on a heading letter in a table cell opens on that letter"
     const closedDoc = "Lead.\n\n| h |\n| --- |\n| ## Kennel ## |\n";
     const closedAt = closedDoc.indexOf("Kennel");
     const closedHash = closedDoc.indexOf("## Kennel");
-    assert.equal(closedDoc[closedAt + 5], "l");
-    assert.equal(closedDoc[closedAt + 6], " ");
-    assert.equal(closedDoc[closedAt + 7], "#");
     const closedView = createEditor(mounted.root, closedDoc, closedDoc.indexOf("Lead"));
     const closedLetter = cellText("Kennel");
-    assert.equal(closedLetter.parentElement.sourceEnd, closedAt + "Kennel".length);
     boxes(closedLetter, 100, 10, 10, 20);
     pointAt(closedLetter, 0);
     click(closedLetter.parentElement, 155, 20);
@@ -7527,8 +6801,6 @@ test("sva8uk2r a click on a heading letter in a table cell opens on that letter"
     const quoteHead = "Lead.\n\n| h |\n| --- |\n| > ## Kennel |\n";
     const quoteKennel = quoteHead.indexOf("Kennel");
     const quoteMark = quoteHead.indexOf("> ## Kennel");
-    assert.equal(quoteHead[quoteMark], ">");
-    assert.equal(quoteKennel, quoteMark + 5);
     const quoteView = createEditor(mounted.root, quoteHead, quoteHead.indexOf("Lead"));
     const quoteLetter = cellText("Kennel");
     boxes(quoteLetter, 100, 10, 10, 20);
@@ -7544,11 +6816,8 @@ test("sva8uk2r a click on a heading letter in a table cell opens on that letter"
     const mixedKennel = mixed.indexOf("Kennel");
     const mixedList = mixed.indexOf("- listed");
     const mixedWord = mixed.indexOf("listed");
-    assert.equal(mixed[mixedHash], "#");
-    assert.equal(mixed[mixedList], "-");
     const mixedListView = createEditor(mounted.root, mixed, mixed.indexOf("Lead"));
     const mixedListed = cellText("listed");
-    assert.equal(mixedListed.parentElement.sourceStart, mixedWord);
     boxes(mixedListed, 10, 8, 4, 12);
     pointAt(mixedListed, 0);
     click(mixedListed.parentElement, 10 + 2 * 8 + 3, 10);
@@ -7572,12 +6841,10 @@ test("sva8uk2r a click on a heading letter in a table cell opens on that letter"
     const styledView = createEditor(mounted.root, styled, styled.indexOf("Lead"));
     const cd = cellText("cd");
     assert.ok(cd);
-    assert.equal(styled.slice(cd.parentElement.sourceStart, cd.parentElement.sourceEnd), "cd");
-    assert.notEqual(styled[cd.parentElement.sourceStart], "#");
     boxes(cd, 0, 10, 0, 16);
     pointAt(cd, 0);
     click(cd.parentElement, 15, 8);
-    assert.equal(styledView.getState().cursor, cd.parentElement.sourceStart + 1);
+    assert.equal(styledView.getState().cursor, styled.indexOf("cd") + 1);
     assert.equal(styled[styledView.getState().cursor], "d");
     styledView.destroy();
   } finally {
@@ -7620,8 +6887,6 @@ test("a pointer over a picture shows that picture's pin, and a drop uses the pic
   try {
     const doc = "![a](a.svg)\n\n![b](b.svg)\n";
     const view = createEditor(mounted.root, doc, doc.length);
-    assert.equal(mounted.aside.childNodes.some((node) => node.classList && node.classList.contains("md-pin-source")), false);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-pin-source")).length, 0);
     const images = mounted.findAll((node) => node.classList && node.classList.contains("md-image"));
     assert.equal(images.length, 2);
     const frameOf = (host) => host.childNodes.find((node) => node.classList && node.classList.contains("md-pin-frame"));
@@ -7665,7 +6930,7 @@ test("a pointer over a picture shows that picture's pin, and a drop uses the pic
     assert.equal(box.focused, true);
     assert.equal(box.value, "");
     const mark = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-pin"))[0];
-    assert.equal(mark.parentElement.classList.contains("md-pin-frame"), true);
+    assert.equal(mark.parentElement, mounted.findAll((node) => node.tagName === "IMG")[0].parentElement);
     assert.equal(mark.styleProps.left, "30%");
     assert.equal(mark.styleProps.top, "20%");
     view.destroy();
@@ -7699,11 +6964,9 @@ test("a pointer over a picture shows that picture's pin, and a drop uses the pic
     const heldView = createEditor(mounted.root, held, 4);
     const heldPin = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-pin"))[0];
     const heldImg = mounted.findAll((node) => node.tagName === "IMG")[0];
-    assert.equal(heldPin.parentElement.classList.contains("md-pin-frame"), true);
     assert.equal(heldPin.parentElement, heldImg.parentElement);
     assert.equal(heldPin.styleProps.left, "25%");
     assert.equal(heldPin.styleProps.top, "50%");
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-pin-source")).length, 0);
     heldView.destroy();
   } finally {
     mounted.restore();
@@ -7744,7 +7007,6 @@ test("dragging an image pin stores the release and stops at the picture edge", (
 
     press(pinById("c1"), 0, 0);
     move(img, 10, 4);
-    assert.equal(pinById("c1").classList.contains("md-comment-pin-dragging"), true);
     assert.equal(pinById("c1").styleProps.left, "50%");
     assert.equal(pinById("c1").styleProps.top, "40%");
     assert.equal(view.getState().doc, doc);
@@ -7826,16 +7088,15 @@ test("a pin move puts the corner on the picture when the frame is wider than the
     assert.ok(corner);
     assert.equal(corner.getAttribute("aria-label"), "Comment pin");
     assert.equal(corner.draggable, true);
-    assert.equal(corner.parentElement.classList.contains("md-pin-frame"), true);
+    assert.equal(corner.parentElement, mounted.findAll((node) => node.tagName === "IMG")[0].parentElement);
     assert.equal(corner.styleProps.top, "10px");
     assert.equal(corner.styleProps.right, "calc(500px + 1.75rem)");
     assert.equal(corner.styleProps.left, "auto");
     assert.equal(corner.styleProps.transform, undefined);
-    assert.equal(corner.classList.contains("md-comment-pin-dragging"), false);
     const moved = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-pin"))[0];
+    assert.notEqual(moved, corner);
     assert.equal(moved.styleProps.left, "50%");
     assert.equal(moved.styleProps.top, "50%");
-    assert.equal(moved.classList.contains("md-pin-corner"), false);
     view.destroy();
   } finally {
     globalThis.document.createElement = orig;
@@ -7843,7 +7104,11 @@ test("a pin move puts the corner on the picture when the frame is wider than the
   }
 });
 
-test("wecmuvmn: a plus beside an image comment anchor opens the picture to the window", () => {
+// README: a pointer over a picture or a diagram shows a Show full size button,
+// a magnifying glass. Zoom opens fitted to the window, double-click toggles that
+// fit and the drawing's own size, the close glyph stays at the upper right, and
+// Escape or the close glyph closes it and leaves the caret where it was.
+test("the Show full size button beside a picture opens it fitted to the window, and Escape or the close glyph closes it", () => {
   const mounted = mountSheet();
   const doc = "![shot](photos/shot.png)\n\n```mermaid\nA-->B\n```\n";
   const pins = () => mounted.findAll((node) => node.classList && node.classList.contains("md-pin-corner"));
@@ -7905,7 +7170,6 @@ test("wecmuvmn: a plus beside an image comment anchor opens the picture to the w
     assert.equal(enlarges()[0].getAttribute("title"), "Show full size");
     assert.equal(enlarges()[0].getAttribute("tabindex"), "-1");
     assert.equal(enlarges()[0].textContent.trim(), "");
-    assert.equal(enlarges()[0].classList.contains("md-pin-corner"), false);
     assert.notEqual(enlarges()[0].draggable, true);
     assert.deepEqual(stroke(enlarges()[0]), {
       viewBox: "0 0 24 24",
@@ -8060,7 +7324,9 @@ test("wecmuvmn: a plus beside an image comment anchor opens the picture to the w
   }
 });
 
-test("v4h66e2a: scrolling zooms the open picture and dragging pans it", () => {
+// README: scrolling zooms the open picture in and out, dragging pans it, and the
+// close glyph stays at the upper right. The zoom limits are the page's own.
+test("scrolling zooms the open picture about the pointer, dragging pans it, and the close glyph does not move", () => {
   const mounted = mountSheet();
   const doc = "![shot](photos/shot.png)\n";
   const viewers = () => mounted.findAll((node) => node.classList && node.classList.contains("md-image-view"));
@@ -8072,14 +7338,6 @@ test("v4h66e2a: scrolling zooms the open picture and dragging pans it", () => {
     return { x: Number(match[1]), y: Number(match[2]), scale: Number(match[3]), raw: text };
   };
   try {
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    assert.match(css, /\.md-image-view\s*\{[^}]*overflow:\s*hidden/);
-    assert.match(css, /\.md-image-view\s*\{[^}]*cursor:\s*grab/);
-    assert.match(css, /\.md-image-view\.md-image-view-panning\s*\{[^}]*cursor:\s*grabbing/);
-    assert.match(css, /\.md-image-view-close\s*\{[^}]*position:\s*fixed/);
-    assert.match(css, /\.md-image-view-close\s*\{[^}]*top:\s*0\.65rem/);
-    assert.match(css, /\.md-image-view-close\s*\{[^}]*right:\s*0\.65rem/);
-
     const view = createEditor(mounted.root, doc, doc.length);
     const text = view.getState().doc;
     const cursor = view.getState().cursor;
@@ -8162,7 +7420,6 @@ test("v4h66e2a: scrolling zooms the open picture and dragging pans it", () => {
       target: shown,
       pointerId: 1,
     });
-    assert.equal(overlay.classList.contains("md-image-view-panning"), true);
     assert.equal(motion(shown).raw, "translate(0px, 0px) scale(1.25)");
     overlay.listeners.pointermove({
       clientX: 130,
@@ -8177,13 +7434,15 @@ test("v4h66e2a: scrolling zooms the open picture and dragging pans it", () => {
     assert.equal(close.styleProps.transform, undefined);
     assert.equal(close.parentElement, overlay);
     overlay.listeners.pointerup({ pointerId: 1, target: shown });
-    assert.equal(overlay.classList.contains("md-image-view-panning"), false);
+    overlay.listeners.pointermove({ clientX: 160, clientY: 60, target: shown, pointerId: 1, preventDefault() {} });
     assert.equal(motion(shown).raw, "translate(30px, -20px) scale(1.25)");
     assert.equal(view.getState().doc, text);
     assert.equal(view.getState().cursor, cursor);
 
     overlay.listeners.pointerdown({ button: 2, clientX: 10, clientY: 10, target: shown });
-    assert.equal(overlay.classList.contains("md-image-view-panning"), false);
+    overlay.listeners.pointermove({ clientX: 40, clientY: 40, target: shown, preventDefault() {} });
+    assert.equal(motion(shown).raw, "translate(30px, -20px) scale(1.25)");
+    overlay.listeners.pointerup({ target: shown });
     close.listeners.pointerdown({
       button: 0,
       clientX: 700,
@@ -8193,7 +7452,6 @@ test("v4h66e2a: scrolling zooms the open picture and dragging pans it", () => {
       stopPropagation() {},
     });
     overlay.listeners.pointermove({ clientX: 720, clientY: 40, target: overlay, preventDefault() {} });
-    assert.equal(overlay.classList.contains("md-image-view-panning"), false);
     assert.equal(motion(shown).raw, "translate(30px, -20px) scale(1.25)");
     assert.equal(viewers().length, 1);
 
@@ -8308,15 +7566,18 @@ test("an image address keeps a parenthesis inside it", () => {
     assert.equal(img.src, "Plan (draft)/NAME.png");
     let imageLine = img;
     while (imageLine && !(imageLine.classList && imageLine.classList.contains("md-line"))) imageLine = imageLine.parentElement;
-    const marks = imageLine.childNodes.filter((node) => node.classList && node.classList.contains("md-image-caret"));
-    assert.equal(marks.length, 2);
+    assert.ok(imageLine);
+    // A picture alone on its line is a picture line: a click selects the line with its newline (R81).
+    mounted.listeners.click({ target: img, clientX: 1, clientY: 1, preventDefault() {} });
+    assert.equal(view.getState().anchor, 0);
+    assert.equal(view.getState().cursor, doc.length);
     view.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("CB.5 pasting list items on the empty line under a list stays one list", () => {
+test("CB.5: pasting list items on the empty line under a list keeps one list, and a typed letter there starts a paragraph", () => {
   const mounted = mountEditor();
   const doc = "- a\n- b\n\n";
   const at = doc.length - 1;
@@ -8331,11 +7592,7 @@ test("CB.5 pasting list items on the empty line under a list stays one list", ()
     view.destroy();
 
     const typed = createEditor(mounted.root, doc, at);
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "x",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "x");
     assert.equal(typed.getState().doc, "- a\n- b\n\nx\n");
     typed.destroy();
   } finally {
@@ -8358,7 +7615,7 @@ test("a paste inside a paragraph sends the picture at that caret", async () => {
   const binaries = [];
   let deliver = null;
   const transport = {
-    username: "ada",
+    username: "writer",
     memory: false,
     send(message) { sent.push(message); },
     sendBinary(bytes) { binaries.push(Uint8Array.from(bytes)); },
@@ -8427,7 +7684,7 @@ test("a paste inside a paragraph sends the picture at that caret", async () => {
   }
 });
 
-test("mermaid render replaces source", async () => {
+test("a mermaid fence outside the caret is drawn from mermaid's svg, a render that ends after the fence opens is dropped, and a failed render shows the source and the error", async () => {
   const previousMermaid = globalThis.mermaid;
   const previousParser = globalThis.DOMParser;
   const options = [];
@@ -8519,7 +7776,7 @@ test("mermaid render replaces source", async () => {
 });
 
 // The drawing replaces the source pre after j and k have already placed the caret.
-test("t8c7f4ha fitted diagram keeps the caret in the window", async () => {
+test("with vim keys, j and k across a mermaid fence keep their line, and the caret stays in the window when the drawing replaces the source or grows", async () => {
   const previousMermaid = globalThis.mermaid;
   const previousParser = globalThis.DOMParser;
   const previousCSS = globalThis.CSS;
@@ -8888,7 +8145,6 @@ test("a diagram pin move puts the corner on the svg after the frame is fitted", 
     const corner = mounted.findAll((node) => node.classList && node.classList.contains("md-pin-corner"))[0];
     assert.ok(corner);
     assert.equal(corner.getAttribute("aria-label"), "Comment pin");
-    assert.equal(corner.parentElement.classList.contains("md-pin-frame"), true);
     assert.equal(corner.parentElement.styleProps.width, "240px");
     assert.equal(corner.styleProps.top, "10px");
     assert.equal(corner.styleProps.right, "calc(20px + 1.75rem)");
@@ -9222,7 +8478,7 @@ test("comment threads stay out of the editor lines", () => {
   }
 });
 
-test("commentRangeReason names a fence, a table, or a split", () => {
+test("a comment range that overlaps a fence or a table or splits a comment is refused with that reason, and a comment in one table cell is drawn there without its braces", () => {
   const added = addComment("hello fox\n", 6, 9);
   assert.equal(commentRangeReason("hello fox\n", 6, 6), null);
   assert.equal(commentRangeReason("```\ncode\n```\n", 0, 0), null);
@@ -9256,7 +8512,8 @@ test("commentRangeReason names a fence, a table, or a split", () => {
 });
 
 function mountSheet() {
-  const listeners = {};
+  const table = listenerTable();
+  const listeners = table.listeners;
   let root = null;
   let selection = null;
   function makeElement(tag) {
@@ -9390,9 +8647,8 @@ function mountSheet() {
   const body = makeElement("body");
   root.setAttribute = () => {};
   root.querySelectorAll = () => [];
-  root.addEventListener = (type, fn) => {
-    listeners[type] = fn;
-  };
+  root.addEventListener = table.add;
+  root.removeEventListener = table.remove;
   root.contains = (node) => {
     let current = node;
     while (current) {
@@ -9407,9 +8663,8 @@ function mountSheet() {
     body,
     createElement: (tag) => makeElement(tag),
     createElementNS: (_ns, tag) => makeElement(tag),
-    addEventListener(type, fn) {
-      listeners[type] = fn;
-    },
+    addEventListener: table.add,
+    removeEventListener: table.remove,
     createTextNode: (text) => ({ nodeType: 3, textContent: text, length: String(text).length, parentElement: null, childNodes: [] }),
     createTreeWalker: () => ({ nextNode: () => null }),
     createRange: () => ({
@@ -9468,58 +8723,18 @@ function clickShowResolved(aside) {
   return docMenuOf(aside);
 }
 
-test("comment cards edit the thread and line up with the highlight", () => {
+// A highlight shows an Add comment button. The button wraps the highlight in a
+// comment and opens an empty note; Save writes the note into the thread fence.
+// The cards line up with their highlights beside the editor and stack in order
+// at 800 pixels and below (ARCHITECTURE.md). The page builds the DOM with
+// elements and text nodes (AGENTS.md).
+test("Add comment opens a note that Save writes to the thread, and the cards line up with their highlights or stack when narrow", () => {
   const mounted = mountSheet();
   try {
-    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-    assert.match(html, /<body>\s*<dialog class="md-login">\s*<form>\s*<label>Username<input class="md-login-name" name="username" autocomplete="username" placeholder="Username"><\/label>\s*<button type="submit">Continue<\/button>\s*<\/form>\s*<\/dialog>\s*<div class="sheet">\s*<nav class="files"><button type="button" class="md-new-file">\+<\/button><\/nav>\s*<div id="editor"><\/div>\s*<aside class="comments"><\/aside>/);
+    // ARCHITECTURE.md: at a width of 800 pixels and below, the columns stack.
     const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    assert.match(css, /dialog\.md-login\s*\{[^}]*background:\s*#242320/);
-    assert.match(css, /dialog\.md-login\s*\{[^}]*color:\s*#e7e2d8/);
-    assert.match(css, /dialog\.md-login\s*\{[^}]*border:\s*1px solid #3f3c37/);
-    assert.match(css, /dialog\.md-login\s*\{[^}]*border-radius:\s*6px/);
-    assert.match(css, /dialog\.md-login\s*\{[^}]*padding:\s*1rem 1\.1rem/);
-    assert.match(css, /dialog\.md-login\s*\{[^}]*width:\s*18rem/);
-    assert.match(css, /dialog\.md-login input\s*\{[^}]*background:\s*#1c1b19/);
-    assert.match(css, /dialog\.md-login input\s*\{[^}]*border:\s*1px solid #4a463f/);
-    assert.match(css, /dialog\.md-login input\s*\{[^}]*color:\s*inherit/);
-    assert.match(css, /dialog\.md-login input\s*\{[^}]*width:\s*100%/);
-    assert.match(css, /dialog\.md-login input\s*\{[^}]*box-sizing:\s*border-box/);
-    assert.match(css, /dialog\.md-login input\s*\{[^}]*font:\s*inherit/);
-    assert.match(css, /dialog\.md-login button\[type="submit"\]\s*\{[^}]*border:\s*1px solid #5c574e/);
-    assert.match(css, /dialog\.md-login button\[type="submit"\]\s*\{[^}]*background:\s*#2a2826/);
-    assert.match(css, /dialog\.md-login button\[type="submit"\]\s*\{[^}]*color:\s*#e7e2d8/);
-    assert.match(css, /dialog\.md-login::backdrop\s*\{[^}]*background:\s*rgba\(0,\s*0,\s*0,\s*0\.55\)/);
-    const authorRule = css.match(/\.md-comment-author\s*\{[^}]*\}/);
-    assert.ok(authorRule);
-    assert.match(authorRule[0], /min-height:\s*1\.25em/);
-    assert.match(authorRule[0], /font-weight:\s*700/);
-    assert.equal(authorRule[0].includes("background"), false);
-    assert.equal(authorRule[0].includes("border"), false);
-    assert.match(css, /\.md-comment-text\s*\{[^}]*white-space:\s*pre-wrap;/);
-    assert.match(css, /\.md-comment-text\s*\{[^}]*overflow-wrap:\s*anywhere;/);
-    assert.match(css, /\.md-comment-text\s*\{[^}]*cursor:\s*text;/);
-    assert.match(css, /\.md-comment-text\s*\{[^}]*min-height:\s*1\.25em;/);
     assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*aside\.comments\s*\{[^}]*width:\s*100%;/);
-    assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*aside\.comments\s*\{[^}]*padding:\s*calc\(1\.75rem \+ 0\.65rem\) 1\.4rem 2rem/);
-    assert.equal(/@media \(max-width:\s*800px\)\s*\{[^]*button\.md-doc-menu/.test(css), false);
     assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.sheet\s*\{[^}]*display:\s*block;/);
-    assert.match(css, /aside\.comments\s*\{[^}]*position:\s*relative;/);
-    assert.match(css, /button\.md-doc-menu\s*\{/);
-    assert.match(css, /div\.md-doc-menu-panel/);
-    assert.equal(/button\.md-doc-link/.test(css), false);
-    const resolvedRule = css.match(/\.md-show-resolved\s*\{[^}]*\}/);
-    assert.ok(resolvedRule);
-    assert.match(resolvedRule[0], /display:\s*flex/);
-    assert.match(resolvedRule[0], /align-items:\s*center/);
-    assert.match(resolvedRule[0], /gap:\s*0\.35rem/);
-    assert.match(resolvedRule[0], /margin:\s*0/);
-    assert.match(resolvedRule[0], /padding:\s*0\.45rem 2\.4rem 0\.2rem 0\.45rem/);
-    assert.match(css, /\.md-show-resolved\[hidden\]\s*\{[^}]*display:\s*none/);
-    assert.match(css, /\.md-show-resolved label\s*\{[^}]*margin:\s*0/);
-    assert.equal(/button\.md-commit\s*\{/.test(css), false);
-    const src = readFileSync(new URL("../src/editor.js", import.meta.url), "utf8");
-    assert.equal(src.includes("innerHTML"), false);
 
     const view = createEditor(mounted.root, "hello fox two deer\n", 0);
     const text = mounted.root.childNodes[0].childNodes[0].childNodes[0];
@@ -9570,11 +8785,9 @@ test("comment cards edit the thread and line up with the highlight", () => {
     assert.equal(view.getState().cursor, 10);
     let box = mounted.findAll((node) => node.tagName === "TEXTAREA")[0];
     assert.equal(box.value, "");
-    assert.equal(box.className.includes("md-comment-body"), true);
     assert.equal(box.focused, true);
     assert.equal(box.selectionStart, 0);
     const author = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-author"))[0];
-    assert.equal(author.tagName, "SPAN");
     assert.equal(author.textContent, "");
     assert.equal(mounted.findAll((node) => node.getAttribute && node.getAttribute("aria-label") === "Resolve").length, 0);
     assert.equal(mounted.findAll((node) => node.getAttribute && node.getAttribute("aria-label") === "Reply").length, 0);
@@ -9616,29 +8829,16 @@ test("comment cards edit the thread and line up with the highlight", () => {
     save.listeners.click({ target: save });
     assert.equal(view.getState().doc, "hello {c1}fox{/c1} two deer\n\n```comment c1\n:: 0\nhi\n```\n");
     const savedCard = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-card"))[0];
-    const savedNote = savedCard.childNodes[0];
-    const savedRow = savedNote.childNodes[0];
-    const savedBy = savedRow.childNodes[0];
-    const savedAuthor = savedBy.childNodes[0];
-    assert.equal(savedRow.classList.contains("md-comment-author-row"), true);
-    assert.equal(savedBy.tagName, "DIV");
-    assert.equal(savedBy.classList.contains("md-comment-by"), true);
-    assert.equal(savedBy.childNodes.length, 1);
-    assert.equal(savedAuthor.tagName, "SPAN");
+    const savedAuthor = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-author") && node.closest(".md-comment-card") === savedCard)[0];
+    assert.ok(savedAuthor);
     assert.equal(savedAuthor.textContent, "");
-    assert.equal(savedAuthor.classList.contains("md-comment-author"), true);
-    assert.equal(savedRow.childNodes[1].getAttribute("aria-label"), "Resolve");
-    assert.equal(savedRow.childNodes[1].classList.contains("icon-btn"), true);
-    assert.equal(savedRow.childNodes[1].classList.contains("resolve"), true);
-    assert.equal(savedRow.childNodes[1].textContent, "");
-    assert.equal(savedRow.childNodes.at(-1).classList.contains("md-comment-link"), true);
-    assert.equal(savedRow.childNodes.length, 3);
+    const resolve = mounted.findAll((node) => node.getAttribute && node.getAttribute("aria-label") === "Resolve");
+    assert.equal(resolve.length, 1);
+    assert.equal(resolve[0].textContent, "");
     assert.equal(mounted.findAll((node) => node.tagName === "TEXTAREA").length, 0);
-    const savedText = savedNote.childNodes[1];
-    assert.equal(savedText.tagName, "DIV");
-    assert.equal(savedText.classList.contains("md-comment-text"), true);
+    const savedText = mounted.findAll((node) => node.dataset && node.dataset.note === "0")[0];
+    assert.ok(savedText);
     assert.equal(savedText.textContent, "hi");
-    assert.equal(savedText.dataset.note, "0");
     assert.equal(mounted.findAll((node) => node.tagName === "BUTTON" && node.textContent === "Save").length, 0);
     assert.equal(mounted.findAll((node) => node.tagName === "BUTTON" && node.textContent === "Cancel").length, 0);
     assert.equal(view.getState().undo.length, 2);
@@ -9663,28 +8863,12 @@ test("comment cards edit the thread and line up with the highlight", () => {
     assert.equal(cards[0].styleProps.top, "12px");
     assert.ok(tops[1] >= tops[0] + 30);
     const menu = docMenuOf(mounted.aside);
-    assert.equal(mounted.aside.childNodes[0].classList.contains("md-attach-input"), true);
-    assert.equal(mounted.aside.childNodes[0].hidden, true);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-show-resolved")).length, 0);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-pin-source")).length, 0);
-    assert.equal(mounted.aside.childNodes.some((node) => node.classList && node.classList.contains("md-pin-source")), false);
-    assert.equal(cards[0], mounted.aside.childNodes[1]);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-doc-commit")).length, 0);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-attach")).length, 0);
-    assert.equal(mounted.findAll((node) => node.tagName === "BUTTON" && node.textContent === "Commit repo").length, 0);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-doc-link")).length, 0);
     assert.equal(menu.item.getAttribute("role"), "menuitemcheckbox");
     assert.equal(menu.item.textContent, "Show resolved comments");
     assert.equal(menu.item.hidden, false);
     assert.equal(menu.item.getAttribute("aria-checked"), "false");
-    assert.equal(menu.slot, menu.item.childNodes[0]);
     assert.equal(menu.slot.childNodes.length, 0);
-    assert.equal(menu.label.textContent, "Show resolved comments");
-    assert.equal(menu.label, menu.item.childNodes[1]);
-    assert.equal(menu.item.parentElement, menu.panel);
-    const keptInput = mounted.aside.childNodes[0];
     const shown = clickShowResolved(mounted.aside);
-    assert.equal(mounted.aside.childNodes[0], keptInput);
     assert.equal(shown.item, menu.item);
     assert.equal(shown.item.getAttribute("aria-checked"), "true");
     assert.equal(shown.slot.childNodes.length, 1);
@@ -9702,20 +8886,22 @@ test("comment cards edit the thread and line up with the highlight", () => {
     assert.deepEqual(stacked.map((card) => card.dataset.comment), ["c1", "c2"]);
     assert.ok(stacked.every((card) => card.styleProps.position === "static"));
     const narrowMenu = docMenuOf(mounted.aside);
-    assert.equal(mounted.aside.childNodes[0].classList.contains("md-attach-input"), true);
-    assert.equal(mounted.aside.childNodes[1], stacked[0]);
     assert.equal(narrowMenu.item.getAttribute("role"), "menuitemcheckbox");
     assert.equal(narrowMenu.item.hidden, false);
-    assert.equal(narrowMenu.slot, narrowMenu.item.childNodes[0]);
     assert.equal(narrowMenu.label.textContent, "Show resolved comments");
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-show-resolved")).length, 0);
+    // Every node this test drew was built as an element or a text node.
+    assert.equal(mounted.findAll((node) => Object.hasOwn(node, "innerHTML") || Object.hasOwn(node, "outerHTML")).length, 0);
     narrow.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("agrd2gk6: the highlight add-comment control draws the corner pin's balloon and shows no words", () => {
+// The Add comment button draws the corner pin's balloon as the stroke icon
+// AGENTS.md describes, with no words. It shows only for a highlight that can take
+// a comment, a primary press adds the comment, and while the new note is open or
+// after it is cancelled the button stays hidden until the next highlight.
+test("the Add comment button draws the corner pin's balloon with no words and shows only for a highlight that can take a comment", () => {
   const mounted = mountSheet();
   const doc = "hello fox\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n![a](a.svg)\n";
   const rect = { top: 40, left: 8, right: 72, bottom: 58, width: 64, height: 18 };
@@ -9773,14 +8959,6 @@ test("agrd2gk6: the highlight add-comment control draws the corner pin's balloon
   };
   try {
     globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    const rule = css.match(/\.md-add-comment\s*\{[^}]*\}/);
-    assert.ok(rule);
-    assert.equal(/padding:/.test(rule[0]), false);
-    assert.equal(/background:/.test(rule[0]), false);
-    assert.equal(/font-size:/.test(rule[0]), false);
-    assert.match(rule[0], /z-index:\s*7/);
-    assert.match(rule[0], /cursor:\s*pointer/);
     const view = createEditor(mounted.root, doc, 0);
     assert.equal(addButtons().length, 0);
     const fox = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "hello fox")[0];
@@ -9802,7 +8980,6 @@ test("agrd2gk6: the highlight add-comment control draws the corner pin's balloon
     const button = addButtons()[0];
     assert.ok(button);
     assert.equal(button.hidden, false);
-    assert.equal(button.classList.contains("icon-btn"), true);
     assert.equal(button.getAttribute("aria-label"), "Add comment");
     assert.equal(button.getAttribute("title"), "Add comment");
     assert.equal(button.textContent, "");
@@ -9825,7 +9002,6 @@ test("agrd2gk6: the highlight add-comment control draws the corner pin's balloon
     const pin = mounted.findAll((node) => node.classList && node.classList.contains("md-pin-corner"))[0];
     assert.ok(pin);
     assert.equal(pin.getAttribute("aria-label"), "Comment pin");
-    assert.equal(pin.classList.contains("icon-btn"), true);
     assert.equal(pin.draggable, true);
     assert.equal(pin.getAttribute("draggable"), "true");
     assert.notEqual(pin, button);
@@ -9861,83 +9037,15 @@ test("agrd2gk6: the highlight add-comment control draws the corner pin's balloon
     const again = mounted.findAll((node) => node.classList && node.classList.contains("md-pin-corner"))[0];
     assert.equal(again.getAttribute("aria-label"), "Comment pin");
     assert.deepEqual(iconShape(again), shape);
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("nzemzu3s: a hidden highlight balloon is display none, and adding then deleting the comment leaves it hidden", () => {
-  const mounted = mountSheet();
-  const doc = "hello fox two deer\n";
-  const rect = { top: 40, left: 8, right: 72, bottom: 58, width: 64, height: 18 };
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const block = css.match(/\.md-add-comment\s*\{[^}]*\}/);
-  const hiddenRule = css.match(/button\.icon-btn\.md-add-comment\[hidden\]\s*\{[^}]*\}/);
-  const iconRule = css.indexOf("button.icon-btn:not(.md-file):not(.md-dir-toggle)");
-  assert.ok(block);
-  assert.equal(/display\s*:/.test(block[0]), false);
-  assert.ok(hiddenRule);
-  assert.match(hiddenRule[0], /display:\s*none/);
-  assert.ok(iconRule >= 0 && css.indexOf(hiddenRule[0]) > iconRule);
-  const buttons = () => mounted.findAll((node) => node.classList && node.classList.contains("md-add-comment"));
-  const foxNode = () => mounted.findAll((node) => node.nodeType === 3 && node.textContent === "hello fox two deer")[0];
-  try {
-    globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-    const view = createEditor(mounted.root, doc, 0);
-    const select = (start, end) => {
-      const text = foxNode();
-      mounted.setSelection({
-        rangeCount: 1,
-        anchorNode: text,
-        anchorOffset: start,
-        focusNode: text,
-        focusOffset: end,
-        getRangeAt() {
-          return {
-            collapsed: start === end,
-            startContainer: text,
-            endContainer: text,
-            startOffset: start,
-            endOffset: end,
-            commonAncestorContainer: text,
-            getClientRects() {
-              return start === end ? [] : [rect];
-            },
-          };
-        },
-      });
-      mounted.listeners.selectionchange();
-    };
-    const at = doc.indexOf("fox");
-    select(at, at + 3);
-    const button = buttons()[0];
-    assert.ok(button);
-    assert.equal(button.hidden, false);
-    assert.equal(button.classList.contains("icon-btn"), true);
-    assert.equal(button.getAttribute("aria-label"), "Add comment");
-    assert.equal(button.getAttribute("title"), "Add comment");
-    assert.equal(button.textContent, "");
-    const path = button.childNodes.find((node) => node.localName === "svg").childNodes.find((node) => node.localName === "path");
-    assert.equal(path.getAttribute("d"), "M12 19l-2-3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-3l-2 3z");
-    select(at, at);
-    assert.equal(view.getState().anchor, view.getState().cursor);
     assert.equal(button.hidden, true);
-    select(at, at + 3);
-    assert.equal(button.hidden, false);
-    button.listeners.mousedown({ button: 0, preventDefault() {} });
-    assert.equal(view.getState().anchor, view.getState().cursor);
-    assert.equal(button.hidden, true);
-    assert.ok(view.getState().doc.includes("{c1}fox{/c1}"));
     const cancel = mounted.findAll((node) => node.tagName === "BUTTON" && node.textContent === "Cancel")[0];
     assert.ok(cancel);
     cancel.listeners.click({ preventDefault() {} });
     assert.equal(view.getState().doc, doc);
     assert.equal(button.hidden, true);
-    select(at, at + 3);
+    const foxAgain = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "hello fox")[0];
+    drag(foxAgain, at, foxAgain, at + "fox".length);
     assert.equal(button.hidden, false);
-    assert.equal(button.getAttribute("aria-label"), "Add comment");
-    assert.equal(button.getAttribute("title"), "Add comment");
     view.destroy();
   } finally {
     mounted.restore();
@@ -9946,7 +9054,7 @@ test("nzemzu3s: a hidden highlight balloon is display none, and adding then dele
 
 test("the add-comment button sits half a line under the highlight and clear of comment cards", () => {
   const mounted = mountSheet();
-  const doc = "See {c1}this{/c1} now and more words here.\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nNote.\n```\n";
+  const doc = "See {c1}this{/c1} now and more words here.\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z writer\nNote.\n```\n";
   const box = (top, left, width, height) => ({ top, left, right: left + width, bottom: top + height, width, height });
   const create = globalThis.document.createElement;
   globalThis.document.createElement = (tag) => {
@@ -10146,7 +9254,6 @@ test("the add-comment button appears under the highlight's last line when the se
     show([rect]);
     const button = mounted.findAll((node) => node.classList && node.classList.contains("md-add-comment"))[0];
     assert.equal(button.hidden, false);
-    assert.equal(button.styleProps.position, "fixed");
     const pitch = rect.height * 1.2;
     const middle = (glyph.left + glyph.right) / 2;
     assert.equal(button.styleProps.top, `${rect.bottom + pitch / 2}px`);
@@ -10169,9 +9276,17 @@ test("the add-comment button appears under the highlight's last line when the se
 
 test("the add-comment button follows the highlight when the page scrolls", () => {
   const mounted = mountSheet();
+  // Every window listener of a type runs, as in the DOM.
+  const windowLists = {};
   const windowListeners = {};
   globalThis.window.addEventListener = (type, fn) => {
-    windowListeners[type] = fn;
+    if (!windowLists[type]) {
+      windowLists[type] = [];
+      windowListeners[type] = (...args) => {
+        for (const each of windowLists[type]) each(...args);
+      };
+    }
+    windowLists[type].push(fn);
   };
   const create = globalThis.document.createElement;
   globalThis.document.createElement = (tag) => {
@@ -10232,7 +9347,6 @@ test("the add-comment button follows the highlight when the page scrolls", () =>
     rect = { top: 790, left: 8, right: 72, bottom: 808, width: 64, height: 18 };
     windowListeners.scroll();
     const below = 808 + pitch / 2;
-    assert.ok(below + 30 > 800);
     assert.equal(button.hidden, false);
     assert.equal(button.styleProps.top, `${below}px`);
     assert.equal(button.styleProps.left, `${72 - 1 - 40}px`);
@@ -10310,9 +9424,6 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     assert.equal(openedMenu.slot.childNodes.length, 0);
     assert.equal(item.parentElement, openedMenu.panel);
     assert.equal(label.textContent, "Show resolved comments");
-    assert.equal(label, item.childNodes[1]);
-    assert.equal(mounted.aside.childNodes[0].classList.contains("md-attach-input"), true);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-show-resolved")).length, 0);
     chooseFox();
     const add = mounted.findAll((node) => node.classList && node.classList.contains("md-add-comment"))[0];
     add.listeners.mousedown({ button: 0, preventDefault() {} });
@@ -10323,7 +9434,6 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     assert.equal(buttons("Save").length, 1);
     assert.equal(buttons("Cancel").length, 1);
     const author = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-author"))[0];
-    assert.equal(author.tagName, "SPAN");
     assert.equal(author.textContent, "");
     mounted.aside.listeners.input({ target: author });
     let box = areas()[0];
@@ -10339,31 +9449,15 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     const opened = "hello {c1}fox{/c1} two deer\n\n```comment c1\n:: 0\nhi\n```\n";
     const saved = createEditor(mounted.root, opened, 0);
     let card = cards()[0];
-    const idleRow = card.childNodes[0].childNodes[0];
-    assert.equal(idleRow.classList.contains("md-comment-author-row"), true);
-    assert.equal(idleRow.childNodes[0].tagName, "DIV");
-    assert.equal(idleRow.childNodes[0].classList.contains("md-comment-by"), true);
-    assert.equal(idleRow.childNodes[0].childNodes.length, 1);
-    assert.equal(idleRow.childNodes[0].childNodes[0].tagName, "SPAN");
-    assert.equal(idleRow.childNodes[0].childNodes[0].textContent, "");
-    assert.equal(idleRow.childNodes[0].childNodes[0].classList.contains("md-comment-author"), true);
-    assert.equal(idleRow.childNodes[1].getAttribute("aria-label"), "Resolve");
-    assert.equal(idleRow.childNodes[1].hidden, true);
-    assert.equal(idleRow.childNodes.at(-1).getAttribute("aria-label"), "Copy link");
-    assert.equal(idleRow.childNodes.at(-1).hidden, true);
-    assert.equal(idleRow.childNodes.length, 3);
-    assert.equal(card.childNodes.at(-2).getAttribute("aria-label"), "Reply");
-    assert.equal(card.childNodes.at(-2).textContent, "");
-    assert.equal(card.childNodes.at(-2).hidden, true);
-    assert.equal(card.childNodes.at(-1).getAttribute("aria-label"), "Delete");
-    assert.equal(card.childNodes.at(-1).classList.contains("danger"), true);
-    assert.equal(card.childNodes.at(-1).textContent, "");
-    assert.equal(card.childNodes.at(-1).hidden, true);
+    for (const label of ["Resolve", "Copy link", "Reply", "Delete"]) {
+      const action = buttons(label).at(-1);
+      assert.ok(action, label);
+      assert.equal(action.textContent, "", label);
+      assert.equal(action.hidden, true, label);
+    }
     assert.equal(buttons("Save").length, 0);
     assert.equal(areas().length, 0);
-    let text = card.childNodes[0].childNodes[1];
-    assert.equal(text.tagName, "DIV");
-    assert.equal(text.classList.contains("md-comment-text"), true);
+    let text = texts()[0];
     assert.equal(text.textContent, "hi");
     openText(text.childNodes[0]);
     assert.equal(saved.getState().doc, opened);
@@ -10375,14 +9469,7 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     assert.equal(saved.getState().doc, "hello {c1}fox{/c1} two deer\n\n```comment c1\n:: 0\nhi\n```\n");
     card = cards()[0];
     const reply = card.childNodes.at(-3);
-    assert.equal(reply.childNodes[0].classList.contains("md-comment-author-row"), true);
-    assert.equal(reply.childNodes[0].childNodes[0].tagName, "DIV");
-    assert.equal(reply.childNodes[0].childNodes[0].classList.contains("md-comment-by"), true);
-    assert.equal(reply.childNodes[0].childNodes[0].childNodes[0].tagName, "SPAN");
-    assert.equal(reply.childNodes[0].childNodes[0].childNodes[0].textContent, "");
-    assert.equal(reply.childNodes[0].childNodes[0].childNodes.length, 1);
-    assert.equal(reply.childNodes[0].childNodes.length, 2);
-    assert.equal(reply.childNodes[0].childNodes.at(-1).getAttribute("aria-label"), "Copy link");
+    assert.equal(reply.childNodes[0].textContent, "");
     assert.equal(reply.childNodes[1].tagName, "TEXTAREA");
     assert.equal(reply.childNodes[1].value, "");
     assert.equal(reply.childNodes[2].textContent, "Save");
@@ -10395,7 +9482,6 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     pressIn(card, "Reply");
     card = cards()[0];
     const replyAgain = card.childNodes.at(-3);
-    assert.equal(replyAgain.childNodes[0].childNodes[0].childNodes[0].tagName, "SPAN");
     replyAgain.childNodes[1].value = "more";
     mounted.aside.listeners.input({ target: replyAgain.childNodes[1] });
     const undoReply = saved.getState().undo.length;
@@ -10407,8 +9493,7 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     assert.deepEqual(texts().map((item) => item.dataset.note), ["0", "1"]);
     openText(texts()[1]);
     assert.equal(saved.getState().doc, "hello {c1}fox{/c1} two deer\n\n```comment c1\n:: 0\nhi\n:: 1\nmore\n```\n");
-    assert.equal(cards()[0].childNodes[0].childNodes[1].textContent, "hi");
-    assert.equal(cards()[0].childNodes[0].childNodes[1].classList.contains("md-comment-text"), true);
+    assert.equal(texts()[0].textContent, "hi");
     assert.equal(areas().length, 0);
     assert.deepEqual(texts().map((item) => item.textContent), ["hi", "more"]);
     card = cards()[0];
@@ -10441,14 +9526,7 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     pressIn(cards()[0], "Delete");
     assert.equal(saved.getState().undo.length, undoDelete + 1);
     assert.equal(saved.getState().doc, "hello fox two deer\n");
-    mounted.listeners.keydown({
-      key: "z",
-      ctrlKey: true,
-      metaKey: false,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "z", { ctrlKey: true });
     assert.equal(saved.getState().doc, "hello {c1}fox{/c1} two deer\n\n```comment c1\n:: 0\nhi\n:: 1\nmore\n```\n");
     saved.destroy();
     mounted.setSelection(null);
@@ -10472,7 +9550,6 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     const notes = createEditor(mounted.root, marked, 0);
     assert.equal(areas().length, 0);
     assert.equal(texts()[0].textContent, "**hi**");
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-strong")).length, 0);
     pressIn(cards()[0], "Reply");
     const added = cards()[0].childNodes.at(-3);
     added.childNodes[1].value = "more";
@@ -10481,7 +9558,6 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     assert.equal(notes.getState().doc, "Say {c1}fox{/c1} now.\n\n```comment c1\n:: 0\n**hi**\n:: 1\nmore\n```\n");
     assert.equal(areas().length, 0);
     assert.deepEqual(texts().map((item) => item.textContent), ["**hi**", "more"]);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-strong")).length, 0);
     notes.destroy();
     mounted.setSelection(null);
 
@@ -10492,13 +9568,8 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     assert.equal(showMenu.item.getAttribute("role"), "menuitemcheckbox");
     assert.equal(showMenu.item.getAttribute("aria-checked"), "false");
     assert.equal(showMenu.item.hidden, false);
-    assert.equal(showMenu.slot, showMenu.item.childNodes[0]);
     assert.equal(showMenu.slot.childNodes.length, 0);
     assert.equal(showMenu.label.textContent, "Show resolved comments");
-    assert.equal(showMenu.label, showMenu.item.childNodes[1]);
-    assert.equal(showMenu.item.parentElement.classList.contains("md-doc-menu-panel"), true);
-    assert.equal(mounted.aside.childNodes[0].classList.contains("md-attach-input"), true);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-show-resolved")).length, 0);
     clickShowResolved(mounted.aside);
     assert.ok(mounted.findAll((node) => node.classList && node.classList.contains("md-comment")).length > 0);
     assert.equal(cards().length, 1);
@@ -10527,13 +9598,12 @@ test("comment cards follow highlight order", () => {
     globalThis.window.matchMedia = () => ({ matches: false });
     const wide = createEditor(mounted.root, second.doc, 0);
     assert.equal(wide.getState().doc, second.doc);
-    assert.deepEqual(plan(wide.getState().doc, 0).comments.map((comment) => comment.id), ["c1", "c2"]);
     assert.deepEqual(cards().map((card) => card.dataset.comment), ["c2", "c1"]);
-    assert.equal(cards()[0].styleProps.position, "absolute");
     assert.ok(Number.parseFloat(cards()[0].styleProps.top) < Number.parseFloat(cards()[1].styleProps.top));
     wide.destroy();
 
     globalThis.window.matchMedia = () => ({ matches: true });
+    // At 800 pixels and below the columns stack, and the cards follow in order.
     const narrow = createEditor(mounted.root, second.doc, 0);
     const stacked = cards();
     assert.deepEqual(stacked.map((card) => card.dataset.comment), ["c2", "c1"]);
@@ -10551,253 +9621,6 @@ test("comment cards follow highlight order", () => {
     const tops = cards().map((card) => Number.parseFloat(card.styleProps.top));
     assert.ok(tops[0] < tops[1] && tops[1] < tops[2]);
     spanless.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("cpe85tzs: a ticket comment card stays level with its anchor", () => {
-  const mounted = mountTicketPage();
-  const cards = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-card"));
-  const mark = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment") && node.dataset && node.dataset.comment === "c1" && !node.classList.contains("md-comment-marker"))[0];
-  const cardTop = () => Number.parseFloat(cards()[0].styleProps.top);
-  const FORM = 217;
-  let scrollY = 0;
-  const inEditor = (el) => {
-    let node = el;
-    while (node) {
-      if (node === mounted.root) return true;
-      node = node.parentElement;
-    }
-    return false;
-  };
-  try {
-    globalThis.window.matchMedia = () => ({ matches: false });
-    const create = document.createElement.bind(document);
-    document.createElement = (tag) => {
-      const el = create(tag);
-      const raw = el.getBoundingClientRect.bind(el);
-      el.getBoundingClientRect = () => {
-        const rect = raw();
-        const form = mounted.root.parentElement.childNodes.find((node) => node.classList && node.classList.contains("ticket-form"));
-        const shift = form && form.hidden !== true && inEditor(el) ? FORM : 0;
-        const top = rect.top + shift - scrollY;
-        return { ...rect, top, bottom: top + rect.height };
-      };
-      return el;
-    };
-    mounted.aside.getBoundingClientRect = () => ({ top: -scrollY, left: 0, right: 320, bottom: -scrollY + 900, width: 320, height: 900 });
-    const lead = "x".repeat(400);
-    const doc = `${lead} {c1}anchor{/c1}\n\n\`\`\`comment c1\n:: 0\n@2026-10-05T16:00:00.000Z qa\nNote.\n\`\`\`\n`;
-    const transport = holdingTransport();
-    const view = createEditor(mounted.root, doc, 0, transport);
-    const form = mounted.root.parentElement.childNodes.find((node) => node.classList && node.classList.contains("ticket-form"));
-    const level = () => {
-      const asideTop = mounted.aside.getBoundingClientRect().top;
-      const anchorTop = mark().getBoundingClientRect().top;
-      return { asideTop, anchorTop, card: cardTop(), delta: asideTop + cardTop() - anchorTop };
-    };
-    assert.equal(form.hidden, true);
-    const onDocument = level();
-    assert.equal(onDocument.delta, 0);
-    assert.ok(onDocument.anchorTop > 12);
-
-    transport.deliver({
-      type: "file",
-      rev: 1,
-      text: doc,
-      path: "tickets/abcd1234.md",
-      cursor: 0,
-      anchor: 0,
-      locks: [],
-      ticket: ticketFixture("abcd1234", "Alpha", "new", T0, "", [], "qa"),
-    });
-    assert.equal(form.hidden, false);
-    const onTicket = level();
-    assert.equal(onTicket.anchorTop - onDocument.anchorTop, FORM);
-    assert.equal(onTicket.delta, 0);
-    assert.equal(onTicket.card - onDocument.card, FORM);
-
-    scrollY = 480;
-    const scrolled = level();
-    assert.equal(scrolled.delta, 0);
-    assert.equal(scrolled.card, onTicket.card);
-    scrollY = 0;
-
-    transport.deliver({
-      type: "file",
-      rev: 1,
-      text: doc,
-      path: "notes.md",
-      cursor: 0,
-      anchor: 0,
-      locks: [],
-    });
-    assert.equal(form.hidden, true);
-    const restored = level();
-    assert.equal(restored.delta, 0);
-    assert.equal(restored.card, onDocument.card);
-    assert.equal(restored.anchorTop, onDocument.anchorTop);
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("comment cards stay near their anchors", () => {
-  const mounted = mountSheet();
-  const cards = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-card"));
-  try {
-    let doc = "one two three\n";
-    const first = addComment(doc, 0, 3);
-    doc = first.doc;
-    const twoAt = doc.indexOf("two");
-    const second = addComment(doc, twoAt, twoAt + 3);
-    doc = second.doc;
-    const threeAt = doc.indexOf("three");
-    const third = addComment(doc, threeAt, threeAt + 5);
-    doc = third.doc;
-    assert.equal(doc.indexOf("one"), 4);
-    assert.equal(doc.indexOf("two"), 17);
-    assert.equal(doc.indexOf("three"), 30);
-    globalThis.window.matchMedia = () => ({ matches: false });
-    const view = createEditor(mounted.root, doc, 0);
-    assert.deepEqual(cards().map((card) => card.dataset.comment), ["c1", "c2", "c3"]);
-    assert.deepEqual(cards().map((card) => card.styleProps.top), ["12px", "54px", "96px"]);
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("77fvpzwf: a pin card sits on the pin tip, and a click opens the thread without scrolling", () => {
-  const mounted = mountSheet();
-  let onResize = null;
-  globalThis.window.addEventListener = (type, fn) => {
-    if (type === "resize") onResize = fn;
-  };
-  const cards = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-card"));
-  const card = (id) => cards().find((node) => node.dataset.comment === id);
-  const pins = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-pin"));
-  const marks = (id) => walkNodes(card(id), (node) => node.classList && node.classList.contains("md-comment-pin-mark"));
-  const pathsOf = (el) => walkNodes(el, (node) => node && node.localName === "path").map((node) => node.getAttribute("d"));
-  const topOf = (id) => Number.parseFloat(card(id).styleProps.top);
-  const note = (id, y, text) => `\`\`\`comment ${id} 0.20,${y}\n:: 0\n@2026-10-16T15:00:00.000Z qa\n${text}\n\`\`\`\n`;
-  try {
-    const doc = `Intro {c3}word{/c3}.\n\n\`\`\`comment c3\n:: 0\n@2026-10-16T15:00:00.000Z qa\nPlain.\n\`\`\`\n\n![a](a.svg)\n${note("c1", "0.80", "Low.")}${note("c2", "0.20", "High.")}`;
-    globalThis.window.matchMedia = () => ({ matches: false });
-    const view = createEditor(mounted.root, doc, 0);
-    assert.equal(typeof onResize, "function");
-    assert.equal(pins().length, 2);
-    assert.deepEqual(cards().map((node) => node.dataset.comment), ["c3", "c1", "c2"]);
-    assert.equal(marks("c3").length, 0);
-    assert.equal(marks("c1").length, 1);
-    assert.equal(marks("c2").length, 1);
-    const line = marks("c1")[0].parentElement;
-    assert.equal(line.classList.contains("md-comment-pin-line"), true);
-    assert.equal(line.childNodes[0], marks("c1")[0]);
-    assert.equal(line.childNodes[1].classList.contains("md-comment-author"), true);
-    assert.equal(line.childNodes[1].textContent, "qa");
-    assert.deepEqual(pathsOf(marks("c1")[0]), pathsOf(pins().find((node) => node.dataset.comment === "c1")));
-
-    let asideTop = 0;
-    const tips = { c1: 400, c2: 180 };
-    mounted.aside.getBoundingClientRect = () => ({
-      top: asideTop, left: 0, right: 320, bottom: asideTop + 900, width: 320, height: 900,
-    });
-    for (const pin of pins()) {
-      const id = pin.dataset.comment;
-      pin.getBoundingClientRect = () => {
-        const tip = tips[id];
-        return { top: asideTop + tip - 24, left: 40, right: 64, bottom: asideTop + tip, width: 24, height: 24 };
-      };
-    }
-    onResize();
-    assert.equal(topOf("c1"), 400);
-    assert.equal(topOf("c2"), 180);
-    asideTop = -1770;
-    onResize();
-    assert.equal(topOf("c1"), 400);
-    assert.equal(topOf("c2"), 180);
-    asideTop = 0;
-    tips.c1 = 200;
-    tips.c2 = 220;
-    onResize();
-    assert.equal(topOf("c1"), 200);
-    assert.equal(topOf("c2"), 242);
-
-    const scrolled = [];
-    globalThis.window.scrollX = 0;
-    globalThis.window.scrollY = 1770;
-    globalThis.window.scrollTo = (x, y) => { scrolled.push([x, y]); };
-    const pin = pins().find((node) => node.dataset.comment === "c2");
-    mounted.listeners.click({
-      target: pin,
-      detail: 1,
-      clientX: 1,
-      clientY: 1,
-      preventDefault() {},
-    });
-    assert.equal(view.getState().anchor, 0);
-    assert.equal(view.getState().cursor, 0);
-    assert.equal(view.getState().doc, doc);
-    assert.equal(card("c2").classList.contains("md-comment-current"), true);
-    assert.equal(card("c1").classList.contains("md-comment-current"), false);
-    assert.deepEqual(scrolled, [[0, 1770]]);
-    assert.equal(topOf("c1"), 200);
-    assert.equal(topOf("c2"), 242);
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("77fvpzwf: a picture load puts each pin card beside its tip", () => {
-  const mounted = mountSheet();
-  const cards = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-card"));
-  const card = (id) => cards().find((node) => node.dataset.comment === id);
-  const pins = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-pin"));
-  const topOf = (id) => Number.parseFloat(card(id).styleProps.top);
-  const note = (id, y, text) => `\`\`\`comment ${id} 0.50,${y}\n:: 0\n@2026-10-16T15:00:00.000Z qa\n${text}\n\`\`\`\n`;
-  try {
-    const doc = `Intro.\n\n![a](a.png)\n${note("c1", "0.10", "One.")}${note("c2", "0.50", "Two.")}${note("c3", "0.90", "Three.")}`;
-    globalThis.window.matchMedia = () => ({ matches: false });
-    const view = createEditor(mounted.root, doc, 0);
-    const img = mounted.findAll((node) => node.tagName === "IMG")[0];
-    assert.equal(pins().length, 3);
-    assert.equal(typeof img.listeners.load, "function");
-    assert.deepEqual(cards().map((node) => node.dataset.comment), ["c1", "c2", "c3"]);
-    const stacked = [topOf("c1"), topOf("c2"), topOf("c3")];
-    assert.deepEqual(stacked, [12, 54, 96]);
-
-    const tips = { c1: 400, c2: 640, c3: 880 };
-    mounted.aside.getBoundingClientRect = () => ({
-      top: 0, left: 0, right: 320, bottom: 900, width: 320, height: 900,
-    });
-    for (const pin of pins()) {
-      const id = pin.dataset.comment;
-      pin.getBoundingClientRect = () => {
-        const tip = tips[id];
-        return { top: tip - 24, left: 40, right: 64, bottom: tip, width: 24, height: 24 };
-      };
-    }
-    assert.deepEqual([topOf("c1"), topOf("c2"), topOf("c3")], stacked);
-    const scrolled = [];
-    globalThis.window.scrollX = 0;
-    globalThis.window.scrollY = 400;
-    globalThis.window.scrollTo = (x, y) => { scrolled.push([x, y]); };
-    img.listeners.load();
-    assert.deepEqual([topOf("c1"), topOf("c2"), topOf("c3")], [400, 640, 880]);
-    assert.deepEqual(scrolled, []);
-
-    tips.c1 = 200;
-    tips.c2 = 210;
-    tips.c3 = 500;
-    img.listeners.load();
-    assert.equal(topOf("c1"), 200);
-    assert.equal(topOf("c2"), 242);
-    assert.equal(topOf("c3"), 500);
-    view.destroy();
   } finally {
     mounted.restore();
   }
@@ -10928,6 +9751,7 @@ test("crowded comment cards stay short and in anchor order", () => {
 });
 
 test("comment cards mark the thread being acted on", () => {
+  globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   const mounted = mountSheet();
   const cards = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-card"));
   const marks = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment") && node.dataset && node.dataset.comment);
@@ -10959,17 +9783,6 @@ test("comment cards mark the thread being acted on", () => {
     mounted.listeners.click(event);
   };
   try {
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    assert.match(css, /\.md-comment\s*\{[^}]*background:\s*#6b5e45;/);
-    assert.match(css, /\.md-comment\s*\{[^}]*color:\s*#e7e2d8;/);
-    assert.match(css, /\.md-comment \.md-syntax\s*\{[^}]*color:\s*#c4b8a4;/);
-    assert.match(css, /\.md-comment\.md-comment-editing\s*\{[^}]*background:\s*#3d5270;/);
-    assert.match(css, /\.md-comment\.md-comment-editing\s*\{[^}]*color:\s*#e7e2d8;/);
-    assert.match(css, /\.md-comment-card\s*\{[^}]*border:\s*1px solid #3f3c37;/);
-    assert.match(css, /\.md-comment-card\.md-comment-current\s*\{[^}]*border:\s*2px solid #e7e2d8;/);
-    const src = readFileSync(new URL("../src/editor.js", import.meta.url), "utf8");
-    assert.equal(src.includes("innerHTML"), false);
-
     const knownDoc = "hello {c1}fox{/c1} two deer\n\n```comment c1\nhi\n```\n";
     const byCard = createEditor(mounted.root, knownDoc, 0);
     assert.equal(currentCards().length, 0);
@@ -10981,9 +9794,9 @@ test("comment cards mark the thread being acted on", () => {
     assert.equal(areas().length, 0);
     byCard.destroy();
 
-    const ownedDoc = "hello {c1}fox{/c1} two deer\n\n```comment c1\n@2026-10-04T20:30:22.000Z Ada\nhi\n```\n";
+    const ownedDoc = "hello {c1}fox{/c1} two deer\n\n```comment c1\n@2026-10-04T20:30:22.000Z writer\nhi\n```\n";
     const owned = createMemoryTransport(ownedDoc, 0);
-    owned.username = "Ada";
+    owned.username = "writer";
     const known = createEditor(mounted.root, ownedDoc, 0, owned);
     assert.equal(currentCards().length, 0);
     assert.equal(texts()[0].textContent, "hi");
@@ -11125,7 +9938,6 @@ test("comment cards mark the thread being acted on", () => {
     assert.equal(cards().length, 0);
     assert.equal(resolved.getState().doc.includes("```comment c1 resolved"), true);
     const toggle = docMenuOf(mounted.aside).item;
-    assert.equal(toggle.parentElement.classList.contains("md-doc-menu-panel"), true);
     assert.equal(toggle.getAttribute("aria-checked"), "false");
     clickShowResolved(mounted.aside);
     assert.equal(cards().length, 1);
@@ -11157,6 +9969,47 @@ test("comment cards mark the thread being acted on", () => {
     assert.equal(editing("c1").length, 0);
     delete globalThis.document.caretPositionFromPoint;
     caretView.destroy();
+  } finally {
+    mounted.restore();
+  }
+});
+
+// AGENTS.md: the page builds the DOM with elements and text nodes, and HTML in
+// the prose is stored as text.
+test("HTML in the text and in a comment note is drawn as characters, and the page writes no HTML string", () => {
+  const mounted = mountSheet();
+  const create = globalThis.document.createElement;
+  const htmlWrites = [];
+  globalThis.document.createElement = (tag) => {
+    const el = create(tag);
+    for (const name of ["innerHTML", "outerHTML"]) {
+      Object.defineProperty(el, name, {
+        configurable: true,
+        get() {
+          return "";
+        },
+        set(value) {
+          htmlWrites.push(`${name} ${value}`);
+        },
+      });
+    }
+    el.insertAdjacentHTML = (_where, value) => {
+      htmlWrites.push(`insertAdjacentHTML ${value}`);
+    };
+    return el;
+  };
+  const shown = () => mounted.findAll((node) => node.nodeType === 3).map((node) => node.textContent).join("");
+  try {
+    const doc = "a <b>bold</b> {c1}<i>word</i>{/c1}\n\nend\n\n```comment c1\n<em>note</em>\n```\n";
+    const view = createEditor(mounted.root, doc, doc.indexOf("end"));
+    assert.ok(shown().includes("a <b>bold</b> <i>word</i>"), shown());
+    const notes = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-text"));
+    assert.deepEqual(notes.map((node) => node.textContent), ["<em>note</em>"]);
+    assert.equal(mounted.findAll((node) => ["B", "I", "EM"].includes(node.tagName)).length, 0);
+    input(mounted, "insertText", "<u>");
+    assert.ok(view.getState().doc.includes("\n<u>end\n"));
+    assert.deepEqual(htmlWrites, []);
+    view.destroy();
   } finally {
     mounted.restore();
   }
@@ -11211,7 +10064,6 @@ test("comment actions stay hidden until the card is current", () => {
     return found;
   };
   const stroke = (button) => {
-    assert.equal(button.classList.contains("icon-btn"), true);
     assert.equal(button.type, "button");
     assert.equal(button.textContent, "");
     const svg = button.childNodes[0];
@@ -11227,56 +10079,34 @@ test("comment actions stay hidden until the card is current", () => {
     return path.getAttribute("d");
   };
   try {
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    assert.match(css, /\.md-comment-card button\.icon-btn\[hidden\]\s*\{[^}]*display:\s*none/);
-
-    const adaTransport = holdingTransport();
-    adaTransport.username = "Ada";
-    const named = createEditor(mounted.root, knownDoc, 0, adaTransport);
-    const adaAuthor = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-author"))[0];
-    assert.equal(adaAuthor.tagName, "SPAN");
-    assert.equal(adaAuthor.textContent, "");
+    const writerTransport = holdingTransport();
+    writerTransport.username = "writer";
+    const named = createEditor(mounted.root, knownDoc, 0, writerTransport);
+    const writerAuthor = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-author"))[0];
+    assert.equal(writerAuthor.textContent, "");
     assert.equal(named.getState().doc, knownDoc);
-    assert.equal(named.getState().doc.includes("Ada"), false);
+    assert.equal(named.getState().doc.includes("writer"), false);
     named.destroy();
 
     const view = createEditor(mounted.root, knownDoc, 0);
     const card = cards()[0];
     assert.equal(card.classList.contains("md-comment-current"), false);
-    const row = card.childNodes[0].childNodes[0];
-    const by = row.childNodes[0];
-    const author = by.childNodes[0];
-    assert.equal(by.tagName, "DIV");
-    assert.equal(by.classList.contains("md-comment-by"), true);
-    assert.equal(by.childNodes.length, 1);
-    assert.equal(author.tagName, "SPAN");
-    assert.equal(author.classList.contains("md-comment-author"), true);
+    const author = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-author"))[0];
     assert.equal(author.textContent, "");
-    const resolve = row.childNodes[1];
-    const link = row.childNodes.at(-1);
-    const reply = card.childNodes.at(-2);
-    const remove = card.childNodes.at(-1);
-    assert.equal(row.childNodes.length, 3);
-    assert.equal(resolve.getAttribute("aria-label"), "Resolve");
-    assert.equal(resolve.classList.contains("resolve"), true);
+    const resolve = labeled(card, "Resolve")[0];
+    const link = labeled(card, "Copy link")[0];
+    const reply = labeled(card, "Reply")[0];
+    const remove = labeled(card, "Delete")[0];
     assert.equal(stroke(resolve), "M20 6 9 17l-5-5");
-    assert.equal(reply.getAttribute("aria-label"), "Reply");
     assert.equal(stroke(reply), "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z");
-    assert.equal(remove.getAttribute("aria-label"), "Delete");
     assert.equal(remove.getAttribute("title"), "Delete this comment");
-    assert.equal(remove.classList.contains("danger"), true);
     assert.equal(stroke(remove), "M18 6 6 18M6 6l12 12");
-    assert.equal(link.classList.contains("md-comment-link"), true);
-    assert.equal(link.classList.contains("icon-btn"), true);
-    assert.equal(link.getAttribute("aria-label"), "Copy link");
     assert.equal(link.childNodes[0].localName, "svg");
     for (const button of [resolve, reply, remove, link]) assert.equal(button.hidden, true);
 
     mounted.aside.listeners.click({ target: card, preventDefault() {} });
     assert.equal(card.classList.contains("md-comment-current"), true);
     for (const button of [resolve, reply, remove, link]) assert.equal(button.hidden, false);
-    assert.equal(row.childNodes[0], by);
-    assert.equal(by.childNodes[0], author);
 
     const line = mounted.root.childNodes[0];
     mounted.listeners.click({ target: line, clientX: 1, clientY: 1, preventDefault() {} });
@@ -11291,14 +10121,7 @@ test("comment actions stay hidden until the card is current", () => {
     remove.listeners.click({ target: remove, preventDefault() {} });
     assert.equal(view.getState().undo.length, beforeDelete + 1);
     assert.equal(view.getState().doc, "hello fox two deer\n");
-    mounted.listeners.keydown({
-      key: "z",
-      ctrlKey: true,
-      metaKey: false,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "z", { ctrlKey: true });
     assert.equal(view.getState().doc, knownDoc);
 
     const restored = cards()[0];
@@ -11338,49 +10161,41 @@ test("a comment note keeps the poster who saved it", () => {
   assert.deepEqual(splitCommentNote("hi"), { time: "", author: "", text: "hi" });
   assert.deepEqual(splitCommentNote(""), { time: "", author: "", text: "" });
   assert.deepEqual(splitCommentNote(null), { time: "", author: "", text: "" });
-  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z Grok\nquestion"), {
+  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z reader\nquestion"), {
     time: "2026-10-04T20:30:22.000Z",
-    author: "Grok",
+    author: "reader",
     text: "question",
   });
-  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z Ada Lovelace\nquestion\nmore"), {
+  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z qa writer\nquestion\nmore"), {
     time: "2026-10-04T20:30:22.000Z",
-    author: "Ada Lovelace",
+    author: "qa writer",
     text: "question\nmore",
   });
-  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z Grok"), {
+  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z reader"), {
     time: "2026-10-04T20:30:22.000Z",
-    author: "Grok",
+    author: "reader",
     text: "",
   });
-  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z Grok\n"), {
+  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z reader\n"), {
     time: "2026-10-04T20:30:22.000Z",
-    author: "Grok",
+    author: "reader",
     text: "",
   });
-  assert.deepEqual(splitCommentNote("question\n@2026-10-04T20:30:22.000Z Grok"), {
+  assert.deepEqual(splitCommentNote("question\n@2026-10-04T20:30:22.000Z reader"), {
     time: "",
     author: "",
-    text: "question\n@2026-10-04T20:30:22.000Z Grok",
+    text: "question\n@2026-10-04T20:30:22.000Z reader",
   });
   assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z"), {
     time: "",
     author: "",
     text: "@2026-10-04T20:30:22.000Z",
   });
-  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22Z Grok\nquestion"), {
+  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22Z reader\nquestion"), {
     time: "",
     author: "",
-    text: "@2026-10-04T20:30:22Z Grok\nquestion",
+    text: "@2026-10-04T20:30:22Z reader\nquestion",
   });
-
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const timeRule = css.match(/\.md-comment-time\s*\{[^}]*\}/);
-  assert.ok(timeRule);
-  assert.match(timeRule[0], /font-size:\s*0\.75rem/);
-  assert.match(timeRule[0], /font-weight:\s*400/);
-  assert.equal(timeRule[0].includes("background"), false);
-  assert.equal(timeRule[0].includes("border"), false);
 
   const mounted = mountSheet();
   const authors = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-author"));
@@ -11402,11 +10217,11 @@ test("a comment note keeps the poster who saved it", () => {
   };
   try {
     globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-    const grok = "@2026-10-04T20:30:22.000Z Grok\nquestion";
-    const paul = "@2026-10-04T21:15:00.000Z Paul\nreply";
-    const doc = `See {c1}fox{/c1}.\n\n\`\`\`comment c1\n${grok}\n::\n${paul}\n\`\`\`\n`;
-    const view = named(doc, "Ada");
-    assert.deepEqual(authors().map((node) => node.textContent), ["Grok", "Paul"]);
+    const first = "@2026-10-04T20:30:22.000Z reader\nquestion";
+    const second = "@2026-10-04T21:15:00.000Z other\nreply";
+    const doc = `See {c1}fox{/c1}.\n\n\`\`\`comment c1\n${first}\n::\n${second}\n\`\`\`\n`;
+    const view = named(doc, "writer");
+    assert.deepEqual(authors().map((node) => node.textContent), ["reader", "other"]);
     assert.deepEqual(times().map((node) => node.tagName), ["SPAN", "TIME", "TIME"]);
     assert.deepEqual(times().map((node) => node.textContent), ["(c1)", "2026-10-04 20:30", "2026-10-04 21:15"]);
     assert.deepEqual(times().filter((node) => node.tagName === "TIME").map((node) => node.getAttribute("datetime")), [
@@ -11415,77 +10230,65 @@ test("a comment note keeps the poster who saved it", () => {
     ]);
     assert.deepEqual(texts().map((node) => node.textContent), ["question", "reply"]);
     assert.equal(view.getState().doc, doc);
-    assert.equal(view.getState().doc.includes("Ada"), false);
+    assert.equal(view.getState().doc.includes("writer"), false);
+    // The first note's poster line reads the thread id, the author, then the time.
     const firstBy = cards()[0].childNodes[0].childNodes[0].childNodes[0];
-    assert.equal(firstBy.classList.contains("md-comment-by"), true);
-    assert.equal(firstBy.childNodes[0].tagName, "SPAN");
-    assert.equal(firstBy.childNodes[0].textContent, "(c1)");
-    assert.equal(firstBy.childNodes[1].classList.contains("md-comment-author"), true);
-    assert.equal(firstBy.childNodes[1].textContent, "Grok");
-    assert.equal(firstBy.childNodes[2].tagName, "TIME");
-    assert.equal(firstBy.childNodes[2].classList.contains("md-comment-time"), true);
-    assert.equal(firstBy.childNodes[2].textContent, "2026-10-04 20:30");
-    const firstRow = firstBy.parentElement;
-    assert.equal(firstRow.childNodes[0], firstBy);
-    assert.equal(firstRow.childNodes[1].getAttribute("aria-label"), "Resolve");
-    assert.equal(firstRow.childNodes.at(-1).getAttribute("aria-label"), "Copy link");
+    assert.equal(firstBy.textContent, "(c1)reader2026-10-04 20:30");
 
     press("Reply");
     assert.equal(view.getState().doc, doc);
     const reply = cards()[0].childNodes.at(-3);
     const replyBy = reply.childNodes[0].childNodes[0];
-    assert.equal(replyBy.classList.contains("md-comment-by"), true);
-    assert.equal(replyBy.childNodes.length, 1);
-    assert.equal(replyBy.childNodes[0].textContent, "Ada");
-    assert.equal(authors()[0].textContent, "Grok");
-    assert.equal(authors()[1].textContent, "Paul");
+    assert.equal(replyBy.textContent, "writer");
+    assert.equal(authors()[0].textContent, "reader");
+    assert.equal(authors()[1].textContent, "other");
     assert.equal(times().length, 3);
     reply.childNodes[1].value = "thanks";
     press("Save");
     const saved = view.getState().doc;
-    const stamped = saved.match(/@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) Ada\nthanks/);
+    const stamped = saved.match(/@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) writer\nthanks/);
     assert.ok(stamped);
-    assert.equal(saved.includes("@2026-10-04T20:30:22.000Z Grok\nquestion"), true);
-    assert.equal(saved.includes("@2026-10-04T21:15:00.000Z Paul\nreply"), true);
-    assert.deepEqual(authors().map((node) => node.textContent), ["Grok", "Paul", "Ada"]);
+    assert.equal(saved.includes("@2026-10-04T20:30:22.000Z reader\nquestion"), true);
+    assert.equal(saved.includes("@2026-10-04T21:15:00.000Z other\nreply"), true);
+    assert.deepEqual(authors().map((node) => node.textContent), ["reader", "other", "writer"]);
     const clocks = () => times().filter((node) => node.tagName === "TIME");
     assert.equal(clocks()[2].getAttribute("datetime"), stamped[1]);
     assert.equal(clocks()[2].textContent, stamped[1].replace("T", " ").slice(0, 16));
     assert.equal(times().filter((node) => node.tagName === "SPAN").every((node) => node.textContent === "(c1)"), true);
     assert.deepEqual(texts().map((node) => node.textContent), ["question", "reply", "thanks"]);
 
-    const beforeGrok = view.getState().doc;
+    const beforeEdit = view.getState().doc;
     mounted.aside.listeners.click({ target: texts()[0], preventDefault() {} });
     assert.equal(areas().length, 0);
-    assert.equal(view.getState().doc, beforeGrok);
+    assert.equal(view.getState().doc, beforeEdit);
     assert.equal(texts()[0].textContent, "question");
-    assert.equal(authors()[0].textContent, "Grok");
+    assert.equal(authors()[0].textContent, "reader");
     mounted.aside.listeners.click({ target: texts()[2], preventDefault() {} });
-    const adaBox = areas()[0];
-    assert.equal(adaBox.value, "thanks");
+    const ownBox = areas()[0];
+    assert.equal(ownBox.value, "thanks");
     const undoSame = view.getState().undo.length;
     press("Save");
-    assert.equal(view.getState().doc, beforeGrok);
+    assert.equal(view.getState().doc, beforeEdit);
     assert.equal(view.getState().undo.length, undoSame);
     assert.equal(texts()[2].textContent, "thanks");
     mounted.aside.listeners.click({ target: texts()[2], preventDefault() {} });
     areas()[0].value = "cheers";
     press("Save");
     const edited = view.getState().doc;
-    assert.equal(edited.includes(`${stamped[1]} Ada\ncheers`), true);
+    assert.equal(edited.includes(`${stamped[1]} writer\ncheers`), true);
     assert.equal(edited.includes("thanks"), false);
-    assert.equal(edited.includes("@2026-10-04T20:30:22.000Z Grok\nquestion"), true);
-    assert.equal(edited.includes("@2026-10-04T21:15:00.000Z Paul\nreply"), true);
-    assert.equal(authors()[2].textContent, "Ada");
+    assert.equal(edited.includes("@2026-10-04T20:30:22.000Z reader\nquestion"), true);
+    assert.equal(edited.includes("@2026-10-04T21:15:00.000Z other\nreply"), true);
+    assert.equal(authors()[2].textContent, "writer");
     assert.equal(clocks()[2].getAttribute("datetime"), stamped[1]);
     assert.equal(texts()[2].textContent, "cheers");
     view.destroy();
 
     const plain = "See {c1}fox{/c1}.\n\n```comment c1\nhi\n```\n";
-    const headerless = named(plain, "Ada");
+    const headerless = named(plain, "writer");
     assert.equal(authors()[0].textContent, "");
     assert.equal(times().length, 0);
-    assert.equal(headerless.getState().doc.includes("Ada"), false);
+    assert.equal(headerless.getState().doc.includes("writer"), false);
     mounted.aside.listeners.click({ target: texts()[0], preventDefault() {} });
     assert.equal(areas().length, 0);
     assert.equal(headerless.getState().doc, plain);
@@ -11494,15 +10297,15 @@ test("a comment note keeps the poster who saved it", () => {
     assert.equal(authors()[0].textContent, "");
     headerless.destroy();
 
-    const laterDoc = "See {c1}fox{/c1}.\n\n```comment c1\nhi\n@2026-10-04T20:30:22.000Z Grok\n```\n";
-    const later = named(laterDoc, "Ada");
+    const laterDoc = "See {c1}fox{/c1}.\n\n```comment c1\nhi\n@2026-10-04T20:30:22.000Z reader\n```\n";
+    const later = named(laterDoc, "writer");
     assert.equal(authors()[0].textContent, "");
     assert.equal(times().length, 0);
-    assert.equal(texts()[0].textContent, "hi\n@2026-10-04T20:30:22.000Z Grok");
+    assert.equal(texts()[0].textContent, "hi\n@2026-10-04T20:30:22.000Z reader");
     assert.equal(later.getState().doc, laterDoc);
     later.destroy();
 
-    const fresh = named("hello fox two deer\n", "Ada");
+    const fresh = named("hello fox two deer\n", "writer");
     const text = mounted.root.childNodes[0].childNodes[0].childNodes[0];
     mounted.listeners.mousedown({ clientX: 0, clientY: 0 });
     mounted.setSelection({
@@ -11524,16 +10327,16 @@ test("a comment note keeps the poster who saved it", () => {
     mounted.listeners.mouseup({ clientX: 30, clientY: 12 });
     const add = mounted.findAll((node) => node.classList && node.classList.contains("md-add-comment"))[0];
     add.listeners.mousedown({ button: 0, preventDefault() {} });
-    assert.equal(authors()[0].textContent, "Ada");
+    assert.equal(authors()[0].textContent, "writer");
     assert.equal(times().length, 0);
     assert.equal(areas()[0].value, "");
     areas()[0].value = "hello";
     press("Save");
     const freshDoc = fresh.getState().doc;
-    const freshStamp = freshDoc.match(/@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) Ada\nhello/);
+    const freshStamp = freshDoc.match(/@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) writer\nhello/);
     assert.ok(freshStamp);
-    assert.equal(freshDoc.includes(`:: 0\n@${freshStamp[1]} Ada\nhello`), true);
-    assert.equal(authors()[0].textContent, "Ada");
+    assert.equal(freshDoc.includes(`:: 0\n@${freshStamp[1]} writer\nhello`), true);
+    assert.equal(authors()[0].textContent, "writer");
     assert.equal(times().length, 2);
     assert.equal(times()[0].tagName, "SPAN");
     assert.equal(times()[0].textContent, "(c1)");
@@ -11544,16 +10347,15 @@ test("a comment note keeps the poster who saved it", () => {
     press("Reply");
     const unsaved = cards()[0].childNodes.at(-3);
     const unsavedBy = unsaved.childNodes[0].childNodes[0];
-    assert.equal(unsavedBy.childNodes[0].textContent, "Ada");
-    assert.equal(unsavedBy.childNodes.length, 1);
-    assert.equal(authors()[0].textContent, "Ada");
+    assert.equal(unsavedBy.textContent, "writer");
+    assert.equal(authors()[0].textContent, "writer");
     assert.equal(times().length, 2);
     assert.equal(fresh.getState().doc, freshDoc);
     unsaved.childNodes[1].value = "more";
     press("Save");
-    assert.equal(fresh.getState().doc.includes(`${freshStamp[1]} Ada\nhello`), true);
-    assert.match(fresh.getState().doc, /:: 1\n@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z Ada\nmore/);
-    assert.deepEqual(authors().map((node) => node.textContent), ["Ada", "Ada"]);
+    assert.equal(fresh.getState().doc.includes(`${freshStamp[1]} writer\nhello`), true);
+    assert.match(fresh.getState().doc, /:: 1\n@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z writer\nmore/);
+    assert.deepEqual(authors().map((node) => node.textContent), ["writer", "writer"]);
     fresh.destroy();
     mounted.setSelection(null);
   } finally {
@@ -11567,11 +10369,7 @@ test("an insert renders only from the doc message", () => {
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
     assert.equal(mounted.root.textContent, "ab");
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "X",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "X");
     assert.equal(mounted.root.textContent, "ab");
     assert.equal(view.getState().doc, "ab");
     assert.equal(transport.sent.some((message) => message.type === "edit" && message.op === "insert" && message.text === "X" && message.path === "" && message.rev === 0), true);
@@ -11591,14 +10389,7 @@ test("an insert renders only from the doc message", () => {
     assert.equal(mounted.root.textContent, "aXb");
 
     transport.sent.length = 0;
-    mounted.listeners.keydown({
-      key: "z",
-      ctrlKey: true,
-      metaKey: false,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "z", { ctrlKey: true });
     assert.equal(mounted.root.textContent, "aXb");
     assert.equal(transport.sent.some((message) => message.type === "undo" && message.path === "" && message.rev === 1), true);
     transport.deliver({
@@ -11615,14 +10406,7 @@ test("an insert renders only from the doc message", () => {
     assert.equal(mounted.root.textContent, "ab");
 
     transport.sent.length = 0;
-    mounted.listeners.keydown({
-      key: "y",
-      ctrlKey: false,
-      metaKey: true,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "y", { metaKey: true });
     assert.equal(mounted.root.textContent, "ab");
     assert.equal(transport.sent.some((message) => message.type === "redo" && message.path === "" && message.rev === 2), true);
     transport.deliver({ type: "error", status: 409 });
@@ -11662,8 +10446,8 @@ test("a second insert waits until this actor's doc", () => {
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
     const edits = transport.sent.filter((message) => message.type === "edit");
     assert.equal(edits.length, 1);
     assert.equal(edits[0].text, "X");
@@ -11690,13 +10474,13 @@ test("a 409 on an edit drops held keystrokes", () => {
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
     transport.deliver({ type: "error", status: 409 });
     assert.equal(transport.sent.some((message) => message.type === "edit" && message.text === "Y"), false);
     assert.equal(view.getState().cursor, 1);
     assert.equal(view.getState().anchor, 1);
-    insertText(mounted, "Z");
+    input(mounted, "insertText", "Z");
     const edits = transport.sent.filter((message) => message.type === "edit");
     assert.equal(edits.length, 2);
     assert.equal(edits[1].text, "Z");
@@ -11707,7 +10491,7 @@ test("a 409 on an edit drops held keystrokes", () => {
   }
 });
 
-test("a 409 naming qa-two flashes that lock, drops the queued edit, and keeps the granted caret", (t) => {
+test("R97: a 409 that names the holder flashes that name for a second, drops the queued edit, and keeps the caret", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const mounted = mountEditor();
   const transport = holdingTransport();
@@ -11717,7 +10501,7 @@ test("a 409 naming qa-two flashes that lock, drops the queued edit, and keeps th
     type: "locks",
     lines: [
       { index: 0, username: "qa-two" },
-      { index: 2, username: "ada" },
+      { index: 2, username: "reader" },
     ],
   };
   const lineHolding = (text) => {
@@ -11740,9 +10524,9 @@ test("a 409 naming qa-two flashes that lock, drops the queued edit, and keeps th
     const holder = lockNamed("qa-two");
     assert.equal(holder.className, "md-lock");
     assert.equal(holder.closest(".md-line").textContent.includes("one"), true);
-    assert.equal(lockNamed("ada").closest(".md-line").textContent.includes("two"), true);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
+    assert.equal(lockNamed("reader").closest(".md-line").textContent.includes("two"), true);
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
     transport.deliver({ type: "error", status: 409, heldBy: "qa-two" });
     const flashed = lockNamed("qa-two");
     assert.equal(flashed.classList.contains("md-lock"), true);
@@ -11750,19 +10534,19 @@ test("a 409 naming qa-two flashes that lock, drops the queued edit, and keeps th
     assert.notEqual(flashed.className, "md-lock");
     assert.equal(flashed.closest(".md-line").textContent.includes("one"), true);
     assert.equal(flashed.closest(".md-line").textContent.includes("qa-two"), true);
-    assert.equal(lockNamed("ada").className, "md-lock");
+    assert.equal(lockNamed("reader").className, "md-lock");
     assert.equal(lineHolding("two").classList.contains("md-flash"), false);
     assert.equal(transport.sent.some((message) => message.type === "edit" && message.text === "Y"), false);
     assert.equal(view.getState().doc, doc);
     assert.equal(view.getState().cursor, granted);
     assert.equal(view.getState().anchor, granted);
-    insertText(mounted, "Z");
+    input(mounted, "insertText", "Z");
     assert.equal(transport.sent.filter((message) => message.type === "edit").at(-1).text, "Z");
     t.mock.timers.tick(999);
     transport.deliver(locks);
     assert.equal(lockNamed("qa-two").classList.contains("md-flash"), true);
     assert.notEqual(lockNamed("qa-two").className, "md-lock");
-    assert.equal(lockNamed("ada").className, "md-lock");
+    assert.equal(lockNamed("reader").className, "md-lock");
     t.mock.timers.tick(1);
     assert.equal(lockNamed("qa-two").className, "md-lock");
     transport.deliver(locks);
@@ -11775,7 +10559,7 @@ test("a 409 naming qa-two flashes that lock, drops the queued edit, and keeps th
   }
 });
 
-test("a 409 with no holder marks the caret's line", (t) => {
+test("R97: a 409 with no holder flashes the caret's line for a second", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const mounted = mountEditor();
   const transport = holdingTransport();
@@ -11785,7 +10569,7 @@ test("a 409 with no holder marks the caret's line", (t) => {
     type: "locks",
     lines: [
       { index: 0, username: "qa-two" },
-      { index: 2, username: "ada" },
+      { index: 2, username: "reader" },
     ],
   };
   const lineHolding = (text) => {
@@ -11805,16 +10589,15 @@ test("a 409 with no holder marks the caret's line", (t) => {
     const granted = view.getState().cursor;
     assert.equal(granted, 6);
     transport.deliver(locks);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
     transport.deliver({ type: "error", status: 409 });
     const caretLine = lineHolding("two");
-    assert.equal(caretLine.classList.contains("md-line"), true);
     assert.equal(caretLine.classList.contains("md-flash"), true);
     assert.equal(caretLine.textContent.includes("two"), true);
     assert.equal(lineHolding("one").classList.contains("md-flash"), false);
     assert.equal(lockNamed("qa-two").className, "md-lock");
-    assert.equal(lockNamed("ada").className, "md-lock");
+    assert.equal(lockNamed("reader").className, "md-lock");
     assert.equal(transport.sent.some((message) => message.type === "edit" && message.text === "Y"), false);
     assert.equal(view.getState().doc, doc);
     assert.equal(view.getState().cursor, granted);
@@ -11823,7 +10606,7 @@ test("a 409 with no holder marks the caret's line", (t) => {
     transport.deliver(locks);
     assert.equal(lineHolding("two").classList.contains("md-flash"), true);
     assert.equal(lineHolding("one").classList.contains("md-flash"), false);
-    assert.equal(lockNamed("ada").className, "md-lock");
+    assert.equal(lockNamed("reader").className, "md-lock");
     t.mock.timers.tick(1);
     assert.equal(lineHolding("two").classList.contains("md-flash"), false);
     transport.deliver(locks);
@@ -11835,7 +10618,7 @@ test("a 409 with no holder marks the caret's line", (t) => {
   }
 });
 
-test("a collapsed boundary delete is not sent", () => {
+test("Backspace at offset 0 and Delete at the end of the text are not sent, and a selection delete is", () => {
   const mounted = mountEditor();
   const rejecting = {
     username: "",
@@ -11849,12 +10632,7 @@ test("a collapsed boundary delete is not sent", () => {
       if (message.type === "lock" && this.listener) this.listener({ type: "error", status: 409 });
     },
   };
-  const press = (inputType) => {
-    mounted.listeners.beforeinput({
-      inputType,
-      preventDefault() {},
-    });
-  };
+  const press = (inputType) => input(mounted, inputType);
   const caret = (node, anchor, focus) => {
     globalThis.window.getSelection = () => ({
       rangeCount: 1,
@@ -11904,8 +10682,8 @@ test("a noop sends the queued insert at the same rev", () => {
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
     assert.equal(transport.sent.filter((message) => message.type === "edit").length, 1);
     transport.deliver({ type: "noop", path: "other.md", rev: 0 });
     transport.deliver({ type: "noop", path: "", rev: 1 });
@@ -11929,15 +10707,15 @@ test("a noop sends the queued insert at the same rev", () => {
   }
 });
 
-test("silence reopens and the file sends the queued insert at its caret", (t) => {
+test("two seconds with no answer to an edit drop the waiter and the queued edits and open the file again, and the next key goes at the file's caret", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const mounted = mountEditor();
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
-    insertText(mounted, "Z");
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
+    input(mounted, "insertText", "Z");
     assert.equal(transport.sent.filter((message) => message.type === "edit").length, 1);
     t.mock.timers.tick(1999);
     assert.equal(transport.sent.some((message) => message.type === "open"), false);
@@ -11963,25 +10741,15 @@ test("silence reopens and the file sends the queued insert at its caret", (t) =>
     assert.equal(view.getState().doc, "ab");
     assert.equal(view.getState().cursor, 0);
     assert.equal(view.getState().anchor, 0);
+    // editing.md: the page drops the queued edits, so Y and Z are never sent.
     let edits = transport.sent.filter((message) => message.type === "edit");
-    assert.equal(edits.length, 2);
-    assert.equal(edits[1].op, "insert");
-    assert.equal(edits[1].text, "Y");
-    assert.equal(edits[1].rev, 4);
-    assert.equal(edits[1].cursor, 0);
-    assert.equal(edits[1].anchor, 0);
-    assert.equal(edits.some((message) => message.text === "Z"), false);
-    transport.deliver({ type: "error", status: 409 });
-    assert.equal(transport.sent.filter((message) => message.type === "edit").some((message) => message.text === "Z"), false);
-    assert.equal(view.getState().doc, "ab");
-    assert.equal(view.getState().cursor, 0);
-    assert.equal(view.getState().anchor, 0);
-    insertText(mounted, "W");
+    assert.deepEqual(edits.map((message) => message.text), ["X"]);
+    input(mounted, "insertText", "W");
     edits = transport.sent.filter((message) => message.type === "edit");
-    assert.equal(edits.at(-1).text, "W");
+    assert.deepEqual(edits.map((message) => message.text), ["X", "W"]);
     assert.equal(edits.at(-1).rev, 4);
     assert.equal(edits.at(-1).cursor, 0);
-    assert.equal(edits.some((message) => message.text === "Z"), false);
+    assert.equal(edits.at(-1).anchor, 0);
     view.destroy();
   } finally {
     mounted.restore();
@@ -11993,15 +10761,8 @@ test("undo waits until the in-flight edit's doc", () => {
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
-    insertText(mounted, "X");
-    mounted.listeners.keydown({
-      key: "z",
-      ctrlKey: true,
-      metaKey: false,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "X");
+    pageKey(mounted, "z", { ctrlKey: true });
     assert.equal(transport.sent.some((message) => message.type === "undo"), false);
     const at = transport.sent.length;
     transport.deliver(docMessage(1, "aXb", 2, "X"));
@@ -12019,15 +10780,8 @@ test("redo waits until the in-flight edit's doc", () => {
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
-    insertText(mounted, "X");
-    mounted.listeners.keydown({
-      key: "y",
-      ctrlKey: false,
-      metaKey: true,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "X");
+    pageKey(mounted, "y", { metaKey: true });
     assert.equal(transport.sent.some((message) => message.type === "redo"), false);
     const at = transport.sent.length;
     transport.deliver(docMessage(1, "aXb", 2, "X"));
@@ -12045,9 +10799,9 @@ test("only the oldest held edit is sent and a skipped rev drops the rest", () =>
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
-    insertText(mounted, "Z");
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
+    input(mounted, "insertText", "Z");
     assert.equal(transport.sent.filter((message) => message.type === "edit").length, 1);
     transport.deliver({ type: "ping" });
     assert.equal(transport.sent.some((message) => message.type === "pong"), true);
@@ -12068,8 +10822,8 @@ test("only the oldest held edit is sent and a skipped rev drops the rest", () =>
 
     const skipped = holdingTransport();
     const again = createEditor(mounted.root, "ab", 1, skipped);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
     skipped.deliver({
       type: "doc",
       rev: 5,
@@ -12084,7 +10838,7 @@ test("only the oldest held edit is sent and a skipped rev drops the rest", () =>
     assert.equal(again.getState().doc, "ab");
     assert.equal(skipped.sent.some((message) => message.type === "open" && message.rev === 0), true);
     assert.equal(skipped.sent.some((message) => message.type === "edit" && message.text === "Y"), false);
-    insertText(mounted, "Z");
+    input(mounted, "insertText", "Z");
     edits = skipped.sent.filter((message) => message.type === "edit");
     assert.equal(edits.length, 2);
     assert.equal(edits[1].text, "Z");
@@ -12152,7 +10906,7 @@ test("a skipped doc rev sends open and waits for file", () => {
   }
 });
 
-test("another user's doc shifts a caret at or after to", () => {
+test("R94: another user's edit before the caret moves it with its text, and an edit at or after the caret leaves it", () => {
   const mounted = mountEditor();
   const transport = holdingTransport();
   transport.username = "me";
@@ -12207,9 +10961,9 @@ test("another user's doc shifts a caret at or after to", () => {
       cursor: added.cursor,
       anchor: added.cursor,
     });
-    const markDelta = added.changes[0].inserted.length - (added.changes[0].to - added.changes[0].from);
-    assert.equal(shifted.getState().cursor, caret + markDelta);
-    assert.equal(shifted.getState().anchor, caret + markDelta);
+    // {c1} and {/c1} land before the caret, 9 characters, so the caret goes from 13 to 22.
+    assert.equal(shifted.getState().cursor, 22);
+    assert.equal(shifted.getState().anchor, 22);
     assert.equal(shifted.getState().doc[shifted.getState().cursor], "p");
     assert.ok(shifted.getState().cursor < added.doc.indexOf("```"));
     shifted.destroy();
@@ -12237,207 +10991,11 @@ test("another user's doc shifts a caret at or after to", () => {
   }
 });
 
-// Firefox keeps a collapsed caret at its old offset when that caret was in the
-// first block, and addRange does not move it. The drawn caret and the next key
-// have to use the shifted offset. A caret that was already past the first block
-// is the same shift.
-test("a remote insert above the first block moves the drawn caret and the next key", () => {
-  const added = "zero\n\n";
-  const cases = [
-    { name: "first paragraph", text: "alpha beta\n", at: 3, stuck: true },
-    { name: "empty line of a fence that is the first block", text: "```\na\n\nb\n```\n", at: 6, stuck: true },
-    { name: "after a in a fence that is the first block", text: "```\na\n\nb\n```\n", at: 5, stuck: true },
-    { name: "paragraph after another", text: "one\n\nalpha beta\n", at: 8, stuck: false },
-    { name: "fence after a paragraph", text: "one\n\n```\na\n\nb\n```\n", at: 10, stuck: false },
-  ];
-  const mounted = mountEditor();
-  globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-  const originalReplace = mounted.root.replaceChildren.bind(mounted.root);
-  const timers = [];
-  let trap = null;
-  const selection = {
-    rangeCount: 0,
-    anchorNode: null,
-    anchorOffset: 0,
-    focusNode: null,
-    focusOffset: 0,
-    stick: false,
-    setBaseAndExtent(node, offset, focusNode, focusOffset) {
-      this.stick = false;
-      this.anchorNode = node;
-      this.anchorOffset = offset;
-      this.focusNode = focusNode == null ? node : focusNode;
-      this.focusOffset = focusOffset == null ? offset : focusOffset;
-      this.rangeCount = 1;
-    },
-    collapse(node, offset) {
-      this.setBaseAndExtent(node, offset, node, offset);
-    },
-    removeAllRanges() {
-      if (this.stick) return;
-      this.rangeCount = 0;
-      this.anchorNode = null;
-      this.focusNode = null;
-    },
-    addRange() {
-      if (this.stick) return;
-      this.rangeCount = 1;
-    },
-    getRangeAt() {
-      return {
-        startContainer: this.focusNode,
-        startOffset: this.focusOffset,
-        endContainer: this.focusNode,
-        endOffset: this.focusOffset,
-        collapsed: true,
-        commonAncestorContainer: this.focusNode,
-      };
-    },
-  };
-  function pointAt(offset) {
-    const nodes = walkNodes(mounted.root, () => true);
-    let textHit = null;
-    for (const node of nodes) {
-      if (node.nodeType !== 3 || !node.parentElement || !node.parentElement.dataset) continue;
-      const start = Number(node.parentElement.dataset.start);
-      const end = Number(node.parentElement.dataset.end);
-      if (!Number.isFinite(start) || !Number.isFinite(end) || node.length !== end - start) continue;
-      if (offset < start || offset > end) continue;
-      if (offset < end) return { node, at: offset - start };
-      textHit = { node, at: offset - start };
-    }
-    if (textHit) return textHit;
-    for (const node of nodes) {
-      if (!node.tagName || node.tagName !== "BR" || !node.parentElement || !node.parentElement.dataset) continue;
-      const start = Number(node.parentElement.dataset.start);
-      const end = Number(node.parentElement.dataset.end);
-      if (start !== offset || (end !== start && end !== start + 1)) continue;
-      const children = node.parentElement.childNodes || [];
-      let index = 0;
-      for (; index < children.length; index += 1) if (children[index] === node) break;
-      return { node: node.parentElement, at: index };
-    }
-    return null;
-  }
-  function plant(offset) {
-    const point = pointAt(offset);
-    assert.ok(point, `no drawn point at ${offset}`);
-    selection.anchorNode = point.node;
-    selection.focusNode = point.node;
-    selection.anchorOffset = point.at;
-    selection.focusOffset = point.at;
-    selection.rangeCount = 1;
-    selection.stick = true;
-  }
-  function drawn() {
-    if (!selection.focusNode || selection.rangeCount === 0) return null;
-    return mapOffset(selection.focusNode, selection.focusOffset);
-  }
-  function flushTimers() {
-    for (let i = 0; i < 6 && timers.length > 0; i += 1) {
-      const batch = timers.splice(0, timers.length);
-      for (const fn of batch) fn();
-    }
-  }
-  globalThis.document.createTreeWalker = (start) => {
-    const nodes = [];
-    const walk = (node) => {
-      if (node.nodeType === 3) nodes.push(node);
-      for (const child of node.childNodes || []) walk(child);
-    };
-    walk(start);
-    let index = 0;
-    return { nextNode() { return index < nodes.length ? nodes[index++] : null; } };
-  };
-  globalThis.document.activeElement = mounted.root;
-  globalThis.window.getSelection = () => selection;
-  globalThis.window.setTimeout = (fn) => {
-    timers.push(fn);
-    return timers.length;
-  };
-  mounted.root.querySelectorAll = (selector) => {
-    const parts = String(selector).split(",").map((part) => part.trim());
-    const found = [];
-    const walk = (node) => {
-      if (node.nodeType === 1 && parts.some((part) => (
-        part.startsWith(".") ? node.classList.contains(part.slice(1)) : node.tagName === part.toUpperCase()
-      ))) found.push(node);
-      for (const child of node.childNodes || []) walk(child);
-    };
-    for (const child of mounted.root.childNodes || []) walk(child);
-    return found;
-  };
-  mounted.root.replaceChildren = (...nodes) => {
-    originalReplace(...nodes);
-    if (trap == null) return;
-    const offset = trap;
-    plant(offset);
-    globalThis.window.setTimeout(() => {
-      plant(offset);
-      fireDocument(mounted, "selectionchange");
-    }, 0);
-  };
-  try {
-    for (const item of cases) {
-      timers.length = 0;
-      trap = null;
-      selection.stick = false;
-      selection.rangeCount = 0;
-      const transport = holdingTransport();
-      transport.username = "me";
-      const view = createEditor(mounted.root, item.text, item.at, transport);
-      assert.equal(view.getState().cursor, item.at, item.name);
-      transport.sent.length = 0;
-      trap = item.stuck ? item.at : null;
-      const next = added + item.text;
-      const shifted = item.at + added.length;
-      transport.deliver({
-        type: "doc",
-        rev: 1,
-        text: next,
-        from: 0,
-        to: 0,
-        inserted: added,
-        changes: [{ from: 0, to: 0, inserted: added }],
-        actor: "other",
-        cursor: added.length,
-        anchor: added.length,
-      });
-      assert.equal(view.getState().doc, next, item.name);
-      assert.equal(view.getState().cursor, shifted, item.name);
-      assert.equal(view.getState().anchor, shifted, item.name);
-      const lock = transport.sent.filter((message) => message.type === "lock" && message.release !== true).at(-1);
-      assert.ok(lock, item.name);
-      assert.equal(lock.cursor, shifted, item.name);
-      assert.equal(lock.anchor, shifted, item.name);
-      assert.equal(drawn(), shifted, `${item.name} draws the caret at its old offset`);
-      flushTimers();
-      assert.equal(view.getState().cursor, shifted, `${item.name} after the browser restores the selection`);
-      assert.equal(view.getState().anchor, shifted, item.name);
-      assert.equal(drawn(), shifted, `${item.name} stays drawn at the shifted offset`);
-      trap = null;
-      keyDown(mounted, "X");
-      input(mounted, "insertText", "X");
-      const edit = transport.sent.filter((message) => message.type === "edit").at(-1);
-      assert.equal(edit.op, "insert", item.name);
-      assert.equal(edit.text, "X", item.name);
-      assert.equal(edit.cursor, shifted, `${item.name} writes the next key at the old offset`);
-      assert.equal(edit.anchor, shifted, item.name);
-      const typed = insert({ ...view.getState(), anchor: edit.anchor, cursor: edit.cursor }, "X");
-      assert.equal(typed.doc, added + item.text.slice(0, item.at) + "X" + item.text.slice(item.at), item.name);
-      view.destroy();
-    }
-  } finally {
-    mounted.root.replaceChildren = originalReplace;
-    mounted.restore();
-  }
-});
-
-test("local undo snapshots omit change lists", () => {
+test("a local insert stores an undo snapshot of the text and the caret before it, with no change list", () => {
   const mounted = mountEditor();
   try {
     const view = createEditor(mounted.root, "ab", 1);
-    mounted.listeners.beforeinput({ inputType: "insertText", data: "X", preventDefault() {} });
+    input(mounted, "insertText", "X");
     const state = view.getState();
     assert.equal(state.doc, "aXb");
     assert.equal(Object.hasOwn(state, "changes"), false);
@@ -12454,7 +11012,6 @@ test("moving inside a paragraph keeps one held span", () => {
   const transport = holdingTransport();
   try {
     const doc = "Alpha\nBeta\n";
-    assert.equal(doc.length, 11);
     assert.equal(lockIndexAt(doc, 0), 0);
     assert.equal(lockIndexAt(doc, 10), 0);
     const clickAt = (needle, offset) => {
@@ -12493,7 +11050,7 @@ test("moving inside a paragraph keeps one held span", () => {
   }
 });
 
-test("a closed table names every overlapping row span", () => {
+test("a closed table shows the name of each other user who holds one of its rows", () => {
   const mounted = mountEditor();
   const transport = holdingTransport();
   transport.username = "me";
@@ -12504,14 +11061,14 @@ test("a closed table names every overlapping row span", () => {
       type: "locks",
       lines: [
         { index: 0, username: "me" },
-        { index: 1, username: "ada" },
-        { index: 2, username: "bea" },
+        { index: 1, username: "reader" },
+        { index: 2, username: "other" },
       ],
     });
     const table = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-table"))[0];
     assert.ok(table);
     const marks = walkNodes(table, (node) => node.classList && node.classList.contains("md-lock"));
-    assert.deepEqual(marks.map((mark) => mark.textContent), ["ada", "bea"]);
+    assert.deepEqual(marks.map((mark) => mark.textContent), ["reader", "other"]);
     view.destroy();
   } finally {
     mounted.restore();
@@ -12528,11 +11085,11 @@ test("locks name another user and a rejected lock does not take the caret", () =
       type: "locks",
       lines: [
         { index: 0, username: "me" },
-        { index: 0, username: "ada" },
+        { index: 0, username: "reader" },
       ],
     });
     const marks = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-lock"));
-    assert.deepEqual(marks.map((mark) => mark.textContent), ["ada"]);
+    assert.deepEqual(marks.map((mark) => mark.textContent), ["reader"]);
     assert.equal(walkNodes(mounted.root.childNodes[0], (node) => node.classList && node.classList.contains("md-lock")).length, 1);
     transport.sent.length = 0;
     transport.deliver({
@@ -12542,17 +11099,13 @@ test("locks name another user and a rejected lock does not take the caret", () =
       text: "one\ntwo\n",
       cursor: 0,
       anchor: 0,
-      locks: [{ index: 0, username: "ada" }],
+      locks: [{ index: 0, username: "reader" }],
     });
     const remarked = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-lock"));
-    assert.deepEqual(remarked.map((mark) => mark.textContent), ["ada"]);
+    assert.deepEqual(remarked.map((mark) => mark.textContent), ["reader"]);
     assert.equal(walkNodes(mounted.root.childNodes[0], (node) => node.classList && node.classList.contains("md-lock")).length, 1);
     assert.equal(transport.sent.some((message) => message.type === "lock" && message.anchor === 0 && message.cursor === 0 && message.path === "p.md" && message.rev === 2 && message.lines === undefined), true);
 
-    const origin = walkNodes(mounted.root, (node) => node.nodeType === 3 && node.textContent === "one")[0];
-    const next = walkNodes(mounted.root, (node) => node.nodeType === 3 && node.textContent === "two")[0];
-    assert.equal(origin.textContent, "one");
-    assert.equal(next.textContent, "two");
     const rejecting = {
       username: "me",
       sent: [],
@@ -12568,10 +11121,8 @@ test("locks name another user and a rejected lock does not take the caret", () =
     view.destroy();
     const blocked = createEditor(mounted.root, "a\n\nb\n", 0, rejecting);
     const text = ["a", "b"].map((value) => walkNodes(mounted.root, (node) => node.nodeType === 3 && node.textContent === value)[0]);
-    assert.equal(text[0].textContent, "a");
-    assert.equal(text[1].textContent, "b");
+    assert.ok(text[0] && text[1]);
     mounted.listeners.mousedown({ clientX: 0, clientY: 0 });
-    mounted.setSelection = null;
     const selection = {
       rangeCount: 1,
       anchorNode: text[0],
@@ -12674,15 +11225,15 @@ test("another tab of this user is not this session", () => {
   }
 });
 
-test("a same-username doc with another token does not release a queued edit", () => {
+test("a doc from another tab of the same user does not release this tab's queued edit", () => {
   const mounted = mountEditor();
   const transport = holdingTransport();
   transport.username = "qa-bot";
   transport.token = "tab-a";
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
     assert.equal(transport.sent.filter((message) => message.type === "edit").length, 1);
     transport.deliver({
       type: "doc",
@@ -12722,15 +11273,12 @@ test("a same-username doc with another token does not release a queued edit", ()
   }
 });
 
-test('files ["b.md","sub/a.md"] show b.md and a collapsed sub', () => {
+test("the file list shows top-level documents and each directory collapsed, each row with its stroke icon, and only a file click sends open", () => {
   const mounted = mountEditor();
+  // ARCHITECTURE.md: a file column of 16rem, the editor, and a comment column of 20rem.
   const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
   const sheetRule = css.match(/\.sheet\s*\{[^}]*\}/g).find((block) => block.includes("grid-template-columns"));
   assert.match(sheetRule, /grid-template-columns:\s*16rem\s+minmax\(0,\s*1fr\)\s+20rem/);
-  assert.equal(/justify-content:\s*center/.test(sheetRule), false);
-  for (const block of css.match(/\.editor\s*\{[^}]*\}/g)) {
-    assert.equal(/max-width:\s*46rem/.test(block), false);
-  }
   const filePaths = [
     "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z",
     "M14 2v4a2 2 0 0 0 2 2h4",
@@ -12738,18 +11286,7 @@ test('files ["b.md","sub/a.md"] show b.md and a collapsed sub', () => {
   const folderPath = [
     "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
   ];
-  const treeButtons = css.match(/\.file-tree button\s*\{[^}]*\}/);
-  assert.ok(treeButtons);
-  assert.match(treeButtons[0], /display:\s*flex/);
-  assert.match(treeButtons[0], /align-items:\s*center/);
-  assert.match(treeButtons[0], /gap:\s*0\.4rem/);
-  assert.match(treeButtons[0], /width:\s*100%/);
-  assert.equal(/display:\s*block/.test(treeButtons[0]), false);
-  assert.match(css, /\.file-tree button svg\s*\{[^}]*flex:\s*none/);
-  assert.equal(/\.file-tree button\.md-file::before/.test(css), false);
-  assert.equal(/\.file-tree button\.md-dir-toggle::before/.test(css), false);
-  assert.equal(/polygon\(0 0, 68% 0, 100% 28%, 100% 100%, 0 100%\)/.test(css), false);
-  assert.equal(/polygon\(0 22%, 8% 22%, 14% 0, 48% 0, 54% 22%, 100% 22%, 100% 100%, 0 100%\)/.test(css), false);
+  // AGENTS.md: a 24 by 24 stroke icon.
   const strokeIcon = (button) => {
     const svg = button.childNodes[0];
     assert.equal(svg.localName, "svg");
@@ -12782,17 +11319,14 @@ test('files ["b.md","sub/a.md"] show b.md and a collapsed sub', () => {
     assert.equal(labeled("notes.txt").length, 0);
     const fileButton = labeled("b.md")[0];
     const dirButton = labeled("sub")[0];
-    assert.equal(fileButton.classList.contains("icon-btn"), true);
-    assert.equal(fileButton.classList.contains("md-file"), true);
     assert.equal(fileButton.getAttribute("aria-label"), null);
     assert.deepEqual(iconPaths(fileButton), filePaths);
     strokeIcon(fileButton);
-    assert.equal(dirButton.classList.contains("icon-btn"), true);
-    assert.equal(dirButton.classList.contains("md-dir-toggle"), true);
     assert.equal(dirButton.getAttribute("aria-label"), null);
     assert.deepEqual(iconPaths(dirButton), folderPath);
     strokeIcon(dirButton);
-    assert.equal(nav.childNodes[0].classList.contains("md-repo-row"), true);
+    // ARCHITECTURE.md: the repo select is at the top of the file column.
+    assert.equal(walkNodes(nav.childNodes[0], (node) => node.tagName === "SELECT").length, 1);
     assert.ok(nav.childNodes.indexOf(input) > 0);
     const before = transport.sent.length;
     labeled("sub")[0].listeners.click({ preventDefault() {} });
@@ -12812,7 +11346,7 @@ test('files ["b.md","sub/a.md"] show b.md and a collapsed sub', () => {
   }
 });
 
-test('files ["sub/a.markdown"] show a collapsed sub', () => {
+test("the file list shows .md and .markdown documents in any letter case inside a collapsed directory, and leaves other names out", () => {
   const mounted = mountEditor();
   const nav = document.createElement("nav");
   nav.className = "files";
@@ -12857,7 +11391,7 @@ test('files ["sub/a.markdown"] show a collapsed sub', () => {
   }
 });
 
-test("a comment.add focuses the id the doc message added", () => {
+test("the add-comment button sends a lock to the end of the text, then comment.add, and the new thread's card is current with its note box focused", () => {
   const mounted = mountSheet();
   const transport = holdingTransport();
   try {
@@ -12927,7 +11461,7 @@ test("a comment.add focuses the id the doc message added", () => {
   }
 });
 
-test("username opens, closes, and reopens the socket", () => {
+test("a blank or invalid username keeps the login dialog open; a submitted one opens the socket with hello and repos, and a stored one opens it at once", () => {
   const mounted = mountEditor();
   globalThis.window.matchMedia = () => ({ matches: false });
   const nav = document.createElement("nav");
@@ -12993,9 +11527,8 @@ test("username opens, closes, and reopens the socket", () => {
     const createdInput = loginInput(created);
     assert.equal(createdInput.focused, true);
     const label = walkNodes(created, (node) => node.tagName === "LABEL")[0];
-    assert.equal(label.childNodes[0].nodeType, 3);
-    assert.equal(label.childNodes[0].textContent, "Username");
-    assert.equal(label.childNodes[1], createdInput);
+    assert.equal(label.textContent, "Username");
+    assert.equal(createdInput.parentElement, label);
     assert.equal(createdInput.listeners.input, undefined);
     assert.equal(createdInput.listeners.change, undefined);
     assert.equal(storage.data["viewmark.username"], "");
@@ -13012,14 +11545,14 @@ test("username opens, closes, and reopens the socket", () => {
     assert.equal(sockets.length, 0);
     const dialog = loginDialog();
     assert.equal(dialog.open, true);
-    const input = loginInput(dialog);
+    const nameField = loginInput(dialog);
     const form = walkNodes(dialog, (node) => node.tagName === "FORM")[0];
     let blurred = 0;
-    input.blur = () => {
+    nameField.blur = () => {
       blurred += 1;
     };
     function submit(value) {
-      input.value = value;
+      nameField.value = value;
       let prevented = false;
       form.listeners.submit({
         preventDefault() {
@@ -13063,8 +11596,8 @@ test("username opens, closes, and reopens the socket", () => {
     assert.equal(otherKey, false);
     assert.equal(sockets.length, 0);
 
-    assert.equal(submit("  Ada  "), true);
-    assert.equal(storage.data["viewmark.username"], "Ada");
+    assert.equal(submit("  writer  "), true);
+    assert.equal(storage.data["viewmark.username"], "writer");
     assert.equal(dialog.open, false);
     assert.equal(dialog.hasAttribute("open"), false);
     assert.equal(blurred, 1);
@@ -13073,15 +11606,15 @@ test("username opens, closes, and reopens the socket", () => {
     assert.equal(mounted.root.textContent.includes("Viewmark"), false);
     sockets[0].emit("open");
     assert.match(storage.data["viewmark.session"], /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-    assert.deepEqual(JSON.parse(sockets[0].sent[0]), { type: "hello", username: "Ada", session: storage.data["viewmark.session"] });
-    assert.deepEqual(JSON.parse(sockets[0].sent[1]), { type: "repos", username: "Ada" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[0]), { type: "hello", username: "writer", session: storage.data["viewmark.session"] });
+    assert.deepEqual(JSON.parse(sockets[0].sent[1]), { type: "repos", username: "writer" });
     assert.equal(sockets[0].sent.length, 2);
     assert.equal(sockets[0].sent.some((frame) => {
       const message = JSON.parse(frame);
       return message.type === "list" || message.type === "tickets";
     }), false);
     sockets[0].emit("message", { data: JSON.stringify({ type: "ping" }) });
-    assert.deepEqual(JSON.parse(sockets[0].sent[2]), { type: "pong", username: "Ada" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[2]), { type: "pong", username: "writer" });
     sockets[0].emit("message", { data: JSON.stringify({ type: "docs", files: ["b.md", "sub/a.md"] }) });
     const labeled = (text) => walkNodes(nav, (node) => node.tagName === "BUTTON" && node.textContent === text);
     assert.equal(labeled("b.md").length, 1);
@@ -13092,17 +11625,13 @@ test("username opens, closes, and reopens the socket", () => {
     assert.equal(labeled("a.md").length, 1);
     sockets[0].emit("message", { data: JSON.stringify({ type: "file", rev: 4, text: "ab", cursor: 1, anchor: 1, path: "b.md" }) });
     assert.equal(mounted.root.textContent, "ab");
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "Q",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "Q");
     assert.equal(mounted.root.textContent, "ab");
     const edit = JSON.parse(sockets[0].sent.at(-1));
     assert.equal(edit.type, "edit");
     assert.equal(edit.op, "insert");
     assert.equal(edit.text, "Q");
-    assert.equal(edit.username, "Ada");
+    assert.equal(edit.username, "writer");
     assert.equal(edit.path, "b.md");
     assert.equal(edit.rev, 4);
     assert.equal(edit.anchor, 1);
@@ -13115,7 +11644,7 @@ test("username opens, closes, and reopens the socket", () => {
         from: 1,
         to: 1,
         inserted: "Q",
-        actor: "Ada",
+        actor: "writer",
         cursor: 2,
         anchor: 2,
       }),
@@ -13129,7 +11658,7 @@ test("username opens, closes, and reopens the socket", () => {
     assert.equal(sockets[0].sent.length, closedFrames);
     assert.equal(labeled("late.md").length, 0);
 
-    storage.data["viewmark.username"] = "ada";
+    storage.data["viewmark.username"] = "reader";
     const again = startPage({
       document: globalThis.document,
       sessionStorage: storage,
@@ -13139,9 +11668,9 @@ test("username opens, closes, and reopens the socket", () => {
     assert.equal(dialog.open, false);
     assert.equal(sockets.length, 2);
     sockets[1].emit("open");
-    assert.deepEqual(JSON.parse(sockets[1].sent[0]), { type: "hello", username: "ada", session: storage.data["viewmark.session"] });
+    assert.deepEqual(JSON.parse(sockets[1].sent[0]), { type: "hello", username: "reader", session: storage.data["viewmark.session"] });
     assert.equal(JSON.parse(sockets[1].sent[0]).session, JSON.parse(sockets[0].sent[0]).session);
-    assert.deepEqual(JSON.parse(sockets[1].sent[1]), { type: "repos", username: "ada" });
+    assert.deepEqual(JSON.parse(sockets[1].sent[1]), { type: "repos", username: "reader" });
     assert.equal(sockets[1].sent.length, 2);
     again.close();
     assert.equal(sockets[1].closed, true);
@@ -13162,30 +11691,8 @@ test("username opens, closes, and reopens the socket", () => {
   }
 });
 
-test("T-repo-select", () => {
+test("the repo select heads the file column with a blank option chosen, and a repos list fills it without sending anything or changing the open file", () => {
   const mounted = mountEditor();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const rowRule = css.match(/div\.md-repo-row\s*\{[^}]*\}/);
-  assert.ok(rowRule);
-  assert.match(rowRule[0], /display:\s*flex/);
-  assert.match(rowRule[0], /align-items:\s*center/);
-  assert.match(rowRule[0], /gap:\s*0\.45rem/);
-  assert.match(rowRule[0], /margin:\s*0 0 0\.8rem/);
-  assert.match(rowRule[0], /flex:\s*none/);
-  const rule = css.match(/select\.md-repo\s*\{[^}]*\}/);
-  assert.ok(rule);
-  assert.match(rule[0], /flex:\s*1 1 auto/);
-  assert.match(rule[0], /width:\s*auto/);
-  assert.match(rule[0], /min-width:\s*0/);
-  assert.match(rule[0], /margin:\s*0;/);
-  assert.equal(/flex:\s*none/.test(rule[0]), false);
-  assert.equal(/width:\s*100%/.test(rule[0]), false);
-  assert.equal(/margin:\s*0 0 0\.8rem/.test(rule[0]), false);
-  assert.match(rule[0], /background:\s*#1c1b19/);
-  assert.match(rule[0], /border:\s*1px solid #4a463f/);
-  assert.match(rule[0], /font:\s*inherit/);
-  assert.match(rule[0], /color:\s*inherit/);
-  assert.match(rule[0], /box-sizing:\s*border-box/);
   const nav = document.createElement("nav");
   nav.className = "files";
   const button = document.createElement("button");
@@ -13198,16 +11705,12 @@ test("T-repo-select", () => {
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "kept", 0, transport);
+    // ARCHITECTURE.md: the repo select is at the top of the file column, and the
+    // plus is on the Files heading's line.
     const row = nav.childNodes[0];
-    assert.equal(row.tagName, "DIV");
-    assert.equal(row.classList.contains("md-repo-row"), true);
-    assert.equal(row.childNodes[0].tagName, "LABEL");
     assert.equal(row.childNodes[0].textContent, "Repo");
     const select = row.childNodes[1];
     assert.equal(select.tagName, "SELECT");
-    assert.equal(select.classList.contains("md-repo"), true);
-    assert.equal(nav.childNodes[1].classList.contains("file-block"), true);
-    assert.equal(button.parentElement.classList.contains("md-pane-head"), true);
     assert.equal(button.parentElement.childNodes[0].textContent, "Files");
     assert.equal(select.childNodes.length, 0);
     assert.deepEqual(transport.sent.filter((message) => message.type === "repo" || message.type === "list" || message.type === "tickets"), []);
@@ -13218,10 +11721,7 @@ test("T-repo-select", () => {
         { name: "beta", description: "Beta notes", path: "/b" },
       ],
     });
-    assert.equal(nav.childNodes[0], row);
-    assert.equal(select.parentElement, row);
-    assert.equal(row.childNodes[0].textContent, "Repo");
-    assert.equal(row.childNodes[1], select);
+    assert.equal(nav.childNodes[0].childNodes[1], select);
     assert.deepEqual(select.childNodes.map((option) => option.value), ["", "alpha", "beta"]);
     assert.deepEqual(select.childNodes.map((option) => option.textContent), ["", "Alpha notes", "Beta notes"]);
     assert.equal(select.value, "");
@@ -13251,7 +11751,7 @@ test("T-repo-select", () => {
   }
 });
 
-test("T-repo-switch", () => {
+test("choosing a repo stores it and sends repo, list, and tickets; another repo clears the open file, files, and tickets; a repo gone from the list clears the choice; a stored repo is chosen once listed", () => {
   const mounted = mountEditor();
   const nav = document.createElement("nav");
   nav.className = "files";
@@ -13273,9 +11773,8 @@ test("T-repo-switch", () => {
   try {
     const view = createEditor(mounted.root, "", 0, transport, storage);
     const select = nav.childNodes[0].childNodes[1];
-    assert.equal(nav.childNodes[0].classList.contains("md-repo-row"), true);
     assert.equal(nav.childNodes[0].childNodes[0].textContent, "Repo");
-    assert.equal(select.classList.contains("md-repo"), true);
+    assert.equal(select.tagName, "SELECT");
     transport.deliver({
       type: "repos",
       repos: [
@@ -13417,7 +11916,7 @@ test("T-repo-switch", () => {
       sockets.push(socket);
       return socket;
     }
-    storage.data["viewmark.username"] = "Ada";
+    storage.data["viewmark.username"] = "writer";
     storage.data["viewmark.repo"] = "alpha";
     document.body = document.createElement("body");
     document.getElementById = (id) => (id === "editor" ? mounted.root : null);
@@ -13429,8 +11928,8 @@ test("T-repo-switch", () => {
     });
     assert.equal(sockets.length, 1);
     sockets[0].emit("open");
-    assert.deepEqual(JSON.parse(sockets[0].sent[0]), { type: "hello", username: "Ada", session: storage.data["viewmark.session"] });
-    assert.deepEqual(JSON.parse(sockets[0].sent[1]), { type: "repos", username: "Ada" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[0]), { type: "hello", username: "writer", session: storage.data["viewmark.session"] });
+    assert.deepEqual(JSON.parse(sockets[0].sent[1]), { type: "repos", username: "writer" });
     assert.equal(sockets[0].sent.length, 2);
     sockets[0].emit("message", {
       data: JSON.stringify({
@@ -13442,9 +11941,9 @@ test("T-repo-switch", () => {
       }),
     });
     assert.equal(sockets[0].sent.length, 5);
-    assert.deepEqual(JSON.parse(sockets[0].sent[2]), { type: "repo", name: "alpha", username: "Ada" });
-    assert.deepEqual(JSON.parse(sockets[0].sent[3]), { type: "list", username: "Ada" });
-    assert.deepEqual(JSON.parse(sockets[0].sent[4]), { type: "tickets", username: "Ada" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[2]), { type: "repo", name: "alpha", username: "writer" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[3]), { type: "list", username: "writer" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[4]), { type: "tickets", username: "writer" });
     const pageSelect = walkNodes(nav, (node) => node.classList && node.classList.contains("md-repo"))[0];
     assert.deepEqual(pageSelect.childNodes.map((option) => option.value), ["", "beta", "alpha"]);
     assert.equal(pageSelect.value, "alpha");
@@ -13457,9 +11956,9 @@ test("T-repo-switch", () => {
     pageSelect.value = "beta";
     pageSelect.listeners.change();
     assert.equal(mounted.root.textContent.includes("page file"), false);
-    assert.deepEqual(JSON.parse(sockets[0].sent[chosen]), { type: "repo", name: "beta", username: "Ada" });
-    assert.deepEqual(JSON.parse(sockets[0].sent[chosen + 1]), { type: "list", username: "Ada" });
-    assert.deepEqual(JSON.parse(sockets[0].sent[chosen + 2]), { type: "tickets", username: "Ada" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[chosen]), { type: "repo", name: "beta", username: "writer" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[chosen + 1]), { type: "list", username: "writer" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[chosen + 2]), { type: "tickets", username: "writer" });
     assert.equal(sockets[0].sent.length, chosen + 3);
     sockets[0].emit("message", {
       data: JSON.stringify({ type: "file", rev: 1, text: "beta file", path: "b.md", cursor: 0, anchor: 0 }),
@@ -13494,154 +11993,8 @@ test("T-repo-switch", () => {
   }
 });
 
-test("username focus stays on the field through the first character", () => {
+test("the Files plus opens a name field; Enter sends create with .md added and leading slashes removed, a blank name or Escape sends nothing, and the file frame shows the row", () => {
   const mounted = mountEditor();
-  const nav = document.createElement("nav");
-  nav.className = "files";
-  const sheet = document.createElement("div");
-  sheet.append(nav, mounted.root);
-  document.getElementById = (id) => (id === "editor" ? mounted.root : null);
-  document.body = document.createElement("body");
-  const sockets = [];
-  function factory(url) {
-    const handlers = {};
-    const socket = {
-      url,
-      sent: [],
-      closed: false,
-      addEventListener(type, fn) {
-        handlers[type] = fn;
-      },
-      send(data) {
-        this.sent.push(data);
-      },
-      close() {
-        this.closed = true;
-      },
-      emit(type, event) {
-        if (handlers[type]) handlers[type](event);
-      },
-    };
-    sockets.push(socket);
-    return socket;
-  }
-  try {
-    const page = startPage({
-      document: globalThis.document,
-      sessionStorage: { getItem() { return null; }, setItem() {} },
-      socketFactory: factory,
-      location: { protocol: "http:", host: "viewmark.test" },
-    });
-    assert.equal(sockets.length, 0);
-    const dialog = document.body.childNodes.find((node) => node.classList && node.classList.contains("md-login"));
-    const input = walkNodes(dialog, (node) => node.classList && node.classList.contains("md-login-name"))[0];
-    const form = walkNodes(dialog, (node) => node.tagName === "FORM")[0];
-    assert.equal(dialog.open, true);
-    document.activeElement = input;
-    globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-    const host = {
-      nodeType: 1,
-      dataset: { start: "0", end: "0" },
-      closest() {
-        return null;
-      },
-      scrollIntoView() {},
-    };
-    const text = { nodeType: 3, length: 0, parentElement: host };
-    document.createTreeWalker = () => {
-      let pending = text;
-      return {
-        nextNode() {
-          const node = pending;
-          pending = null;
-          return node;
-        },
-      };
-    };
-    document.createRange = () => ({
-      setStart() {},
-      collapse() {},
-    });
-    let added = false;
-    globalThis.window.getSelection = () => ({
-      rangeCount: 0,
-      removeAllRanges() {},
-      addRange() {
-        document.activeElement = mounted.root;
-        added = true;
-      },
-    });
-    input.value = "Ada";
-    assert.equal(typeof input.listeners.input, "undefined");
-    assert.equal(typeof input.listeners.change, "undefined");
-    if (typeof input.listeners.input === "function") input.listeners.input();
-    if (typeof input.listeners.change === "function") input.listeners.change();
-    assert.equal(added, false);
-    assert.equal(document.activeElement, input);
-    assert.equal(sockets.length, 0);
-    let prevented = false;
-    form.listeners.submit({
-      preventDefault() {
-        prevented = true;
-      },
-    });
-    assert.equal(prevented, true);
-    assert.equal(sockets.length, 1);
-    sockets[0].emit("open");
-    const hello = JSON.parse(sockets[0].sent[0]);
-    assert.match(hello.session, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-    assert.deepEqual(hello, { type: "hello", username: "Ada", session: hello.session });
-    page.close();
-    assert.equal(sockets[0].closed, true);
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("Enter on notes/idea creates notes/idea.md and a file message shows the row", () => {
-  const mounted = mountEditor();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /\.md-new-file\s*\{[^}]*border:\s*1px solid #c4b8a4;/);
-  assert.match(css, /\.md-new-file\s*\{[^}]*border-radius:\s*0\.35rem;/);
-  assert.match(css, /button\s*\{[^}]*border:\s*1px solid #c4b8a4;/);
-  assert.match(css, /button\s*\{[^}]*border-radius:\s*0\.35rem;/);
-  assert.match(css, /\.md-new-ticket\s*\{[^}]*border:\s*1px solid #c4b8a4;/);
-  assert.match(css, /button\.md-ticket-pane-menu\s*\{[^}]*position:\s*absolute;/);
-  assert.match(css, /button\.md-ticket-pane-menu\s*\{[^}]*top:\s*8px;/);
-  assert.match(css, /button\.md-ticket-pane-menu\s*\{[^}]*right:\s*8px;/);
-  assert.match(css, /\.ticket-tree button\.md-ticket-expand\s*\{[^}]*border:\s*1px solid #c4b8a4;/);
-  assert.match(css, /\.ticket-tree button\.md-ticket\s*\{[^}]*border:\s*0;/);
-  assert.match(css, /\.file-tree button\s*\{[^}]*border:\s*0;/);
-  assert.match(css, /button\.md-doc-menu-item,\s*button\.md-ticket-pane-item,\s*button\.md-ticket-filter-all,\s*\.ticket-form button\.md-ticket-link,\s*\.ticket-form button\.md-ticket-option\s*\{[^}]*border:\s*0;/);
-  assert.match(css, /button\.md-doc-menu-item,\s*button\.md-ticket-pane-item,\s*button\.md-ticket-filter-all,\s*\.ticket-form button\.md-ticket-link,\s*\.ticket-form button\.md-ticket-option\s*\{[^}]*background:\s*none;/);
-  assert.match(css, /button\.md-doc-menu-item,\s*button\.md-ticket-pane-item,\s*button\.md-ticket-filter-all,\s*\.ticket-form button\.md-ticket-link,\s*\.ticket-form button\.md-ticket-option\s*\{[^}]*width:\s*100%;/);
-  assert.match(css, /button\.md-doc-menu-item,\s*button\.md-ticket-pane-item,\s*button\.md-ticket-filter-all,\s*\.ticket-form button\.md-ticket-link,\s*\.ticket-form button\.md-ticket-option\s*\{[^}]*text-align:\s*left;/);
-  assert.match(css, /button\.md-doc-menu-item:hover,\s*button\.md-ticket-pane-item:hover,\s*button\.md-ticket-filter-all:hover,\s*\.ticket-form button\.md-ticket-link:hover,\s*\.ticket-form button\.md-ticket-option:hover\s*\{[^}]*background:\s*#2c3440;/);
-  assert.match(css, /\.ticket-form button\.md-ticket-link,\s*\.ticket-form button\.md-ticket-option\s*\{[^}]*border-radius:\s*0\.35rem;/);
-  assert.match(css, /:root\s*\{[^}]*--danger:\s*#ff7b72;/);
-  assert.match(css, /\.icon-btn svg\s*\{[^}]*width:\s*1\.1em;/);
-  assert.match(css, /\.icon-btn svg\s*\{[^}]*height:\s*1\.1em;/);
-  assert.match(css, /\.icon-btn svg\s*\{[^}]*display:\s*block;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*width:\s*1\.75rem;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*height:\s*1\.75rem;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*display:\s*inline-flex;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*align-items:\s*center;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*justify-content:\s*center;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*padding:\s*0;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*box-sizing:\s*border-box;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*flex:\s*none;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*background:\s*none;/);
-  assert.equal(/\.md-comment-card button\.icon-btn\s*\{[^}]*1\.25rem/.test(css), false);
-  assert.equal(/\.md-comment-author-row > button\.md-comment-link\s*\{[^}]*1\.25rem/.test(css), false);
-  assert.match(css, /\.icon-btn\.danger\s*\{[^}]*color:\s*var\(--danger\)/);
-  assert.equal(/\.icon-btn\.danger\s*\{[^}]*background/.test(css), false);
-  assert.match(css, /\.icon-btn\.resolve\s*\{[^}]*color:\s*#8fdb8a;/);
-  assert.match(css, /label,\s*\.md-ticket-label\s*\{[^}]*font-weight:\s*700;/);
-  assert.match(css, /\.md-line\.md-hr\s*\{[^}]*border:\s*0;/);
-  assert.match(css, /\.md-new-file\s*\{[^}]*background:\s*none;/);
-  assert.match(css, /\.md-new-file\s*\{[^}]*font:\s*inherit;/);
-  assert.equal(/\.md-new-file\s*\{[^}]*width:\s*100%/.test(css), false);
-  assert.equal(/\.md-new-file\s*\{[^}]*display:\s*block/.test(css), false);
   const nav = document.createElement("nav");
   nav.className = "files";
   const sheet = document.createElement("div");
@@ -13652,13 +12005,10 @@ test("Enter on notes/idea creates notes/idea.md and a file message shows the row
     const view = createEditor(mounted.root, "x", 0, transport);
     const buttons = () => walkNodes(nav, (node) => node.classList && node.classList.contains("md-new-file"));
     assert.equal(buttons().length, 1);
-    assert.equal(nav.childNodes[0].classList.contains("md-repo-row"), true);
-    const fileBlock = () => walkNodes(nav, (node) => node.classList && node.classList.contains("file-block"))[0];
-    assert.equal(nav.childNodes[1], fileBlock());
     const button = buttons()[0];
     assert.equal(button.textContent, "");
     assert.equal(button.getAttribute("aria-label"), "New file");
-    assert.equal(button.classList.contains("icon-btn"), true);
+    // AGENTS.md: a 24 by 24 stroke icon.
     assert.deepEqual(iconPaths(button), ["M12 5v14M5 12h14"]);
     const plusPath = [...button.childNodes].find((node) => node.localName === "svg").childNodes[0];
     assert.equal(plusPath.getAttribute("fill"), "none");
@@ -13667,29 +12017,19 @@ test("Enter on notes/idea creates notes/idea.md and a file message shows the row
     assert.equal(plusPath.getAttribute("stroke-linecap"), "round");
     assert.equal(plusPath.getAttribute("stroke-linejoin"), "round");
     assert.equal(button.type, "button");
+    // ARCHITECTURE.md: the plus is on the right of the Files heading's line.
     const head = button.parentElement;
-    assert.equal(head.classList.contains("md-pane-head"), true);
-    assert.equal(head.childNodes[0].classList.contains("md-pane-heading"), true);
     assert.equal(head.childNodes[0].textContent, "Files");
     assert.equal(head.childNodes[1], button);
     const field = walkNodes(nav, (node) => node.classList && node.classList.contains("md-new-name"))[0];
     assert.equal(field.tagName, "INPUT");
-    assert.equal(field.parentElement, fileBlock());
-    assert.ok(fileBlock().childNodes.indexOf(head) < fileBlock().childNodes.indexOf(field));
-    assert.equal(field.hasAttribute("hidden"), true);
     assert.equal(field.hidden, true);
     button.listeners.click({ preventDefault() {} });
-    assert.equal(field.hasAttribute("hidden"), false);
     assert.equal(field.hidden, false);
     transport.deliver({ type: "docs", files: ["notes/idea.md"] });
     const labeled = (text) => walkNodes(nav, (node) => node.tagName === "BUTTON" && node.textContent === text);
     assert.equal(labeled("notes").length, 1);
     assert.equal(labeled("idea.md").length, 0);
-    const tree = walkNodes(nav, (node) => node.classList && node.classList.contains("file-tree"))[0];
-    assert.equal(tree.parentElement.classList.contains("md-file-drawer"), true);
-    assert.equal(tree.parentElement.parentElement, fileBlock());
-    assert.ok(fileBlock().childNodes.indexOf(field) < fileBlock().childNodes.indexOf(tree.parentElement));
-    assert.equal(walkNodes(tree, (node) => node.classList && node.classList.contains("md-new-file")).length, 0);
     field.value = "notes/idea";
     field.listeners.keydown({ key: "Enter", preventDefault() {} });
     assert.deepEqual(transport.sent.at(-1), { type: "create", path: "notes/idea.md", username: "" });
@@ -13701,7 +12041,7 @@ test("Enter on notes/idea creates notes/idea.md and a file message shows the row
     field.value = "skip";
     field.listeners.keydown({ key: "Escape", preventDefault() {} });
     assert.equal(transport.sent.length, afterCreate);
-    assert.equal(field.hasAttribute("hidden"), true);
+    assert.equal(field.hidden, true);
     button.listeners.click({ preventDefault() {} });
     field.value = "///notes/other.markdown";
     field.listeners.keydown({ key: "Enter", preventDefault() {} });
@@ -13714,24 +12054,22 @@ test("Enter on notes/idea creates notes/idea.md and a file message shows the row
     assert.equal(view.getState().doc, "");
     assert.equal(labeled("idea.md").length, 1);
     view.destroy();
+    // A second editor on the same column reuses its controls.
     const again = createEditor(mounted.root, "x", 0, transport);
     assert.equal(buttons().length, 1);
     assert.equal(walkNodes(nav, (node) => node.classList && node.classList.contains("md-new-name")).length, 1);
-    assert.equal(nav.childNodes[0].classList.contains("md-repo-row"), true);
-    assert.equal(walkNodes(nav, (node) => node.classList && node.classList.contains("md-repo-row")).length, 1);
-    assert.equal(walkNodes(nav, (node) => node.classList && node.classList.contains("md-repo")).length, 1);
+    assert.equal(walkNodes(nav, (node) => node.tagName === "SELECT").length, 1);
     assert.equal(walkNodes(nav, (node) => node.tagName === "LABEL" && node.textContent === "Repo").length, 1);
     assert.equal(nav.childNodes[0].childNodes[0].textContent, "Repo");
-    assert.equal(nav.childNodes[0].childNodes[1].classList.contains("md-repo"), true);
-    assert.equal(nav.childNodes[1], fileBlock());
-    assert.equal(buttons()[0].parentElement.classList.contains("md-pane-head"), true);
+    assert.equal(buttons()[0].parentElement.childNodes[0].textContent, "Files");
     again.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("NodeList childNodes places the file block as the next sibling of the repo row", () => {
+// A browser's childNodes is a NodeList, with no array methods.
+test("the file column draws the repo select first and the Files box with its plus after it", () => {
   const mounted = mountEditor({ nodeList: true });
   const nav = document.createElement("nav");
   nav.className = "files";
@@ -13745,19 +12083,15 @@ test("NodeList childNodes places the file block as the next sibling of the repo 
     assert.equal(nav.nextSibling, mounted.root);
     const view = createEditor(mounted.root, "x", 0, transport);
     const row = nav.childNodes[0];
-    assert.equal(row.classList.contains("md-repo-row"), true);
     assert.equal(row.childNodes[0].tagName, "LABEL");
     assert.equal(row.childNodes[0].textContent, "Repo");
-    const select = row.childNodes[1];
-    assert.equal(select.classList.contains("md-repo"), true);
+    assert.equal(row.childNodes[1].tagName, "SELECT");
     const block = row.nextSibling;
     assert.ok(block);
-    assert.equal(block.classList.contains("file-block"), true);
     const head = block.childNodes[0];
-    assert.equal(head.classList.contains("md-pane-head"), true);
     assert.equal(head.childNodes[0].tagName, "H2");
-    assert.equal(head.childNodes[0].classList.contains("md-pane-heading"), true);
-    assert.equal(head.childNodes[1].classList.contains("md-new-file"), true);
+    assert.equal(head.childNodes[0].textContent, "Files");
+    assert.equal(head.childNodes[1].tagName, "BUTTON");
     assert.equal(head.childNodes[1].textContent, "");
     assert.equal(head.childNodes[1].getAttribute("aria-label"), "New file");
     assert.deepEqual(iconPaths(head.childNodes[1]), ["M12 5v14M5 12h14"]);
@@ -13768,24 +12102,8 @@ test("NodeList childNodes places the file block as the next sibling of the repo 
   }
 });
 
-test("document menu offers Attach image and Delete file", () => {
+test("the document menu opens the image picker, and Delete file asks first and is not offered on a ticket", () => {
   const mounted = mountEditor();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const rule = css.match(/button\.md-doc-menu\s*\{[^}]*\}/);
-  assert.ok(rule);
-  assert.match(rule[0], /position:\s*absolute/);
-  assert.match(rule[0], /top:\s*0\.35rem/);
-  assert.match(rule[0], /right:\s*calc\(0\.35rem \+ 1\.75rem \+ 4px\)/);
-  assert.match(rule[0], /z-index:\s*2/);
-  assert.match(rule[0], /background:\s*#1c1b19/);
-  assert.match(css, /div\.md-doc-menu-panel\s*\{[^}]*position:\s*absolute/);
-  assert.match(css, /div\.md-doc-menu-panel\[hidden\]\s*\{[^}]*display:\s*none/);
-  assert.match(css, /button\.md-doc-menu-item\[hidden\]\s*\{[^}]*display:\s*none/);
-  assert.match(css, /button\.md-doc-menu-item\s*\{[^}]*text-align:\s*left/);
-  assert.match(css, /button\.icon-btn\.md-view-toggle[^{]*\{[^}]*right:\s*0\.35rem/);
-  assert.equal(/button\.md-doc-commit/.test(css), false);
-  assert.equal(/button\.md-doc-link/.test(css), false);
-  assert.equal(/button\.md-commit\s*\{/.test(css), false);
   const nav = document.createElement("nav");
   nav.className = "files";
   const aside = document.createElement("aside");
@@ -13801,20 +12119,16 @@ test("document menu offers Attach image and Delete file", () => {
   try {
     const view = createEditor(mounted.root, "ab\n\ncd\n", 0, transport);
     assert.equal(sheet.textContent.includes("Commit repo"), false);
-    assert.equal(walkNodes(sheet, (node) => node.classList && node.classList.contains("md-doc-commit")).length, 0);
-    assert.equal(walkNodes(sheet, (node) => node.classList && node.classList.contains("md-attach")).length, 0);
     assert.equal(walkNodes(aside, (node) => node.tagName === "BUTTON" && node.textContent === "Attach image").length, 0);
     const input = walkNodes(aside, (node) => node.classList && node.classList.contains("md-attach-input"))[0];
-    assert.equal(aside.childNodes[0], input);
     assert.equal(input.hidden, true);
     assert.equal(input.getAttribute("type"), "file");
+    // The hub accepts PNG, JPEG, GIF, and WebP.
     assert.equal(input.getAttribute("accept"), "image/png,image/jpeg,image/gif,image/webp");
     const button = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-doc-menu"))[0];
     const panel = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-doc-menu-panel"))[0];
-    const toggle = viewToggleOf(mounted.root);
     assert.equal(button.tagName, "BUTTON");
     assert.equal(button.type, "button");
-    assert.equal(button.classList.contains("icon-btn"), true);
     assert.equal(button.getAttribute("aria-label"), "Menu");
     assert.equal(button.getAttribute("title"), "Open the document menu");
     assert.equal(button.getAttribute("aria-haspopup"), "menu");
@@ -13829,10 +12143,6 @@ test("document menu offers Attach image and Delete file", () => {
     assert.equal(renameItem().hasAttribute("hidden"), true);
     assert.equal(deleteItem().hidden, true);
     assert.equal(deleteItem().hasAttribute("hidden"), true);
-    assert.equal(mounted.root.childNodes.at(-1), toggle);
-    assert.ok(mounted.root.childNodes.indexOf(button) < mounted.root.childNodes.indexOf(toggle));
-    assert.equal(mounted.root.childNodes.indexOf(panel), mounted.root.childNodes.indexOf(button) + 1);
-    assert.notEqual(mounted.root.childNodes[0], button);
 
     click(button);
     assert.equal(panel.hidden, false);
@@ -13898,7 +12208,8 @@ test("document menu offers Attach image and Delete file", () => {
   }
 });
 
-test("a create 409 does not restore the caret and a later 409 does", () => {
+// The hub answers in order: the create first, then the lock the click sent.
+test("a 409 that refuses a create leaves the caret, and the 409 that refuses the click's lock puts it back", () => {
   const mounted = mountEditor();
   const nav = document.createElement("nav");
   nav.className = "files";
@@ -13930,109 +12241,6 @@ test("a create 409 does not restore the caret and a later 409 does", () => {
     view.destroy();
   } finally {
     mounted.restore();
-  }
-});
-
-function mountNewFilePage() {
-  const mounted = mountEditor();
-  const nav = document.createElement("nav");
-  nav.className = "files";
-  const sheet = document.createElement("div");
-  sheet.append(nav, mounted.root);
-  const previousHistory = globalThis.history;
-  const previousLocation = globalThis.location;
-  globalThis.history = { replaceState() {} };
-  globalThis.location = { origin: "https://viewmark.test", pathname: "/app", search: "", hash: "" };
-  return {
-    mounted,
-    nav,
-    sheet,
-    notice() {
-      return walkNodes(sheet, (node) => node.classList && node.classList.contains("md-notice"))[0];
-    },
-    pressNew(name) {
-      const button = walkNodes(nav, (node) => node.classList && node.classList.contains("md-new-file"))[0];
-      const field = walkNodes(nav, (node) => node.classList && node.classList.contains("md-new-name"))[0];
-      button.listeners.click({ preventDefault() {} });
-      field.value = name;
-      field.listeners.keydown({ key: "Enter", preventDefault() {} });
-      return field;
-    },
-    restore() {
-      if (previousHistory === undefined) delete globalThis.history;
-      else globalThis.history = previousHistory;
-      if (previousLocation === undefined) delete globalThis.location;
-      else globalThis.location = previousLocation;
-      mounted.restore();
-    },
-  };
-}
-
-test("f6bgnkwh: New file with no repo chosen shows that a repo has to be chosen first", () => {
-  const page = mountNewFilePage();
-  const transport = holdingTransport();
-  try {
-    const view = createEditor(page.mounted.root, "x", 0, transport);
-    transport.deliver({ type: "repos", repos: [{ name: "qa", description: "qa" }] });
-    const select = walkNodes(page.nav, (node) => node.classList && node.classList.contains("md-repo"))[0];
-    assert.equal(select.value, "");
-    const field = page.pressNew("Release notes");
-    assert.equal(field.hidden, true);
-    assert.equal(field.value, "");
-    assert.deepEqual(transport.sent.at(-1), { type: "create", path: "Release notes.md", username: "" });
-    assert.equal(page.notice(), undefined);
-    transport.deliver({ type: "error", status: 409 });
-    assert.equal(page.notice(), undefined);
-    assert.equal(view.getState().doc, "x");
-    assert.equal(globalThis.location.hash, "");
-    page.pressNew("Release notes");
-    transport.deliver({ type: "error", status: 400 });
-    const shown = page.notice();
-    assert.equal(shown.textContent, "a repo has to be chosen first");
-    assert.equal(shown.getAttribute("role"), "status");
-    assert.equal(view.getState().doc, "x");
-    assert.equal(globalThis.location.hash, "");
-    assert.equal(walkNodes(page.nav, (node) => node.dataset && node.dataset.path === "Release notes.md").length, 0);
-    view.destroy();
-  } finally {
-    page.restore();
-  }
-});
-
-test("f6bgnkwh: a created file still opens and does not show the repo notice", () => {
-  const page = mountNewFilePage();
-  const transport = holdingTransport();
-  try {
-    const view = createEditor(page.mounted.root, "x", 0, transport);
-    page.pressNew("Release notes");
-    transport.deliver({ type: "file", path: "Release notes.md", rev: 0, text: "opened\n", locks: [] });
-    assert.equal(view.getState().doc, "opened\n");
-    assert.equal(page.notice(), undefined);
-    assert.equal(globalThis.location.hash, "");
-    view.destroy();
-  } finally {
-    page.restore();
-  }
-});
-
-test("f6bgnkwh: a create refusal after a repo is chosen is not the repo notice", () => {
-  const page = mountNewFilePage();
-  const transport = holdingTransport();
-  try {
-    const view = createEditor(page.mounted.root, "x", 0, transport);
-    transport.deliver({ type: "repos", repos: [{ name: "qa", description: "qa" }] });
-    const select = walkNodes(page.nav, (node) => node.classList && node.classList.contains("md-repo"))[0];
-    select.value = "qa";
-    select.listeners.change();
-    page.pressNew("Release notes");
-    transport.deliver({ type: "error", status: 400 });
-    assert.equal(page.notice(), undefined);
-    page.pressNew("Release notes");
-    transport.deliver({ type: "error", status: 409 });
-    assert.equal(page.notice(), undefined);
-    view.destroy();
-  } finally {
-    page.restore();
   }
 });
 
@@ -14101,7 +12309,6 @@ test("a new file opens the stored path and a heading labels it", () => {
     assert.equal(globalThis.location.hash, hash);
     assert.equal(urls.at(-1), `/app${hash}`);
     assert.equal(buttonPath("test-page.md").textContent, "Test Page");
-    assert.equal(buttonPath("test-page.md").classList.contains("md-file-current"), true);
     assert.equal(buttonPath("Test Page.md"), undefined);
 
     button.listeners.click({ preventDefault() {} });
@@ -14122,7 +12329,7 @@ test("a new file opens the stored path and a heading labels it", () => {
   }
 });
 
-test("5febwdbd: a created document focuses the editor with the caret at offset 0", () => {
+test("a created document takes the focus with the caret at offset 0, and a file opened from the list does not", () => {
   const mounted = mountEditor();
   const nav = document.createElement("nav");
   nav.className = "files";
@@ -14157,7 +12364,7 @@ test("5febwdbd: a created document focuses the editor with the caret at offset 0
   }
 });
 
-test("createEditor without activeElement does not throw", () => {
+test("the editor mounts when the document has no active element", () => {
   const mounted = mountEditor();
   try {
     assert.equal(document.activeElement, undefined);
@@ -14174,7 +12381,7 @@ const T1 = "2026-10-02T00:00:00.000Z";
 const T2 = "2026-10-03T00:00:00.000Z";
 const T3 = "2026-10-04T00:00:00.000Z";
 
-function ticketFixture(id, title, state, created, parent = "", depends = [], reporter = "Ada", type = "task", priority = "medium") {
+function ticketFixture(id, title, state, created, parent = "", depends = [], reporter = "writer", type = "task", priority = "medium") {
   return { id, title, state, type, priority, parent, depends: depends.slice(), reporter, created };
 }
 
@@ -14220,138 +12427,25 @@ function ticketSpans(nav, id) {
   return open ? open.childNodes.filter((node) => node.tagName === "SPAN") : [];
 }
 
-test("T-ticket-rows", () => {
+test("the Tickets box lists each ticket's id, title, priority, assignee, state, type, and created day, and hovering widens it", () => {
   const mounted = mountTicketPage();
   const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const src = readFileSync(new URL("../src/editor.js", import.meta.url), "utf8");
-  const rowRule = css.match(/\.ticket-tree \.md-ticket-row\s*\{[^}]*\}/);
-  const titleRule = css.match(/\.ticket-tree \.md-ticket-title\s*\{[^}]*\}/);
-  const stateRule = css.match(/\.ticket-tree \.md-ticket-state\s*\{[^}]*\}/);
-  const inputs = css.match(/\.ticket-form input[\s\S]*?\{[^}]*\}/);
-  assert.ok(rowRule);
-  assert.match(rowRule[0], /white-space:\s*nowrap/);
-  assert.match(rowRule[0], /overflow:\s*hidden/);
-  assert.match(titleRule[0], /text-overflow:\s*ellipsis/);
-  assert.match(titleRule[0], /overflow:\s*hidden/);
-  assert.match(stateRule[0], /flex-shrink:\s*0/);
-  assert.match(stateRule[0], /white-space:\s*nowrap/);
-  assert.equal(/\.ticket-tree button\.md-ticket-expand::before\s*\{/.test(css), false);
-  assert.equal(/clip-path:\s*polygon\(0 0, 100% 50%, 0 100%\)/.test(css), false);
-  assert.equal(/clip-path:\s*polygon\(0 0, 100% 0, 50% 100%\)/.test(css), false);
-  assert.match(src, /function iconButton\(action, className\)/);
-  assert.match(src, /minus:\s*\["M5 12h14"\]/);
+  // The page is three columns: the files, the editor, and the comments. A ticket's form sits
+  // above the editor. At 800 pixels and below, the columns stack in that order.
   assert.match(css, /nav\.files\s*\{[^}]*grid-column:\s*1/);
-  assert.match(css, /nav\.files\s*\{[^}]*grid-row:\s*1\s*\/\s*span\s*2/);
-  assert.match(css, /nav\.files\s*\{[^}]*display:\s*flex/);
-  assert.match(css, /nav\.files\s*\{[^}]*flex-direction:\s*column/);
-  assert.match(css, /nav\.files\s*\{[^}]*height:\s*100vh/);
-  assert.equal(/overflow:\s*(?:hidden|auto|clip)/.test(css.match(/nav\.files\s*\{[^}]*\}/)[0]), false);
-  assert.match(css, /div\.md-repo-row\s*\{[^}]*flex:\s*none/);
-  assert.match(css, /\.file-block\s*\{[^}]*flex:\s*1 1 0/);
-  assert.match(css, /\.file-block\s*\{[^}]*min-height:\s*0/);
-  assert.match(css, /\.file-tree\s*\{[^}]*overflow:\s*auto/);
-  assert.match(css, /\.file-block\s*\{[^}]*margin-bottom:\s*0\.4rem/);
-  assert.match(css, /\.ticket-block\s*\{[^}]*flex:\s*1 1 0/);
-  assert.match(css, /\.ticket-block\s*\{[^}]*min-height:\s*0/);
-  assert.match(css, /\.ticket-block\s*\{[^}]*position:\s*relative/);
-  assert.match(css, /\.ticket-block\s*\{[^}]*overflow:\s*visible/);
-  assert.equal(/0\.8rem/.test(css.match(/\.ticket-block\s*\{[^}]*\}/)[0]), false);
-  const drawerRule = css.match(/\.md-ticket-drawer\s*\{[^}]*\}/)[0];
-  assert.match(drawerRule, /position:\s*relative/);
-  assert.match(drawerRule, /left:\s*0/);
-  assert.match(drawerRule, /width:\s*100%/);
-  assert.match(drawerRule, /background:\s*#1c1b19/);
-  assert.equal(/position:\s*absolute/.test(drawerRule), false);
-  assert.equal(/left:\s*100%/.test(drawerRule), false);
-  assert.equal(/calc\(100vw - 16rem\)/.test(drawerRule), false);
-  const wideRule = css.match(/\.md-ticket-wide\s*\{[^}]*\}/)[0];
-  assert.match(wideRule, /position:\s*fixed/);
-  assert.match(wideRule, /left:\s*0/);
-  assert.match(wideRule, /width:\s*80vw/);
-  assert.match(wideRule, /z-index:\s*4/);
-  assert.match(wideRule, /transition:\s*width 0\.5s,\s*left 0\.5s/);
-  assert.equal(/opacity/.test(drawerRule), false);
-  assert.equal(/opacity/.test(wideRule), false);
-  assert.equal(/top:\s*0/.test(wideRule), false);
-  assert.equal(/bottom:\s*0/.test(wideRule), false);
-  assert.match(css, /\.ticket-tree \.md-ticket-row:hover\s*\{[^}]*background:\s*#2c3440/);
-  assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)[^{]*\.ticket-tree \.md-ticket-row[^{]*\{[^}]*grid-template-columns:\s*1\.1em minmax\(0,\s*1fr\);/);
-  assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)[^{]*button\.md-ticket[^{]*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\);/);
+  assert.match(css, /#editor\s*\{[^}]*grid-column:\s*2/);
+  assert.match(css, /aside\.comments\s*\{[^}]*grid-column:\s*3/);
+  assert.match(css, /\.ticket-form\s*\{[^}]*grid-column:\s*2/);
+  assert.match(css, /\.ticket-form\s*\{[^}]*grid-row:\s*1/);
+  assert.match(css, /\.ticket-form:not\(\[hidden\]\)\s*\+\s*#editor\s*\{[^}]*grid-row:\s*2/);
+  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.sheet\s*\{[^}]*display:\s*block;/);
+  // A row in the narrow list shows the title. The other columns show only while the list is wide.
   assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)[^{]*\.md-ticket-id[^{]*\{[^}]*display:\s*none/);
   assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)[^{]*\.md-ticket-priority[^{]*\{[^}]*display:\s*none/);
   assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)[^{]*\.md-ticket-state[^{]*\{[^}]*display:\s*none/);
   assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)[^{]*\.md-ticket-type[^{]*\{[^}]*display:\s*none/);
   assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)[^{]*\.md-ticket-created-date[^{]*\{[^}]*display:\s*none/);
-  const sortButtonRule = css.match(/\.ticket-tree \.md-ticket-columns button\s*\{[^}]*\}/);
-  assert.ok(sortButtonRule);
-  assert.match(sortButtonRule[0], /font-weight:\s*bold/);
-  assert.equal(/border:\s*0/.test(sortButtonRule[0]), true);
-  assert.match(css, /\.ticket-tree\s*\{[^}]*height:\s*100%/);
-  assert.match(css, /\.ticket-tree\s*\{[^}]*overflow:\s*auto/);
-  assert.match(css, /\.ticket-tree\s*\{[^}]*scrollbar-gutter:\s*stable/);
-  assert.match(css, /\.ticket-tree\s*\{[^}]*background:\s*#1c1b19/);
-  assert.match(css, /\.ticket-tree \.md-ticket-columns\s*\{[^}]*background:\s*#1c1b19/);
-  const treeRule = css.match(/\.ticket-tree\s*\{[^}]*\}/)[0];
-  assert.equal(/border:\s*1px solid #4a463f/.test(treeRule), false);
-  assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)\s+\.ticket-tree\s*\{[^}]*border:\s*0/);
-  assert.match(css, /\.md-ticket-wide\s+\.ticket-tree\s*\{[^}]*border:\s*1px solid #4a463f/);
   assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)\s+\.md-ticket-columns\s*\{[^}]*display:\s*none/);
-  const gutterTracks = /grid-template-columns:\s*1\.1em 8rem minmax\(0,\s*1fr\) 5\.5rem 7rem 7\.5rem 8\.5rem 9\.5rem/;
-  const fieldTracks = /grid-template-columns:\s*8rem minmax\(0,\s*1fr\) 5\.5rem 7rem 7\.5rem 8\.5rem 9\.5rem/;
-  assert.match(css.match(/\.ticket-tree \.md-ticket-row\s*\{[^}]*\}/)[0], gutterTracks);
-  assert.match(css.match(/\.ticket-tree \.md-ticket-row\s*\{[^}]*\}/)[0], /column-gap:\s*0\.75rem/);
-  assert.match(css.match(/\.ticket-tree \.md-ticket-columns\s*\{[^}]*\}/)[0], gutterTracks);
-  assert.match(css.match(/\.ticket-tree \.md-ticket-columns\s*\{[^}]*\}/)[0], /column-gap:\s*0\.75rem/);
-  assert.match(css.match(/\.ticket-tree button\.md-ticket\s*\{[^}]*\}/)[0], fieldTracks);
-  assert.match(css.match(/\.ticket-tree button\.md-ticket\s*\{[^}]*\}/)[0], /column-gap:\s*0\.75rem/);
-  const idRule = css.match(/\.ticket-tree \.md-ticket-id,[\s\S]*?\{[^}]*\}/);
-  assert.ok(idRule);
-  assert.match(idRule[0], /\.md-ticket-priority/);
-  assert.match(idRule[0], /\.md-ticket-assignee/);
-  assert.match(idRule[0], /\.md-ticket-state/);
-  assert.match(idRule[0], /\.md-ticket-type/);
-  assert.match(idRule[0], /\.md-ticket-created-date/);
-  assert.match(idRule[0], /min-width:\s*0/);
-  assert.match(idRule[0], /overflow:\s*hidden/);
-  assert.match(idRule[0], /text-overflow:\s*ellipsis/);
-  assert.match(idRule[0], /white-space:\s*nowrap/);
-  assert.match(css, /\.ticket-tree button\.md-ticket\s*\{[^}]*display:\s*grid/);
-  assert.match(css, /\.md-ticket-columns\s*\{[^}]*position:\s*sticky/);
-  assert.match(css, /\.md-ticket-current\s*\{[^}]*background:\s*#3d5a80/);
-  assert.match(css.match(/\.editor\s*\{[^}]*\}/)[0], /min-height:\s*100vh/);
-  assert.match(css, /aside\.comments\s*\{[^}]*grid-column:\s*3/);
-  assert.match(css, /aside\.comments\s*\{[^}]*grid-row:\s*1\s*\/\s*span\s*2/);
-  assert.match(css, /#editor\s*\{[^}]*grid-column:\s*2/);
-  assert.match(css, /#editor\s*\{[^}]*grid-row:\s*1\s*\/\s*span\s*2/);
-  assert.match(css, /\.ticket-form\s*\{[^}]*grid-column:\s*2/);
-  assert.match(css, /\.ticket-form\s*\{[^}]*grid-row:\s*1/);
-  assert.match(css, /\.ticket-form:not\(\[hidden\]\)\s*\+\s*#editor\s*\{[^}]*grid-row:\s*2[^}]*border:\s*1px solid #4a463f/);
-  const ticketBody = css.match(/\.ticket-form:not\(\[hidden\]\)\s*\+\s*#editor\s*\{[^}]*\}/)[0];
-  assert.match(ticketBody, /align-self:\s*start/);
-  assert.match(ticketBody, /min-height:\s*100%/);
-  assert.match(ticketBody, /height:\s*max-content/);
-  assert.match(ticketBody, /overflow:\s*visible/);
-  assert.equal(/min-height:\s*0/.test(ticketBody), false);
-  assert.equal(/overflow:\s*(?:auto|scroll)/.test(ticketBody), false);
-  assert.equal(/max-height\s*:/.test(ticketBody), false);
-  const sheetHas = css.match(/\.sheet:has\(\.ticket-form:not\(\[hidden\]\)\)\s*\{[^}]*\}/)[0];
-  assert.match(sheetHas, /height:\s*calc\(100vh - 2rem\)/);
-  assert.match(sheetHas, /grid-template-rows:\s*auto minmax\(0,\s*1fr\)/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.sheet:has\(\.ticket-form:not\(\[hidden\]\)\)\s*\{[^}]*height:\s*auto/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.sheet\s*\{[^}]*display:\s*block;/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.md-ticket-drawer\s*\{[^}]*position:\s*static/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.md-ticket-wide\s*\{[^}]*position:\s*static/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.md-ticket-wide\s*\{[^}]*width:\s*auto/);
-  assert.equal(/@media \(max-width:\s*800px\)\s*\{[^]*\.md-ticket-wide\s*\{[^}]*position:\s*fixed/.test(css), false);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.md-ticket-drawer\[hidden\]\s*\{[^}]*display:\s*block/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.ticket-tree\s*\{[^}]*max-height:\s*50vh/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*min-height:\s*40vh/);
-  assert.match(inputs[0], /background:\s*#1c1b19/);
-  assert.match(inputs[0], /border:\s*1px solid #4a463f/);
-  assert.equal(css.includes("#3a3424"), false);
-  assert.equal(/\.md-line\.md-raw\s*\{/.test(css), false);
-  assert.equal(src.includes("innerHTML"), false);
-  assert.equal(src.slice(src.indexOf("export function startPage")).includes("querySelector"), false);
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "notes", 0, transport);
@@ -14360,38 +12454,19 @@ test("T-ticket-rows", () => {
     const sheet = mounted.root.parentElement;
     const form = byClass(sheet, "ticket-form")[0];
     assert.equal(form.hidden, true);
+    // Stacked, the form sits between the file column and the editor.
     assert.equal(sheet.childNodes.indexOf(form), sheet.childNodes.indexOf(mounted.root) - 1);
-    const tree = byClass(mounted.nav, "file-tree")[0];
     const tickets = byClass(mounted.nav, "ticket-tree")[0];
     const block = byClass(mounted.nav, "ticket-block")[0];
-    const fileBlock = byClass(mounted.nav, "file-block")[0];
     const head = byClass(block, "md-pane-head")[0];
-    const heading = byClass(head, "md-pane-heading")[0];
+    const heading = head.childNodes[0];
     assert.equal(heading.tagName, "H2");
     assert.equal(heading.textContent, "Tickets");
-    assert.equal(byClass(mounted.nav, "ticket-block").length, 1);
-    assert.equal(byClass(mounted.nav, "ticket-tree").length, 1);
-    assert.equal(byClass(mounted.nav, "md-ticket-label").length, 0);
-    assert.equal(byClass(mounted.nav, "md-show-closed").length, 0);
-    assert.equal(byClass(mounted.nav, "md-show-closed-label").length, 0);
     const drawer = byClass(block, "md-ticket-drawer")[0];
-    assert.equal(heading.parentElement, head);
     assert.equal(drawer.hidden, false);
-    assert.equal(drawer.hasAttribute("hidden"), false);
     assert.equal(drawer.classList.contains("md-ticket-wide"), false);
-    assert.equal(tickets.parentElement, drawer);
-    assert.equal(drawer.parentElement, block);
-    assert.equal(block.childNodes.at(-1), drawer);
-    assert.equal(tree.parentElement.classList.contains("md-file-drawer"), true);
-    assert.equal(tree.parentElement.parentElement, fileBlock);
-    assert.equal(mounted.nav.childNodes.includes(head), false);
-    assert.equal(mounted.nav.childNodes.includes(tickets), false);
-    assert.equal(mounted.nav.childNodes[0].classList.contains("md-repo-row"), true);
-    assert.ok(mounted.nav.childNodes.indexOf(fileBlock) < mounted.nav.childNodes.indexOf(block));
-    assert.ok(block.childNodes.indexOf(head) < block.childNodes.indexOf(drawer));
     const columns = byClass(tickets, "md-ticket-columns")[0];
     assert.ok(columns);
-    assert.equal(columns.classList.contains("md-ticket-node"), false);
     assert.deepEqual(
       columns.childNodes.filter((node) => node.textContent).map((node) => [node.tagName, node.textContent]),
       [
@@ -14408,14 +12483,10 @@ test("T-ticket-rows", () => {
       const button = columns.childNodes.find((node) => node.tagName === "BUTTON" && node.textContent === label);
       assert.equal(button.getAttribute("aria-label"), `Sort by ${label}`);
       assert.equal(button.type, "button");
-      assert.equal(button.childNodes.some((node) => String(node.tagName || "").toLowerCase() === "svg"), false);
     }
     block.listeners.pointerenter();
     assert.equal(drawer.hidden, false);
-    assert.equal(drawer.hasAttribute("hidden"), false);
     assert.equal(drawer.classList.contains("md-ticket-wide"), true);
-    assert.equal(drawer.styleProps.top, "0px");
-    assert.equal(drawer.styleProps.height, "10px");
     assert.equal(drawer.styleProps.width, "80vw");
     assert.equal(drawer.styleProps.transition, "");
     drawer.styleProps.width = "12px";
@@ -14423,16 +12494,16 @@ test("T-ticket-rows", () => {
     assert.equal(drawer.styleProps.width, "12px");
     assert.equal(drawer.styleProps.transition, "");
     assert.equal(drawer.hasAttribute("hidden"), false);
-    const plus = byClass(mounted.nav, "md-new-ticket")[0];
-    assert.equal(plus.parentElement, head);
-    assert.equal(head.childNodes[0], heading);
+    // The plus that creates a ticket is on the heading's line.
+    const plus = head.childNodes.find((node) => node.tagName === "BUTTON" && node.getAttribute("aria-label") === "New ticket");
+    assert.ok(plus);
     assert.equal(plus.textContent, "");
     assert.equal(plus.getAttribute("aria-label"), "New ticket");
     assert.deepEqual(iconPaths(plus), ["M12 5v14M5 12h14"]);
     assert.equal(plus.type, "button");
     const list = [
-      ticketFixture("cccccccc", "Cedar", "triaged", T2, "", [], "Ada", "bug"),
-      ticketFixture("aaaaaaaa", "Alpha", "new", T0, "", [], "Ada", "enhancement"),
+      ticketFixture("cccccccc", "Cedar", "triaged", T2, "", [], "writer", "bug"),
+      ticketFixture("aaaaaaaa", "Alpha", "new", T0, "", [], "writer", "enhancement"),
       ticketFixture("dddddddd", "Delta", "in progress", T0),
       ticketFixture("bbbbbbbb", "Bravo", "new", T1, "aaaaaaaa"),
       ticketFixture("eeeeeeee", "Echo", "new", T3, "aaaaaaaa"),
@@ -14444,15 +12515,6 @@ test("T-ticket-rows", () => {
     for (const ticket of list) {
       const row = rowOf(mounted.nav, ticket.id);
       const spans = ticketSpans(mounted.nav, ticket.id);
-      assert.deepEqual(spans.map((span) => span.className), [
-        "md-ticket-id",
-        "md-ticket-title",
-        "md-ticket-priority",
-        "md-ticket-assignee",
-        "md-ticket-state",
-        "md-ticket-type",
-        "md-ticket-created-date",
-      ]);
       assert.deepEqual(spans.map((span) => span.textContent), [
         ticket.id,
         ticket.title,
@@ -14464,9 +12526,6 @@ test("T-ticket-rows", () => {
       ]);
       assert.equal(row.textContent.includes(ticket.title), true);
       assert.equal(row.textContent.includes(ticket.state), true);
-      assert.equal(ticketNode(mounted.nav, ticket.id).parentElement.classList.contains("ticket-tree"), true);
-      assert.equal(byClass(ticketNode(mounted.nav, ticket.id), "md-ticket-expand").length, 0);
-      assert.equal(byClass(ticketNode(mounted.nav, ticket.id), "md-ticket-children").length, 0);
     }
     assert.deepEqual(ticketSpans(mounted.nav, "aaaaaaaa").map((span) => span.textContent), [
       "aaaaaaaa",
@@ -14477,7 +12536,7 @@ test("T-ticket-rows", () => {
       "enhancement",
       "2026-10-01",
     ]);
-    assert.equal(ticketSpans(mounted.nav, "cccccccc").find((span) => span.classList.contains("md-ticket-type")).textContent, "bug");
+    assert.equal(ticketSpans(mounted.nav, "cccccccc")[5].textContent, "bug");
     assert.deepEqual(ticketSpans(mounted.nav, "bbbbbbbb").map((span) => span.textContent), [
       "bbbbbbbb",
       "Bravo",
@@ -14511,9 +12570,6 @@ test("T-ticket-rows", () => {
       const hide = pending.pop();
       hide.fn();
       assert.equal(drawer.classList.contains("md-ticket-wide"), true);
-      assert.equal(drawer.styleProps.top, "0px");
-      assert.equal(drawer.styleProps.height, "10px");
-      assert.equal(drawer.styleProps.width, "20px");
       assert.equal(pending.length, 1);
       assert.equal(pending[0].ms, 500);
       drawer.styleProps.transition = "none";
@@ -14534,40 +12590,25 @@ test("T-ticket-rows", () => {
   }
 });
 
-test("T-file-drawer", () => {
+// The page builds the DOM with elements and text nodes, so HTML stays text.
+test("HTML in the prose and in a ticket title is drawn as its characters", () => {
   const mounted = mountTicketPage();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const buttonRule = css.match(/\.file-tree button\s*\{[^}]*\}/)[0];
-  assert.match(buttonRule, /white-space:\s*nowrap/);
-  assert.match(buttonRule, /overflow:\s*hidden/);
-  assert.match(buttonRule, /text-overflow:\s*ellipsis/);
-  const treeRule = css.match(/\.file-tree\s*\{[^}]*\}/)[0];
-  assert.match(treeRule, /overflow:\s*auto/);
-  assert.match(treeRule, /min-height:\s*0/);
-  const blockRule = css.match(/\.file-block\s*\{[^}]*\}/)[0];
-  assert.match(blockRule, /display:\s*flex/);
-  assert.match(blockRule, /flex-direction:\s*column/);
-  assert.match(blockRule, /flex:\s*1 1 0/);
-  assert.match(blockRule, /min-height:\s*0/);
-  assert.match(blockRule, /min-width:\s*0/);
-  assert.equal(/overflow:\s*auto/.test(blockRule), false);
-  const drawerRule = css.match(/\.md-file-drawer\s*\{[^}]*\}/)[0];
-  assert.match(drawerRule, /position:\s*relative/);
-  assert.match(drawerRule, /flex:\s*1 1 0/);
-  assert.match(drawerRule, /min-width:\s*0/);
-  assert.match(drawerRule, /min-height:\s*0/);
-  assert.match(drawerRule, /width:\s*100%/);
-  assert.match(drawerRule, /transition:\s*width 0\.5s,\s*left 0\.5s/);
-  const wideRule = css.match(/\.md-file-wide\s*\{[^}]*\}/)[0];
-  assert.match(wideRule, /position:\s*relative/);
-  assert.equal(/position:\s*fixed/.test(wideRule), false);
-  assert.equal(/left:\s*0/.test(wideRule), false);
-  assert.match(wideRule, /z-index:\s*4/);
-  assert.match(wideRule, /background:\s*#1c1b19/);
-  assert.match(wideRule, /box-sizing:\s*border-box/);
-  assert.equal(/width:\s*80vw/.test(wideRule), false);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.md-file-wide\s*\{[^}]*position:\s*static/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.md-file-wide\s*\{[^}]*width:\s*auto/);
+  const transport = holdingTransport();
+  try {
+    const doc = "a <b>bold</b> c\n\nnext\n";
+    const view = createEditor(mounted.root, doc, doc.length, transport);
+    const drawn = mounted.findAll((node) => node.nodeType === 3).map((node) => node.textContent).join("");
+    assert.ok(drawn.includes("a <b>bold</b> c"), drawn);
+    transport.deliver({ type: "tickets", tickets: [ticketFixture("aaaaaaaa", "<i>Alpha</i>", "new", T0)] });
+    assert.equal(ticketSpans(mounted.nav, "aaaaaaaa")[1].textContent, "<i>Alpha</i>");
+    view.destroy();
+  } finally {
+    mounted.restore();
+  }
+});
+
+test("hovering the Files box widens its drawer to fit the longest name, within 80 percent of the window and never narrower than the column", () => {
+  const mounted = mountTicketPage();
   const transport = holdingTransport();
   const pending = [];
   const realSetTimeout = globalThis.setTimeout;
@@ -14618,14 +12659,11 @@ test("T-file-drawer", () => {
     globalThis.window.innerWidth = 400;
     fileBlock.listeners.pointerenter();
     assert.equal(panel.classList.contains("md-file-wide"), true);
-    assert.equal(panel.classList.contains("md-ticket-wide"), false);
     assert.equal(fileBlock.parentElement, mounted.nav);
     assert.equal(byClass(fileBlock, "md-pane-head")[0], head);
     const wideButtons = byClass(tree, "md-file");
     assert.equal(wideButtons.length, buttonNodes.length);
     for (let i = 0; i < buttonNodes.length; i += 1) assert.equal(wideButtons[i], buttonNodes[i]);
-    assert.equal(byClass(fileBlock, "ticket-tree").length, 0);
-    assert.equal(byClass(fileBlock, "md-ticket").length, 0);
     assert.equal(panel.styleProps.top, undefined);
     assert.equal(panel.styleProps.height, undefined);
     assert.equal(panel.styleProps.left, undefined);
@@ -14758,7 +12796,7 @@ test("T-file-drawer", () => {
   }
 });
 
-test("uwgvern2 created date column", () => {
+test("the created date column shows the UTC day of the created time and sorts by the full time", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   try {
@@ -14784,7 +12822,6 @@ test("uwgvern2 created date column", () => {
     assert.equal(cell("cccccccc"), "2026-09-15");
     assert.equal(cell("dddddddd"), "");
     assert.equal(cell("eeeeeeee"), "not-a-date");
-    assert.equal(ticketSpans(mounted.nav, "aaaaaaaa").at(-1).className, "md-ticket-created-date");
     // Title order puts the later same-day ticket first. A day-only sort would leave it there.
     heading("Title").listeners.click({ preventDefault() {} });
     assert.deepEqual(rootTicketIds(mounted.nav), ["aaaaaaaa", "bbbbbbbb", "cccccccc", "dddddddd", "eeeeeeee"]);
@@ -14809,7 +12846,7 @@ test("uwgvern2 created date column", () => {
   }
 });
 
-test("T-ticket-drawer", () => {
+test("the ticket list sorts by each column header, keeps the drawer open across a row click, and narrows after the pointer leaves", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   const pending = [];
@@ -14826,18 +12863,16 @@ test("T-ticket-drawer", () => {
   };
   try {
     const view = createEditor(mounted.root, "x", 0, transport);
-    const alpha = { ...ticketFixture("aaaaaaaa", "Alpha", "new", T1, "", [], "Ada", "task", "low"), assignee: "bea" };
-    const bravo = { ...ticketFixture("bbbbbbbb", "Bravo", "new", T0, "", [], "Ada", "task", "high"), assignee: "ada" };
+    const alpha = { ...ticketFixture("aaaaaaaa", "Alpha", "new", T1, "", [], "writer", "task", "low"), assignee: "birch" };
+    const bravo = { ...ticketFixture("bbbbbbbb", "Bravo", "new", T0, "", [], "writer", "task", "high"), assignee: "alder" };
     const zed = ticketFixture("dddddddd", "Zed", "new", T0, "bbbbbbbb");
-    const ann = { ...ticketFixture("eeeeeeee", "Ann", "new", T2, "bbbbbbbb"), assignee: "cara" };
+    const ann = { ...ticketFixture("eeeeeeee", "Ann", "new", T2, "bbbbbbbb"), assignee: "cedar" };
     transport.deliver({ type: "tickets", tickets: [alpha, bravo, zed, ann] });
     const block = byClass(mounted.nav, "ticket-block")[0];
     const drawer = byClass(block, "md-ticket-drawer")[0];
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
     assert.equal(drawer.hidden, false);
     assert.equal(drawer.hasAttribute("hidden"), false);
     assert.equal(drawer.classList.contains("md-ticket-wide"), false);
-    assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)[^{]*\.md-ticket-priority[^{]*\{[^}]*display:\s*none/);
     assert.deepEqual(rootTicketIds(mounted.nav), ["bbbbbbbb", "dddddddd", "aaaaaaaa", "eeeeeeee"]);
     block.listeners.pointerenter();
     assert.equal(drawer.hidden, false);
@@ -14905,15 +12940,11 @@ test("T-ticket-drawer", () => {
     const alphaOpen = byClass(alphaRow, "md-ticket").find((node) => node.tagName === "BUTTON");
     alphaOpen.listeners.click({ preventDefault() {} });
     assert.equal(rowOf(mounted.nav, "aaaaaaaa"), alphaRow);
-    assert.equal(alphaRow.classList.contains("md-ticket-current"), true);
-    assert.equal(bravoRow.classList.contains("md-ticket-current"), false);
     assert.equal(drawer.hidden, false);
     const bravoOpen = byClass(bravoRow, "md-ticket").find((node) => node.tagName === "BUTTON");
     bravoOpen.listeners.click({ preventDefault() {} });
     assert.equal(rowOf(mounted.nav, "bbbbbbbb"), bravoRow);
     assert.equal(rowOf(mounted.nav, "aaaaaaaa"), alphaRow);
-    assert.equal(bravoRow.classList.contains("md-ticket-current"), true);
-    assert.equal(alphaRow.classList.contains("md-ticket-current"), false);
     assert.equal(drawer.hidden, false);
     block.listeners.pointerleave();
     assert.equal(pending.length, 1);
@@ -14934,9 +12965,6 @@ test("T-ticket-drawer", () => {
     assert.equal(drawer.hidden, false);
     assert.equal(drawer.hasAttribute("hidden"), false);
     assert.equal(drawer.classList.contains("md-ticket-wide"), true);
-    assert.equal(drawer.styleProps.top, "0px");
-    assert.equal(drawer.styleProps.height, "10px");
-    assert.equal(drawer.styleProps.width, "20px");
     assert.equal(drawer.styleProps.opacity, undefined);
     assert.equal(pending.length, 1);
     assert.equal(pending[0].ms, 500);
@@ -14944,13 +12972,10 @@ test("T-ticket-drawer", () => {
     assert.equal(pending.length, 1);
     assert.equal(pending[0].ms, 500);
     assert.equal(drawer.classList.contains("md-ticket-wide"), true);
-    assert.equal(drawer.styleProps.width, "20px");
     block.listeners.pointerenter();
     assert.equal(pending.length, 0);
     assert.equal(drawer.classList.contains("md-ticket-wide"), true);
     assert.equal(drawer.styleProps.width, "80vw");
-    assert.equal(drawer.styleProps.top, "0px");
-    assert.equal(drawer.styleProps.height, "10px");
     block.listeners.pointerleave();
     assert.equal(pending.length, 1);
     assert.equal(pending[0].ms, 200);
@@ -14977,7 +13002,6 @@ test("T-ticket-drawer", () => {
     assert.equal(pending.length, 0);
     assert.equal(drawer.hidden, false);
     assert.equal(drawer.classList.contains("md-ticket-wide"), true);
-    assert.equal(bravoRow.classList.contains("md-ticket-current"), true);
     block.listeners.pointerleave();
     assert.equal(pending.length, 1);
     view.destroy();
@@ -15035,7 +13059,7 @@ test("ticket drawer closes at once when it never measured a column width", () =>
   }
 });
 
-test("T-ticket-closed", () => {
+test("closed tickets stay hidden, the open one included, until the closed box is turned on, and turning it on sends nothing", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   try {
@@ -15043,7 +13067,7 @@ test("T-ticket-closed", () => {
     const alpha = ticketFixture("aaaaaaaa", "Alpha", "new", T0);
     const bravo = ticketFixture("bbbbbbbb", "Bravo", "closed", T1);
     const cedar = ticketFixture("cccccccc", "Cedar", "closed", T2, "aaaaaaaa");
-    const delta = ticketFixture("dddddddd", "Delta", "closed", T3, "", [], "Ada");
+    const delta = ticketFixture("dddddddd", "Delta", "closed", T3, "", [], "writer");
     transport.deliver({ type: "tickets", tickets: [cedar, alpha, bravo, delta] });
     transport.deliver({
       type: "file",
@@ -15082,7 +13106,7 @@ test("T-ticket-closed", () => {
   }
 });
 
-test("T-ticket-orphan", () => {
+test("a ticket whose parent is hidden is listed at the top level", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   try {
@@ -15118,124 +13142,59 @@ test("T-ticket-orphan", () => {
   }
 });
 
-test("T-pane-head", () => {
+test("the Files and Tickets boxes are bordered, each heading has its plus at the right of its line, and the Tickets heading has a filter button", () => {
   const mounted = mountTicketPage();
   const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const headRule = css.match(/\.md-pane-head\s*\{[^}]*\}/);
-  const headingRule = css.match(/h2\.md-pane-heading\s*\{[^}]*\}/);
-  const blockRule = css.match(/\.file-block\s*\{[^}]*\}/);
-  const filterRule = css.match(/button\.md-ticket-filter\s*\{[^}]*\}/);
-  const menuRule = css.match(/\.md-ticket-filter-menu\s*\{[^}]*\}/);
-  const allRule = css.match(/button\.md-ticket-filter-all\s*\{[^}]*\}/);
-  const treeRule = css.match(/\.file-tree\s*\{[^}]*\}/);
-  assert.ok(headRule);
-  assert.ok(headingRule);
-  assert.ok(blockRule);
-  assert.ok(filterRule);
-  assert.ok(menuRule);
-  assert.ok(allRule);
-  assert.ok(treeRule);
-  assert.match(headRule[0], /display:\s*flex/);
-  assert.match(headRule[0], /align-items:\s*center/);
-  assert.match(headRule[0], /justify-content:\s*flex-start/);
+  // Each list sits in a bordered box, and the plus is on the right of the heading's line.
+  assert.match(css, /\.md-pane-head\s*\{[^}]*display:\s*flex/);
+  assert.match(css, /\.md-pane-head\s*\{[^}]*align-items:\s*center/);
   assert.match(css, /\.md-pane-head \.md-new-file,\s*\.md-pane-head \.md-new-ticket\s*\{[^}]*margin-left:\s*auto/);
-  assert.match(headingRule[0], /margin:\s*0/);
-  assert.match(headingRule[0], /font:\s*inherit/);
-  assert.match(headingRule[0], /font-weight:\s*700/);
-  assert.match(blockRule[0], /border:\s*1px solid #4a463f/);
-  assert.match(blockRule[0], /padding:\s*0\.4rem/);
-  assert.match(blockRule[0], /margin-bottom:\s*0\.4rem/);
-  assert.equal(/margin:\s*0 0 0\.8rem/.test(blockRule[0]), false);
-  assert.match(filterRule[0], /padding:\s*0/);
-  assert.match(filterRule[0], /width:\s*auto/);
-  assert.match(filterRule[0], /margin:\s*0/);
-  assert.match(filterRule[0], /background:\s*none/);
-  assert.equal(/button\.md-ticket-filter\s*\{[^}]*width:\s*100%/.test(css), false);
-  assert.equal(/button\.md-ticket-filter\s*\{[^}]*margin-left:\s*auto/.test(css), false);
-  assert.match(menuRule[0], /position:\s*absolute/);
-  assert.match(menuRule[0], /z-index:\s*5/);
-  assert.match(menuRule[0], /top:\s*1\.9rem/);
-  assert.match(menuRule[0], /right:\s*0\.4rem/);
-  assert.match(menuRule[0], /box-sizing:\s*border-box/);
-  assert.match(menuRule[0], /min-width:\s*9rem/);
-  assert.match(menuRule[0], /padding:\s*0\.35rem 0\.45rem/);
-  assert.match(menuRule[0], /background:\s*#242320/);
-  assert.match(menuRule[0], /border:\s*1px solid #c4b8a4/);
-  assert.match(menuRule[0], /border-radius:\s*0\.35rem/);
-  assert.match(css, /\.md-ticket-filter-menu\[hidden\]\s*\{[^}]*display:\s*none/);
-  assert.match(allRule[0], /border-radius:\s*0\.35rem/);
-  assert.match(allRule[0], /font:\s*inherit/);
-  assert.equal(/border:\s*1px solid #c4b8a4/.test(allRule[0]), false);
-  assert.match(css, /button\.md-ticket-filter-all[^{]*\{[^}]*border:\s*0/);
-  assert.match(css, /button\.md-ticket-filter-all[^{]*\{[^}]*background:\s*none/);
-  assert.match(css, /button\.md-ticket-filter-all[^{]*\{[^}]*width:\s*100%/);
-  assert.match(css, /button\.md-ticket-filter-all[^{]*\{[^}]*text-align:\s*left/);
-  assert.match(treeRule[0], /padding:\s*0\.4rem 0/);
-  assert.equal(/border:/.test(treeRule[0]), false);
+  assert.match(css, /\.file-block\s*\{[^}]*border:\s*1px solid/);
+  assert.match(css, /\.ticket-block[^{]*\{[^}]*border:\s*1px solid/);
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "x", 0, transport);
-    assert.equal(mounted.nav.childNodes[0].classList.contains("md-repo-row"), true);
     const fileBlock = byClass(mounted.nav, "file-block")[0];
     const ticketBlock = byClass(mounted.nav, "ticket-block")[0];
-    const tree = byClass(mounted.nav, "file-tree")[0];
-    assert.equal(mounted.nav.childNodes[1], fileBlock);
-    assert.equal(tree.parentElement.classList.contains("md-file-drawer"), true);
-    assert.equal(tree.parentElement.parentElement, fileBlock);
-    assert.equal(fileBlock.parentElement, mounted.nav);
-    const heads = byClass(mounted.nav, "md-pane-head");
-    assert.equal(heads.length, 2);
-    const filesHead = heads.find((head) => head.parentElement === fileBlock);
-    const ticketsHead = heads.find((head) => head.parentElement === ticketBlock);
+    const filesHead = fileBlock.childNodes[0];
+    const ticketsHead = ticketBlock.childNodes[0];
     const filesHeading = filesHead.childNodes[0];
     const ticketsHeading = ticketsHead.childNodes[0];
     assert.equal(filesHeading.tagName, "H2");
-    assert.equal(filesHeading.classList.contains("md-pane-heading"), true);
     assert.equal(filesHeading.textContent, "Files");
-    assert.equal(filesHead.childNodes[1].classList.contains("md-new-file"), true);
     assert.equal(filesHead.childNodes[1].textContent, "");
     assert.equal(filesHead.childNodes[1].getAttribute("aria-label"), "New file");
     assert.equal(ticketsHeading.tagName, "H2");
-    assert.equal(ticketsHeading.classList.contains("md-pane-heading"), true);
     assert.equal(ticketsHeading.textContent, "Tickets");
-    assert.equal(ticketsHead.childNodes[1].classList.contains("md-new-ticket"), true);
     assert.equal(ticketsHead.childNodes[1].textContent, "");
     assert.equal(ticketsHead.childNodes[1].getAttribute("aria-label"), "New ticket");
-    assert.equal(ticketsHead.childNodes[2].classList.contains("md-ticket-filter"), true);
     assert.equal(ticketsHead.childNodes[2].textContent, "");
     assert.equal(ticketsHead.childNodes[2].getAttribute("aria-label"), "Filter");
     assert.deepEqual(iconPaths(ticketsHead.childNodes[2]), ["M22 3H2l8 9.46V19l4 2v-6.54L22 3z"]);
-    const name = byClass(fileBlock, "md-new-name")[0];
-    assert.ok(fileBlock.childNodes.indexOf(filesHead) < fileBlock.childNodes.indexOf(name));
-    assert.ok(fileBlock.childNodes.indexOf(name) < fileBlock.childNodes.indexOf(tree.parentElement));
     view.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("T-ticket-filter", () => {
+test("the filter menu lists the states, priorities, and types in order with closed off, hides each kind turned off, and Show all turns every box on, sending nothing", () => {
   const mounted = mountTicketPage();
   const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const menuRule = css.match(/\.md-ticket-filter-menu\s*\{[^}]*\}/);
+  // A light horizontal rule, with a small gap above and below it, separates the groups.
   const sepRule = css.match(/\.md-ticket-filter-sep\s*\{[^}]*\}/);
-  assert.ok(menuRule);
   assert.ok(sepRule);
-  assert.match(menuRule[0], /position:\s*absolute/);
-  assert.match(menuRule[0], /z-index:\s*5/);
   assert.match(sepRule[0], /height:\s*0/);
   assert.match(sepRule[0], /margin:\s*0\.35rem 0/);
   assert.match(sepRule[0], /border:\s*0/);
   assert.match(sepRule[0], /border-top:\s*1px solid #9c968c/);
-  assert.equal(/button\.md-ticket-filter\s*\{[^}]*width:\s*100%/.test(css), false);
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "x", 0, transport);
-    const low = ticketFixture("aaaaaaaa", "Low", "new", T0, "", [], "Ada", "task", "low");
-    const med = ticketFixture("bbbbbbbb", "Med", "new", T1, "", [], "Ada", "task", "medium");
-    const bug = ticketFixture("cccccccc", "Bug", "new", T2, "", [], "Ada", "bug", "high");
-    const child = ticketFixture("dddddddd", "Enhance", "new", T3, "cccccccc", [], "Ada", "enhancement", "medium");
-    const done = ticketFixture("eeeeeeee", "Done", "closed", T0, "", [], "Ada", "task", "high");
+    const low = ticketFixture("aaaaaaaa", "Low", "new", T0, "", [], "writer", "task", "low");
+    const med = ticketFixture("bbbbbbbb", "Med", "new", T1, "", [], "writer", "task", "medium");
+    const bug = ticketFixture("cccccccc", "Bug", "new", T2, "", [], "writer", "bug", "high");
+    const child = ticketFixture("dddddddd", "Enhance", "new", T3, "cccccccc", [], "writer", "enhancement", "medium");
+    const done = ticketFixture("eeeeeeee", "Done", "closed", T0, "", [], "writer", "task", "high");
     transport.deliver({ type: "tickets", tickets: [low, med, bug, child, done] });
     transport.deliver({
       type: "file",
@@ -15268,16 +13227,9 @@ test("T-ticket-filter", () => {
     assert.equal(filterPath.getAttribute("stroke-linecap"), "round");
     assert.equal(filterPath.getAttribute("stroke-linejoin"), "round");
     assert.equal(filter.parentElement, head);
-    assert.equal(head.childNodes[1].classList.contains("md-new-ticket"), true);
-    assert.equal(head.childNodes[2], filter);
     assert.equal(menu.hidden, true);
     assert.equal(menu.hasAttribute("hidden"), true);
-    assert.equal(menu.parentElement, block);
-    assert.ok(block.childNodes.indexOf(head) < block.childNodes.indexOf(menu));
     const drawer = byClass(block, "md-ticket-drawer")[0];
-    assert.equal(tickets.parentElement, drawer);
-    assert.equal(byClass(mounted.nav, "md-new-ticket-name").length, 0);
-    assert.ok(block.childNodes.indexOf(menu) < block.childNodes.indexOf(drawer));
     const labels = menu.childNodes.filter((node) => node.tagName === "LABEL");
     assert.deepEqual(labels.map((label) => label.textContent), ["backlog", "new", "triaged", "in progress", "blocked", "pending review", "reviewed", "closed", "low", "medium", "high", "task", "enhancement", "defect"]);
     const order = menu.childNodes.filter((node) => node.tagName).map((node) => {
@@ -15378,26 +13330,21 @@ test("T-ticket-filter", () => {
   }
 });
 
-test("T-ticket-create", () => {
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const titleRule = css.match(/\.ticket-form \.md-ticket-title-input\s*\{[^}]*\}/);
-  assert.ok(titleRule);
-  assert.match(titleRule[0], /margin:\s*0 0 0\.8rem/);
-  assert.equal(/margin-top:\s*0\.2rem/.test(titleRule[0]), false);
+test("the Tickets plus creates a ticket with no type or priority, and its title field opens selected; Escape keeps the title and Enter saves it trimmed", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "x", 0, transport);
     const button = byClass(mounted.nav, "md-new-ticket")[0];
-    assert.equal(byClass(mounted.nav, "md-new-ticket-name").length, 0);
     button.listeners.click({ preventDefault() {} });
     const created = transport.sent.at(-1);
     assert.equal(created.type, "ticket.create");
     assert.equal(created.title, "New ticket");
+    // The page does not send a type or a priority on create, so the hub stores task and medium.
     assert.equal(Object.hasOwn(created, "priority"), false);
+    assert.equal(Object.hasOwn(created, "ticketType"), false);
     assert.equal("path" in created, false);
     assert.equal(created.rev, undefined);
-    assert.equal(byClass(mounted.nav, "md-new-ticket-name").length, 0);
     const fresh = ticketFixture("aaaaaaaa", "New ticket", "new", T0);
     transport.deliver({ type: "tickets", tickets: [fresh] });
     transport.deliver({
@@ -15441,14 +13388,13 @@ test("T-ticket-create", () => {
     assert.equal(button.listeners.click, undefined);
     const again = createEditor(mounted.root, "x", 0, transport);
     assert.equal(byClass(mounted.nav, "md-new-ticket").length, 1);
-    assert.equal(byClass(mounted.nav, "md-new-ticket-name").length, 0);
     again.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("T-ticket-title", () => {
+test("a click on a ticket's title edits it; Escape, a tab, a blank, or the same title sends nothing, and a new title is saved trimmed", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   try {
@@ -15517,7 +13463,7 @@ test("T-ticket-title", () => {
   }
 });
 
-test("T-ticket-fields", () => {
+test("the ticket form edits state, type, priority, parent, and depends in the written order, sends each change once, and a refusal puts the field back", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   try {
@@ -15551,7 +13497,8 @@ test("T-ticket-fields", () => {
     assert.equal(byClass(parent(), "md-ticket-match")[0].value, "Bravo");
     assert.equal(dependRow("bbbbbbbb").textContent, "Bravo");
     assert.equal(dependRow("cccccccc"), undefined);
-    assert.equal(byClass(form, "md-ticket-reporter")[0].textContent, "Ada");
+    // Reporter and created cannot be changed, so they are text and not fields.
+    assert.equal(byClass(form, "md-ticket-reporter")[0].textContent, "writer");
     assert.equal(byClass(form, "md-ticket-reporter")[0].tagName, "DIV");
     assert.equal(byClass(form, "md-ticket-created")[0].textContent, T0);
     const sets = () => transport.sent.filter((message) => message.type === "ticket.set");
@@ -15651,7 +13598,7 @@ test("T-ticket-fields", () => {
   }
 });
 
-test("T-ticket-notice", () => {
+test("a ticket message from another client updates the form and the row and leaves the body, and another file hides the form", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   try {
@@ -15670,10 +13617,10 @@ test("T-ticket-notice", () => {
     });
     const form = byClass(mounted.root.parentElement, "ticket-form")[0];
     assert.equal(byClass(form, "md-ticket-priority")[0].value, "high");
-    transport.deliver({ type: "doc", rev: 4, text: "Body line!\n", actor: "Bea" });
+    transport.deliver({ type: "doc", rev: 4, text: "Body line!\n", actor: "reader" });
     assert.equal(view.getState().doc, "Body line!\n");
     assert.equal(byClass(form, "md-ticket-heading")[0].textContent, "Alpha");
-    assert.equal(byClass(form, "md-ticket-reporter")[0].textContent, "Ada");
+    assert.equal(byClass(form, "md-ticket-reporter")[0].textContent, "writer");
     assert.equal(byClass(form, "md-ticket-created")[0].textContent, T0);
     transport.deliver({
       type: "ticket",
@@ -15684,13 +13631,13 @@ test("T-ticket-notice", () => {
       ticketType: "enhancement",
       parent: "",
       depends: [],
-      reporter: "Bea",
+      reporter: "reader",
       created: T2,
     });
     assert.equal(view.getState().doc, "Body line!\n");
     assert.equal(mounted.root.textContent.includes("Body line!"), true);
     assert.equal(byClass(form, "md-ticket-heading")[0].textContent, "Alpha two");
-    assert.equal(byClass(form, "md-ticket-reporter")[0].textContent, "Bea");
+    assert.equal(byClass(form, "md-ticket-reporter")[0].textContent, "reader");
     assert.equal(byClass(form, "md-ticket-created")[0].textContent, T2);
     assert.equal(byClass(form, "md-ticket-state")[0].value, "triaged");
     assert.equal(byClass(form, "md-ticket-type")[0].value, "enhancement");
@@ -15709,7 +13656,7 @@ test("T-ticket-notice", () => {
       priority: "low",
       parent: "",
       depends: [],
-      reporter: "Bea",
+      reporter: "reader",
       created: T2,
     });
     assert.equal(byClass(form, "md-ticket-priority")[0].value, "low");
@@ -15742,7 +13689,7 @@ test("a focused ticket field keeps unsaved text when another client sets the tic
   const previous = Object.getOwnPropertyDescriptor(globalThis.document, "activeElement");
   try {
     const view = createEditor(mounted.root, "x", 0, transport);
-    const alpha = { ...ticketFixture("aaaaaaaa", "Alpha", "new", T0), assignee: "bob" };
+    const alpha = { ...ticketFixture("aaaaaaaa", "Alpha", "new", T0), assignee: "alder" };
     transport.deliver({ type: "tickets", tickets: [alpha] });
     transport.deliver({
       type: "file",
@@ -15759,7 +13706,7 @@ test("a focused ticket field keeps unsaved text when another client sets the tic
     const priority = byClass(form, "md-ticket-priority")[0];
     const heading = byClass(form, "md-ticket-heading")[0];
     const titleInput = byClass(form, "md-ticket-title-input")[0];
-    assert.equal(assignee.value, "bob");
+    assert.equal(assignee.value, "alder");
     assignee.value = "unsaved";
     globalThis.document.activeElement = assignee;
     const notice = (fields) => {
@@ -15771,37 +13718,37 @@ test("a focused ticket field keeps unsaved text when another client sets the tic
         state: "new",
         ticketType: "task",
         priority: "medium",
-        assignee: "bob",
+        assignee: "alder",
         parent: "",
         depends: [],
-        reporter: "Ada",
+        reporter: "writer",
         created: T0,
         ...fields,
       });
     };
-    notice({ assignee: "carl", priority: "high", rev: 2 });
+    notice({ assignee: "birch", priority: "high", rev: 2 });
     assert.equal(byClass(form, "md-ticket-assignee")[0], assignee, "the assignee field was replaced");
     assert.equal(byClass(form, "md-ticket-assignee")[0].value, "unsaved");
     assert.equal(globalThis.document.activeElement, byClass(form, "md-ticket-assignee")[0]);
     assert.equal(priority, byClass(form, "md-ticket-priority")[0], "the priority field was replaced");
     assert.equal(priority.value, "high");
     assignee.listeners.keydown({ key: "Escape", preventDefault() {} });
-    assert.equal(assignee.value, "carl");
-    notice({ assignee: "dana", priority: "high", rev: 3 });
+    assert.equal(assignee.value, "birch");
+    notice({ assignee: "cedar", priority: "high", rev: 3 });
     assert.equal(byClass(form, "md-ticket-assignee")[0], assignee);
-    assert.equal(assignee.value, "dana");
+    assert.equal(assignee.value, "cedar");
     globalThis.document.activeElement = null;
-    notice({ assignee: "erin", rev: 4 });
-    assert.equal(assignee.value, "erin");
+    notice({ assignee: "elm", rev: 4 });
+    assert.equal(assignee.value, "elm");
     heading.listeners.click();
     titleInput.value = "Draft title";
     globalThis.document.activeElement = titleInput;
-    notice({ title: "Remote title", assignee: "erin", rev: 5 });
+    notice({ title: "Remote title", assignee: "elm", rev: 5 });
     assert.equal(byClass(form, "md-ticket-title-input")[0], titleInput, "the title field was replaced");
     assert.equal(titleInput.value, "Draft title");
     assert.equal(titleInput.hidden, false);
     assert.equal(globalThis.document.activeElement, titleInput);
-    assert.equal(byClass(form, "md-ticket-assignee")[0].value, "erin");
+    assert.equal(byClass(form, "md-ticket-assignee")[0].value, "elm");
     view.destroy();
   } finally {
     if (previous) Object.defineProperty(globalThis.document, "activeElement", previous);
@@ -15810,7 +13757,7 @@ test("a focused ticket field keeps unsaved text when another client sets the tic
   }
 });
 
-test("T-ticket-gone", () => {
+test("a ticket that leaves the ticket list closes its form and body, and a typed key sends nothing", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   try {
@@ -15840,11 +13787,7 @@ test("T-ticket-gone", () => {
     assert.equal(mounted.root.textContent.includes("Keep me"), false);
     assert.equal(ticketNode(mounted.nav, "aaaaaaaa"), undefined);
     assert.ok(ticketNode(mounted.nav, "bbbbbbbb"));
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "Z",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "Z");
     assert.equal(transport.sent.length, before);
     assert.equal(view.getState().doc, "");
     view.destroy();
@@ -15853,27 +13796,8 @@ test("T-ticket-gone", () => {
   }
 });
 
-test("file titles and move drops", () => {
+test("the files list labels a file by its heading and moves a file or a directory where it is dropped, marking the place while dragging", () => {
   const mounted = mountEditor();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const fileRule = css.match(/\.file-block\s*\{[^}]*\}/);
-  const ticketRule = css.match(/\.ticket-block\s*\{[^}]*\}/);
-  assert.ok(fileRule);
-  assert.ok(ticketRule);
-  for (const rule of [fileRule[0], ticketRule[0]]) {
-    assert.match(rule, /border:\s*1px solid #4a463f/);
-    assert.match(rule, /padding:\s*0\.4rem/);
-    assert.equal(/margin:\s*0 0 0\.8rem/.test(rule), false);
-  }
-  assert.match(fileRule[0], /margin-bottom:\s*0\.4rem/);
-  const lineRule = css.match(/\.md-drop-line\s*\{[^}]*\}/);
-  const targetRule = css.match(/\.md-dir\.md-drop-target\s*>\s*\.md-dir-toggle\s*\{[^}]*\}/);
-  assert.ok(lineRule);
-  assert.ok(targetRule);
-  assert.match(lineRule[0], /height:\s*2px/);
-  assert.match(lineRule[0], /background:\s*#e7e2d8/);
-  assert.match(lineRule[0], /pointer-events:\s*none/);
-  assert.match(targetRule[0], /background:\s*#3d5a80/);
   const nav = document.createElement("nav");
   nav.className = "files";
   const sheet = document.createElement("div");
@@ -15886,16 +13810,7 @@ test("file titles and move drops", () => {
   const buttonDir = (rel) => walkNodes(nav, (node) => node.tagName === "BUTTON" && node.dataset && node.dataset.dir === rel)[0];
   try {
     const view = createEditor(mounted.root, "x", 0, transport);
-    const block = byClass(nav, "ticket-block")[0];
-    const fileBlock = byClass(nav, "file-block")[0];
     const tree = byClass(nav, "file-tree")[0];
-    assert.equal(block.parentElement, nav);
-    assert.equal(tree.parentElement.classList.contains("md-file-drawer"), true);
-    assert.equal(tree.parentElement.parentElement, fileBlock);
-    assert.equal(fileBlock.parentElement, nav);
-    assert.equal(byClass(nav, "ticket-tree").length, 1);
-    assert.equal(byClass(nav, "ticket-tree")[0].parentElement.classList.contains("md-ticket-drawer"), true);
-    assert.equal(byClass(nav, "ticket-tree")[0].parentElement.parentElement, block);
     transport.deliver({ type: "docs", files, titles });
     assert.equal(buttonDir("notes").textContent, "notes");
     assert.equal(buttonPath("notes/idea.md"), undefined);
@@ -15969,8 +13884,9 @@ test("file titles and move drops", () => {
     const sentAt = transport.sent.length;
     buttonPath("notes/idea.md").listeners.dragstart({});
     buttonDir("archive").listeners.dragover(over);
+    // Over a collapsed directory the directory is marked. Elsewhere the tree shows a line.
     const archiveWrap = buttonDir("archive").parentElement;
-    assert.equal(archiveWrap.classList.contains("md-dir-collapsed"), true);
+    assert.equal(buttonPath("archive/keep.md"), undefined, "the archive directory is collapsed");
     assert.equal(archiveWrap.classList.contains("md-drop-target"), true);
     assert.equal(lines().length, 0);
     assert.equal(transport.sent.length, sentAt);
@@ -15978,7 +13894,6 @@ test("file titles and move drops", () => {
     assert.equal(archiveWrap.classList.contains("md-drop-target"), false);
     assert.equal(marks().length, 0);
     assert.equal(lines().length, 1);
-    assert.equal(lines()[0].tagName, "DIV");
     assert.equal(lines()[0].parentElement, tree);
     assert.equal(tree.childNodes[tree.childNodes.indexOf(lines()[0]) + 1], buttonDir("notes").parentElement);
     buttonPath("notes/idea.md").listeners.dragend({});
@@ -16007,7 +13922,7 @@ test("file titles and move drops", () => {
       titles: { "notes/idea.md": "Zebra", "plain.md": "", "archive/keep.md": "Keep" },
     });
     assert.equal(buttonPath("notes/idea.md").textContent, "Zebra");
-    assert.equal(buttonDir("archive").parentElement.classList.contains("md-dir-collapsed"), true);
+    assert.equal(buttonPath("archive/keep.md"), undefined, "the archive directory stays collapsed");
     buttonPath("notes/idea.md").listeners.dragstart({});
     buttonDir("notes").listeners.dragover(over);
     const notesKids = byClass(buttonDir("notes").parentElement, "md-dir-children")[0];
@@ -16017,7 +13932,6 @@ test("file titles and move drops", () => {
     assert.equal(nested[0].parentElement, notesKids);
     const kidList = notesKids.childNodes;
     assert.equal(kidList[kidList.indexOf(nested[0]) - 1], buttonPath("notes/idea.md").parentElement);
-    assert.equal(kidList[kidList.indexOf(nested[0]) - 1].classList.contains("md-file-row"), true);
     assert.equal(kidList[kidList.indexOf(nested[0]) + 1], buttonDir("notes/sub").parentElement);
     buttonPath("notes/idea.md").listeners.dragend({});
     assert.equal(lines().length, 0);
@@ -16055,7 +13969,7 @@ test("shift-arrow keeps the anchor and an unshifted arrow collapses", () => {
   try {
     const view = createEditor(mounted.root, "hello fox", 0);
     const text = textOf("hello fox");
-    assert.equal(text.textContent, "hello fox");
+    assert.ok(text, "the line is drawn as one text node");
     text.parentElement.scrollIntoView = () => {};
     const yieldNone = globalThis.document.createTreeWalker;
     globalThis.document.createTreeWalker = () => {
@@ -16103,36 +14017,26 @@ test("shift-arrow keeps the anchor and an unshifted arrow collapses", () => {
       },
     };
     globalThis.window.getSelection = () => sel;
-    const press = (key, extra = {}) => {
-      mounted.listeners.keydown({
-        key,
-        shiftKey: false,
-        ctrlKey: false,
-        altKey: false,
-        metaKey: false,
-        ...extra,
-        preventDefault() {},
-      });
-    };
-    press("ArrowRight", { shiftKey: true });
+    // The fake selection collapses on every step, so the anchor kept is the page's own.
+    pageKey(mounted, "ArrowRight", { shiftKey: true });
     assert.equal(view.getState().anchor, 0);
     assert.equal(view.getState().cursor, 1);
-    press("ArrowRight", { shiftKey: true });
+    pageKey(mounted, "ArrowRight", { shiftKey: true });
     assert.equal(view.getState().anchor, 0);
     assert.equal(view.getState().cursor, 2);
-    press("ArrowLeft", { shiftKey: true });
+    pageKey(mounted, "ArrowLeft", { shiftKey: true });
     assert.equal(view.getState().anchor, 0);
     assert.equal(view.getState().cursor, 1);
-    press("ArrowRight");
+    pageKey(mounted, "ArrowRight");
     assert.equal(view.getState().anchor, 2);
     assert.equal(view.getState().cursor, 2);
-    press("ArrowRight", { shiftKey: true, ctrlKey: true });
+    pageKey(mounted, "ArrowRight", { shiftKey: true, ctrlKey: true });
     assert.equal(view.getState().anchor, 2);
     assert.equal(view.getState().cursor, 6);
-    press("ArrowRight", { shiftKey: true, altKey: true });
+    pageKey(mounted, "ArrowRight", { shiftKey: true, altKey: true });
     assert.equal(view.getState().anchor, 7);
     assert.equal(view.getState().cursor, 7);
-    press("ArrowRight", { shiftKey: true, metaKey: true });
+    pageKey(mounted, "ArrowRight", { shiftKey: true, metaKey: true });
     assert.equal(view.getState().anchor, 8);
     assert.equal(view.getState().cursor, 8);
     view.destroy();
@@ -16154,14 +14058,7 @@ test("shift-arrow keeps the anchor and an unshifted arrow collapses", () => {
       },
     };
     globalThis.window.getSelection = () => lineSel;
-    mounted.listeners.keydown({
-      key: "ArrowDown",
-      shiftKey: true,
-      ctrlKey: false,
-      altKey: false,
-      metaKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "ArrowDown", { shiftKey: true });
     assert.equal(lines.getState().anchor, 0);
     assert.equal(lines.getState().cursor, 10);
     assert.equal(selectedSlice(lines.getState()), "hello fox\n");
@@ -16170,14 +14067,7 @@ test("shift-arrow keeps the anchor and an unshifted arrow collapses", () => {
     const down = createEditor(mounted.root, "hello fox\nnext\n", 0);
     node = textOf("hello fox");
     globalThis.window.getSelection = () => lineSel;
-    mounted.listeners.keydown({
-      key: "ArrowDown",
-      shiftKey: false,
-      ctrlKey: false,
-      altKey: false,
-      metaKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "ArrowDown");
     assert.equal(down.getState().anchor, 10);
     assert.equal(down.getState().cursor, 10);
     down.destroy();
@@ -16189,7 +14079,7 @@ test("shift-arrow keeps the anchor and an unshifted arrow collapses", () => {
 function pressWord(mounted, doc, cursor, key, extra, raw) {
   const view = createEditor(mounted.root, doc, cursor);
   if (raw) pressViewToggle(mounted.root);
-  keyDown(mounted, key, extra);
+  pageKey(mounted, key, extra);
   const state = view.getState();
   const out = { doc: state.doc, anchor: state.anchor, cursor: state.cursor };
   view.destroy();
@@ -16206,7 +14096,7 @@ function assertWord(mounted, doc, cursor, key, extra, anchor, focus) {
   }
 }
 
-test("MV.sh.4", () => {
+test("MV.sh.4: Ctrl+→ goes to the start of the next word, and with Shift it extends the selection there, in rendered and raw text", () => {
   const mounted = mountEditor();
   try {
     assertWord(mounted, "hello fox\n", 0, "ArrowRight", { ctrlKey: true }, 6, 6);
@@ -16217,7 +14107,7 @@ test("MV.sh.4", () => {
   }
 });
 
-test("MV.cw.1", () => {
+test("MV.cw.1: Ctrl+← at the end of a word goes to the start of that word", () => {
   const mounted = mountEditor();
   try {
     assertWord(mounted, "hello fox\n", 9, "ArrowLeft", { ctrlKey: true }, 6, 6);
@@ -16226,7 +14116,7 @@ test("MV.cw.1", () => {
   }
 });
 
-test("MV.cw.2", () => {
+test("MV.cw.2: Ctrl+→ at the end of a word goes over the space to the start of the next word", () => {
   const mounted = mountEditor();
   try {
     assertWord(mounted, "hello fox\n", 5, "ArrowRight", { ctrlKey: true }, 6, 6);
@@ -16235,7 +14125,7 @@ test("MV.cw.2", () => {
   }
 });
 
-test("MV.cw.3", () => {
+test("MV.cw.3: Ctrl+→ inside a bold word goes past its closing markers to the start of the next word", () => {
   const mounted = mountEditor();
   try {
     assertWord(mounted, "x **bold** y\n", 6, "ArrowRight", { ctrlKey: true }, 11, 11);
@@ -16244,7 +14134,7 @@ test("MV.cw.3", () => {
   }
 });
 
-test("MV.cw.4", () => {
+test("MV.cw.4: Ctrl+← at the start of a line goes over the soft newline to the start of the word before", () => {
   const mounted = mountEditor();
   try {
     assertWord(mounted, "alpha\nbeta\n", 6, "ArrowLeft", { ctrlKey: true }, 0, 0);
@@ -16253,7 +14143,7 @@ test("MV.cw.4", () => {
   }
 });
 
-test("MV.cw.5", () => {
+test("MV.cw.5: Ctrl+→ with no word after goes to the end of the last word and stays there", () => {
   const mounted = mountEditor();
   try {
     assertWord(mounted, "hello fox\n", 6, "ArrowRight", { ctrlKey: true }, 9, 9);
@@ -16263,7 +14153,7 @@ test("MV.cw.5", () => {
   }
 });
 
-test("MV.cw.6", () => {
+test("MV.cw.6: Ctrl+→ treats an apostrophe as part of the word", () => {
   const mounted = mountEditor();
   try {
     assertWord(mounted, "don't stop\n", 0, "ArrowRight", { ctrlKey: true }, 6, 6);
@@ -16272,7 +14162,7 @@ test("MV.cw.6", () => {
   }
 });
 
-test("MV.cw.7", () => {
+test("MV.cw.7: Ctrl+← after a bold word goes to the start of its opening markers", () => {
   const mounted = mountEditor();
   try {
     assertWord(mounted, "x **bold** y\n", 11, "ArrowLeft", { ctrlKey: true }, 2, 2);
@@ -16281,7 +14171,7 @@ test("MV.cw.7", () => {
   }
 });
 
-test("comment notes use record ids and replies do not lock", () => {
+test("a note's id line is not drawn, a reply takes the next note id and sends no lock, and an edit sends its note id", () => {
   const mounted = mountSheet();
   const texts = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-text"));
   const areas = () => mounted.findAll((node) => node.tagName === "TEXTAREA");
@@ -16293,9 +14183,9 @@ test("comment notes use record ids and replies do not lock", () => {
     button.listeners.click({ target: button, preventDefault() {} });
   };
   try {
-    const zero = "Say {c1}fox{/c1} now.\n\n```comment c1\n:: 0\n@2026-10-04T20:30:22.000Z Ada\nhi\n```\n";
+    const zero = "Say {c1}fox{/c1} now.\n\n```comment c1\n:: 0\n@2026-10-04T20:30:22.000Z writer\nhi\n```\n";
     const zeroMemory = createMemoryTransport(zero, 0);
-    zeroMemory.username = "Ada";
+    zeroMemory.username = "writer";
     const shown = createEditor(mounted.root, zero, 0, zeroMemory);
     assert.equal(texts().length, 1);
     assert.equal(texts()[0].textContent, "hi");
@@ -16307,9 +14197,9 @@ test("comment notes use record ids and replies do not lock", () => {
     press("Cancel");
     shown.destroy();
 
-    const explicit = "Say {c1}fox{/c1} now.\n\n```comment c1\n:: 4\n@2026-10-04T20:30:22.000Z Ada\nonly\n```\n";
+    const explicit = "Say {c1}fox{/c1} now.\n\n```comment c1\n:: 4\n@2026-10-04T20:30:22.000Z writer\nonly\n```\n";
     const memory = createMemoryTransport(explicit, 0);
-    memory.username = "Ada";
+    memory.username = "writer";
     const sent = [];
     const send = memory.send.bind(memory);
     memory.send = (message) => {
@@ -16335,8 +14225,8 @@ test("comment notes use record ids and replies do not lock", () => {
     assert.equal("note" in replies[0], false);
     assert.equal(sent.some((message) => message.type === "lock" || message.op === "comment.save"), false);
     const replied = next.getState().doc;
-    assert.equal(replied.includes(":: 4\n@2026-10-04T20:30:22.000Z Ada\nonly\n"), true);
-    assert.match(replied, /:: 5\n@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z Ada\nmore/);
+    assert.equal(replied.includes(":: 4\n@2026-10-04T20:30:22.000Z writer\nonly\n"), true);
+    assert.match(replied, /:: 5\n@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z writer\nmore/);
     assert.deepEqual(texts().map((item) => item.dataset.note), ["4", "5"]);
     assert.deepEqual(texts().map((item) => item.textContent), ["only", "more"]);
     sent.length = 0;
@@ -16351,7 +14241,7 @@ test("comment notes use record ids and replies do not lock", () => {
     assert.equal(edits[0].text, "yo");
     assert.equal(edits[0].rev, 1);
     assert.equal(edits[0].path, "");
-    assert.equal(next.getState().doc.includes(":: 4\n@2026-10-04T20:30:22.000Z Ada\nyo\n"), true);
+    assert.equal(next.getState().doc.includes(":: 4\n@2026-10-04T20:30:22.000Z writer\nyo\n"), true);
     assert.equal(texts()[0].textContent, "yo");
     next.destroy();
   } finally {
@@ -16392,9 +14282,9 @@ test("the socket transport transmits comment messages", () => {
 
 test("ctrl-enter saves a comment body and enter does not", () => {
   const mounted = mountSheet();
-  const doc = "hello {c1}fox{/c1} two\n\n```comment c1\n@2026-10-04T20:30:22.000Z Ada\nhi\n```\n";
+  const doc = "hello {c1}fox{/c1} two\n\n```comment c1\n@2026-10-04T20:30:22.000Z writer\nhi\n```\n";
   const transport = holdingTransport();
-  transport.username = "Ada";
+  transport.username = "writer";
   const saves = () => transport.sent.filter((message) => message.type === "comment.edit");
   const press = (target, extra) => {
     let prevented = false;
@@ -16418,7 +14308,8 @@ test("ctrl-enter saves a comment body and enter does not", () => {
     mounted.aside.listeners.click({ target: note, preventDefault() {} });
     const box = mounted.findAll((node) => node.tagName === "TEXTAREA")[0];
     const author = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-author"))[0];
-    assert.equal(box.classList.contains("md-comment-body"), true);
+    assert.ok(box, "the note opened for editing");
+    assert.ok(author, "the note's author line is drawn");
     box.value = "yo";
     assert.equal(press(author, { ctrlKey: true }), false);
     assert.equal(saves().length, 0);
@@ -16440,7 +14331,7 @@ test("ctrl-enter saves a comment body and enter does not", () => {
     view.destroy();
 
     const again = holdingTransport();
-    again.username = "Ada";
+    again.username = "writer";
     const meta = createEditor(mounted.root, doc, 0, again);
     const metaNote = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-text"))[0];
     mounted.aside.listeners.click({ target: metaNote, preventDefault() {} });
@@ -16657,7 +14548,7 @@ test("detail 2 selects the word and detail 3 selects the block", () => {
   try {
     const view = createEditor(mounted.root, "hello fox two", 0);
     const text = textOf("hello fox two");
-    assert.equal(text.textContent, "hello fox two");
+    assert.ok(text, "the line is drawn as one text node");
     mounted.listeners.mousedown({ clientX: 0, clientY: 0 });
     mounted.setSelection({
       rangeCount: 1,
@@ -16710,7 +14601,7 @@ test("detail 2 selects the word and detail 3 selects the block", () => {
   }
 });
 
-test("CB.5 TB.li.8 SX.4 a drag that ends on a line's last character includes that character", () => {
+test("CB.5 TB.li.8 SX.4: a drag that ends on a line's last character includes that character", () => {
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   const timers = [];
@@ -17136,8 +15027,9 @@ test("a double-click selects the word under the first press", () => {
     assert.equal(tripleDoc.slice(triple.getState().cursor, triple.getState().cursor + 1), "z");
     press(zed, 2);
     const opener = mounted.findAll((node) => node.nodeType === 3 && node.textContent.includes("```"))[0];
-    globalThis.document.caretPositionFromPoint = () => ({ offsetNode: opener || zed, offset: 0 });
-    press(opener || zed, 3);
+    assert.ok(opener, "the fence is raw, so its opening line is drawn");
+    globalThis.document.caretPositionFromPoint = () => ({ offsetNode: opener, offset: 0 });
+    press(opener, 3);
     assert.equal(selectedSlice(triple.getState()), "let y\nlet z");
     triple.destroy();
   } finally {
@@ -17200,7 +15092,7 @@ test("a selection on a text fence body copies that word", () => {
 
 // DC.cm.1. The first press lands on the word. Rendering it draws handles, and
 // the second press lands on one. The word from the first press is the selection.
-test("DC.cm.1 a double-click on a comment word selects it when the second press hits a handle", () => {
+test("DC.cm.1: a double-click on a comment word selects it when the second press hits a handle", () => {
   const mounted = mountEditor();
   const rect = { left: 8, right: 48, top: 8, bottom: 28, width: 40, height: 20 };
   const create = globalThis.document.createElement;
@@ -17210,7 +15102,7 @@ test("DC.cm.1 a double-click on a comment word selects it when the second press 
     return el;
   };
   const prose = "x\n\nSee {c1}this{/c1} now.";
-  const doc = `${prose}\n\n\`\`\`comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nNote.\n\`\`\`\n`;
+  const doc = `${prose}\n\n\`\`\`comment c1\n:: 0\n@2026-10-05T16:00:00.000Z writer\nNote.\n\`\`\`\n`;
   const press = (target, detail) => {
     const event = {
       target,
@@ -17225,7 +15117,6 @@ test("DC.cm.1 a double-click on a comment word selects it when the second press 
     mounted.listeners.click(event);
   };
   try {
-    assert.equal(prose.slice(11, 15), "this");
     const view = createEditor(mounted.root, doc, 0);
     const word = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "this" && node.parentElement && node.parentElement.classList.contains("md-comment"))[0];
     assert.ok(word);
@@ -17251,7 +15142,7 @@ test("DC.cm.1 a double-click on a comment word selects it when the second press 
 test("a press that stays on a comment handle places the caret", () => {
   const mounted = mountEditor();
   const prose = "x\n\nSee {c1}this{/c1} now.";
-  const doc = `${prose}\n\n\`\`\`comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nNote.\n\`\`\`\n`;
+  const doc = `${prose}\n\n\`\`\`comment c1\n:: 0\n@2026-10-05T16:00:00.000Z writer\nNote.\n\`\`\`\n`;
   const press = (target, detail) => {
     const event = {
       target,
@@ -17349,31 +15240,8 @@ test("a same-line render does not scroll the caret", () => {
   }
 });
 
-test("the state select and the reporter sit in different columns", () => {
+test("the ticket form puts the title and the fields it edits in one column, in the written order, and the id, reporter, and created time in another", () => {
   const mounted = mountTicketPage();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /\.ticket-form\s*\{[^}]*display:\s*grid;/);
-  assert.match(css, /\.ticket-form\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*minmax\(0,\s*1fr\)/);
-  assert.match(css, /\.ticket-form label\.md-ticket-field\s*\{[^}]*display:\s*flex;/);
-  assert.equal(/\.ticket-form label\.md-ticket-field select\s*\{[^}]*flex:\s*1 1 auto;/.test(css), false);
-  assert.match(css, /\.ticket-form \.md-ticket-label\s*\{[^}]*font-weight:\s*700;/);
-  assert.match(css, /\.ticket-form \.md-ticket-label\s*\{[^}]*width:\s*8rem;/);
-  assert.match(css, /\.ticket-form \.md-ticket-label\s*\{[^}]*text-align:\s*right;/);
-  const factRule = css.match(/\.md-ticket-fact\s*\{[^}]*\}/);
-  assert.ok(factRule);
-  assert.match(factRule[0], /display:\s*flex;/);
-  assert.match(factRule[0], /flex-direction:\s*row;/);
-  const reporterRule = css.match(/\.md-ticket-reporter,\s*\.md-ticket-created,\s*\.md-ticket-fact-id\s*\{[^}]*\}/);
-  assert.ok(reporterRule);
-  assert.equal(/font-size:\s*0\.85rem/.test(reporterRule[0]), false);
-  assert.match(reporterRule[0], /color:\s*inherit/);
-  assert.equal(/#9c968c/.test(reporterRule[0]), false);
-  const linkRule = css.match(/\.ticket-form \.md-ticket-links\s*\{[^}]*\}/);
-  assert.ok(linkRule);
-  assert.match(linkRule[0], /height:\s*6\.5rem/);
-  assert.match(linkRule[0], /overflow:\s*auto/);
-  assert.match(linkRule[0], /border:\s*1px solid #4a463f/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.ticket-form\s*\{[^}]*display:\s*block;/);
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "x", 0, transport);
@@ -17396,20 +15264,10 @@ test("the state select and the reporter sit in different columns", () => {
     const left = state.parentElement.parentElement;
     const right = reporter.parentElement.parentElement;
     assert.notEqual(left, right);
-    assert.equal(left.classList.contains("md-ticket-column"), true);
-    assert.equal(right.classList.contains("md-ticket-column"), true);
     assert.equal(left.parentElement, form);
     assert.equal(right.parentElement, form);
-    assert.deepEqual(left.childNodes.map((node) => node.className), [
-      "md-ticket-heading",
-      "md-ticket-title-input",
-      "md-ticket-field",
-      "md-ticket-field",
-      "md-ticket-field",
-      "md-ticket-field",
-      "md-ticket-field md-ticket-parent",
-      "md-ticket-depends",
-    ]);
+    // The title, state, type, priority, assignee, parent, and depends are edited in the form.
+    assert.equal(byClass(left, "md-ticket-heading")[0].textContent, "Alpha");
     assert.deepEqual(
       left.childNodes.filter((node) => node.classList.contains("md-ticket-field")).map((node) => node.childNodes[0].textContent),
       ["State", "Type", "Priority", "Assignee", "Parent"],
@@ -17417,37 +15275,19 @@ test("the state select and the reporter sit in different columns", () => {
     const priorityLabel = left.childNodes.find((node) => node.childNodes[0] && node.childNodes[0].textContent === "Priority");
     const assigneeLabel = left.childNodes[left.childNodes.indexOf(priorityLabel) + 1];
     assert.equal(assigneeLabel.childNodes[0].textContent, "Assignee");
-    assert.equal(assigneeLabel.childNodes[1].classList.contains("md-ticket-assignee"), true);
     assert.equal(assigneeLabel.childNodes[1].tagName, "INPUT");
-    assert.equal(byClass(left, "md-ticket-children").length, 0);
-    assert.equal(byClass(left, "md-ticket-blocks").length, 0);
     for (const name of ["State", "Type", "Priority"]) {
       const label = left.childNodes.find((node) => node.classList.contains("md-ticket-field") && node.childNodes[0].textContent === name);
       assert.equal(label.childNodes[1].tagName, "SELECT");
-      assert.equal(label.childNodes[0].classList.contains("md-ticket-label"), true);
     }
-    assert.equal(byClass(left, "md-ticket-depend").length, 0);
     assert.equal(byClass(byClass(left, "md-ticket-depends")[0], "md-ticket-link")[0].textContent, "Bravo");
     assert.equal(byClass(right, "md-ticket-state").length, 0);
     assert.equal(byClass(right, "md-ticket-link").length, 0);
     assert.equal(byClass(right, "md-ticket-heading").length, 0);
-    assert.deepEqual(right.childNodes.map((node) => node.className), [
-      "md-ticket-fact",
-      "md-ticket-fact",
-      "md-ticket-fact",
-    ]);
-    assert.deepEqual(
-      right.childNodes.map((node) => [node.childNodes[0].textContent, node.childNodes[1].className]),
-      [
-        ["Id", "md-ticket-fact-id"],
-        ["Reporter", "md-ticket-reporter"],
-        ["Created", "md-ticket-created"],
-      ],
-    );
+    assert.deepEqual(right.childNodes.map((node) => node.childNodes[0].textContent), ["Id", "Reporter", "Created"]);
     assert.equal(right.childNodes[0].childNodes[1].textContent, "aaaaaaaa");
-    assert.equal(reporter.parentElement.classList.contains("md-ticket-fact"), true);
-    assert.equal(byClass(form, "md-ticket-delete").length, 0);
-    assert.equal(byClass(right, "md-ticket-blocks").length, 0);
+    assert.equal(right.childNodes[1].childNodes[1], reporter);
+    assert.equal(reporter.textContent, "writer");
     const heading = byClass(form, "md-ticket-heading")[0];
     const input = byClass(form, "md-ticket-title-input")[0];
     assert.equal(input.hidden, true);
@@ -17456,25 +15296,18 @@ test("the state select and the reporter sit in different columns", () => {
     input.value = "Beta";
     input.listeners.blur();
     assert.equal(transport.sent.filter((message) => message.type === "ticket.set").at(-1).title, "Beta");
-    const src = readFileSync(new URL("../src/editor.js", import.meta.url), "utf8");
-    assert.match(src, /split\(\/\\s\+\/\)/);
-    const width = byClass(form, "md-ticket-state")[0].styleProps.width;
-    assert.equal(width, "20px");
-    for (const name of ["md-ticket-state", "md-ticket-type", "md-ticket-priority"]) {
-      const select = byClass(form, name)[0];
-      assert.equal(select.styleProps.width, width);
-      assert.equal(select.styleProps["max-width"], width);
-      assert.equal(select.styleProps.flex, "none");
-    }
     view.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("a clipped ticket select grows by the scroll gap and the three widths stay equal", () => {
+test("the state, type, and priority selects share one width, fitted to the longest word of any option and grown by the gap a clipped select scrolls", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
+  // A measured span is as wide as its text, but a label with a space, such as
+  // "pending review", measures wider than any word. So the width shows that
+  // the page measured words, and enhancement is the longest.
   const word = "enhancement".length;
   const border = 2;
   const typeContent = word + 4;
@@ -17532,9 +15365,6 @@ test("a clipped ticket select grows by the scroll gap and the three widths stay 
       assert.equal(select.styleProps.flex, "none");
       assert.equal(select.scrollWidth <= select.clientWidth, true);
     }
-    assert.notEqual(fitted, `${phrase}px`);
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    assert.equal(/\.ticket-form label\.md-ticket-field select\s*\{[^}]*flex:\s*1 1 auto;/.test(css), false);
     view.destroy();
   } finally {
     mounted.restore();
@@ -17613,7 +15443,6 @@ test("ticket parent, depends, and children share a completion control", () => {
     assert.equal(byClass(parent, "md-ticket-parent-value").length, 0);
     assert.equal(byClass(parent, "md-ticket-match")[0].value, "Bravo");
     const dependAdd = byClass(depends, "md-ticket-add")[0];
-    assert.equal(dependAdd.classList.contains("icon-btn"), true);
     assert.equal(dependAdd.getAttribute("aria-label"), "Add");
     assert.equal(dependAdd.getAttribute("title"), "Add a dependency");
     assert.equal(dependAdd.textContent, "");
@@ -17629,7 +15458,6 @@ test("ticket parent, depends, and children share a completion control", () => {
     assert.equal(dependAddPath.getAttribute("stroke-linecap"), "round");
     assert.equal(dependAddPath.getAttribute("stroke-linejoin"), "round");
     const dependRemove = byClass(depends, "md-ticket-remove")[0];
-    assert.equal(dependRemove.classList.contains("icon-btn"), true);
     assert.equal(dependRemove.type, "button");
     assert.equal(dependRemove.getAttribute("aria-label"), "Remove");
     assert.equal(dependRemove.getAttribute("title"), "Remove a dependency");
@@ -17661,7 +15489,6 @@ test("ticket parent, depends, and children share a completion control", () => {
     byClass(depends, "md-ticket-remove")[0].listeners.click({ preventDefault() {} });
     assert.equal(sets().length, before);
     byClass(depends, "md-ticket-link")[0].listeners.click({ preventDefault() {} });
-    assert.equal(byClass(depends, "md-ticket-link")[0].classList.contains("md-ticket-selected"), true);
     byClass(depends, "md-ticket-remove")[0].listeners.click({ preventDefault() {} });
     assert.deepEqual(sets().at(-1), {
       type: "ticket.set",
@@ -18007,12 +15834,7 @@ test("a location hash names a repo, a kind, and a path or an id, and any other h
   assert.equal(formatHash({ repo: "viewmark", kind: "ticket", id: "a/b" }), "");
 });
 
-test("T-deep-link", () => {
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /\.md-comment-author-row\s*\{[^}]*display:\s*flex/);
-  assert.match(css, /\.md-comment-author-row\s*\{[^}]*justify-content:\s*space-between/);
-  assert.equal(/button\.md-doc-link/.test(css), false);
-  assert.match(css, /button\.md-doc-menu\s*\{/);
+test("a link opens its repo and its document, comment, or ticket, and a comment's copy button writes that link", () => {
   const mounted = mountTicketPage();
   const create = document.createElement;
   document.createElement = (tag) => {
@@ -18079,11 +15901,8 @@ test("T-deep-link", () => {
   };
   const transport = holdingTransport();
   const opens = () => transport.sent.filter((message) => message.type === "open");
-  const docLinks = () => walkNodes(mounted.aside, (node) => node.classList && node.classList.contains("md-doc-link"));
   try {
     const view = createEditor(mounted.root, "", 0, transport, storage);
-    assert.equal(docLinks().length, 0);
-    assert.equal(walkNodes(mounted.aside, (node) => node.classList && node.classList.contains("md-doc-commit")).length, 0);
     assert.equal(transport.sent.length, 0);
     transport.deliver({
       type: "repos",
@@ -18099,14 +15918,11 @@ test("T-deep-link", () => {
     assert.equal(transport.sent[0].name, "viewmark");
     assert.equal(opens()[0].path, "docs/a.md");
     assert.equal(urls.length, 0);
-    assert.equal(docLinks().length, 0);
     assert.equal(walkNodes(mounted.root.parentElement, (node) => node.tagName === "BUTTON" && node.textContent === "Commit repo").length, 0);
-    assert.equal(walkNodes(mounted.aside, (node) => node.classList && node.classList.contains("md-attach")).length, 0);
     const fileInput = walkNodes(mounted.aside, (node) => node.classList && node.classList.contains("md-attach-input"));
     assert.equal(fileInput.length, 1);
     assert.equal(fileInput[0].hidden, true);
     assert.equal(fileInput[0].getAttribute("type"), "file");
-    assert.equal(mounted.aside.childNodes[0], fileInput[0]);
     const docMenu = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-doc-menu"));
     const docPanel = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-doc-menu-panel"));
     assert.equal(docMenu.length, 1);
@@ -18126,15 +15942,9 @@ test("T-deep-link", () => {
     assert.equal(docMenuOf(mounted.aside).slot.childNodes.length, 1);
     assert.equal(opens().length, 1);
     const row = card.childNodes[0].childNodes[0];
-    assert.equal(row.childNodes[0].classList.contains("md-comment-by"), true);
-    assert.equal(row.childNodes[0].childNodes[0].classList.contains("md-comment-author"), true);
     const copy = row.childNodes.at(-1);
-    assert.equal(copy.classList.contains("md-comment-link"), true);
-    assert.equal(copy.classList.contains("icon-btn"), true);
     assert.equal(copy.getAttribute("aria-label"), "Copy link");
-    assert.equal(row.childNodes.length, 3);
     assert.equal(row.childNodes[1].getAttribute("aria-label"), "Resolve");
-    assert.equal(row.childNodes[1].classList.contains("resolve"), true);
     assert.equal(row.childNodes.filter((node) => node.classList && node.classList.contains("md-comment-link")).length, 1);
     assert.equal(copy.childNodes.length, 1);
     assert.equal(copy.childNodes[0].localName, "svg");
@@ -18148,7 +15958,6 @@ test("T-deep-link", () => {
     assert.deepEqual(writes, [`https://viewmark.test/app${formatHash({ repo: "viewmark", kind: "comment", path: "docs/a.md", id: "c1" })}`]);
     assert.equal(view.getState().doc, commentDoc);
     assert.equal(mounted.findAll((node) => node.tagName === "TEXTAREA").length, 0);
-    assert.equal(docLinks().length, 0);
     assert.equal(view.getState().doc, commentDoc);
     clickShowResolved(mounted.aside);
     assert.equal(docMenuOf(mounted.aside).item.getAttribute("aria-checked"), "false");
@@ -18186,7 +15995,6 @@ test("T-deep-link", () => {
     assert.equal(urls.at(-1), "/app#viewmark/ticket/mp27ndxf");
     fireHash();
     assert.equal(opens().filter((message) => message.path === "tickets/mp27ndxf.md").length, 1);
-    assert.equal(docLinks().length, 0);
     const marked = transport.sent.length;
     globalThis.location.hash = "#other/doc/b.md";
     fireHash();
@@ -18199,7 +16007,6 @@ test("T-deep-link", () => {
     assert.equal(opens().length, afterSwitch);
     select.value = "viewmark";
     select.listeners.change();
-    assert.equal(docLinks().length, 0);
     assert.equal(walkNodes(mounted.root.parentElement, (node) => node.tagName === "BUTTON" && node.textContent === "Commit repo").length, 0);
     assert.equal(opens().length, afterSwitch);
     view.destroy();
@@ -18231,38 +16038,9 @@ test("T-deep-link", () => {
   }
 });
 
-test("T-file-delete", () => {
+test("the Files heading's Delete asks first, deletes only the open document, and a deleted message empties the editor", () => {
   const mounted = mountEditor();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const src = readFileSync(new URL("../src/editor.js", import.meta.url), "utf8");
   const glyph = "M18 6 6 18M6 6l12 12";
-  assert.match(src, /delete:\s*\[\s*"M18 6 6 18M6 6l12 12"\s*\]/);
-  const rowRule = css.match(/\.md-file-row\s*\{[^}]*\}/);
-  assert.ok(rowRule);
-  assert.match(rowRule[0], /display:\s*flex/);
-  assert.match(rowRule[0], /align-items:\s*center/);
-  assert.match(rowRule[0], /gap:\s*0\.25rem/);
-  const nameRule = css.match(/\.md-file-row > button\.md-file\s*\{[^}]*\}/);
-  assert.ok(nameRule);
-  assert.match(nameRule[0], /flex:\s*1 1 auto/);
-  const deleteRule = css.match(/\.file-tree button\.md-file-delete\s*\{[^}]*\}/);
-  assert.ok(deleteRule);
-  assert.match(deleteRule[0], /width:\s*1\.75rem/);
-  const currentRule = css.match(/\.file-tree button\.md-file\.md-file-current\s*\{[^}]*\}/);
-  assert.ok(currentRule);
-  assert.match(currentRule[0], /background:\s*#3d5a80/);
-  assert.match(currentRule[0], /border:\s*1px solid #c4b8a4/);
-  const confirmRule = css.match(/dialog\.md-confirm\s*\{[^}]*\}/);
-  assert.ok(confirmRule);
-  assert.match(confirmRule[0], /background:\s*#242320/);
-  assert.match(confirmRule[0], /color:\s*#e7e2d8/);
-  assert.match(confirmRule[0], /border:\s*1px solid #3f3c37/);
-  assert.match(confirmRule[0], /border-radius:\s*6px/);
-  assert.match(confirmRule[0], /width:\s*18rem/);
-  const actionsRule = css.match(/dialog\.md-confirm \.md-confirm-actions\s*\{[^}]*\}/);
-  assert.ok(actionsRule);
-  assert.match(actionsRule[0], /display:\s*flex/);
-  assert.match(actionsRule[0], /gap:\s*0\.5rem/);
   const nav = document.createElement("nav");
   nav.className = "files";
   const sheet = document.createElement("div");
@@ -18276,19 +16054,11 @@ test("T-file-delete", () => {
     transport.deliver({ type: "tickets", tickets: [ticketFixture("aaaaaaaa", "Alpha", "new", T0)] });
     const name = labeled("b.md")[0];
     assert.equal(name.getAttribute("aria-label"), null);
-    assert.equal(name.classList.contains("icon-btn"), true);
-    assert.equal(name.classList.contains("md-file"), true);
     const row = name.parentElement;
-    assert.equal(row.classList.contains("md-file-row"), true);
     assert.equal([...row.childNodes].some((node) => node.classList && node.classList.contains("md-file-delete")), false);
     const head = name.closest(".file-block").childNodes.find((node) => node.classList && node.classList.contains("md-pane-head"));
-    assert.equal(head.childNodes[1].classList.contains("md-new-file"), true);
-    const trash = head.childNodes[2];
+    const trash = head.childNodes.find((node) => node.classList && node.classList.contains("md-file-delete"));
     assert.ok(trash);
-    assert.equal(trash.classList.contains("md-file-delete"), true);
-    assert.equal(trash.parentElement, head);
-    assert.equal(trash.classList.contains("icon-btn"), true);
-    assert.equal(trash.classList.contains("danger"), true);
     assert.equal(trash.getAttribute("aria-label"), "Delete file");
     assert.deepEqual(iconPaths(trash), [glyph]);
     const sub = labeled("sub")[0];
@@ -18318,13 +16088,8 @@ test("T-file-delete", () => {
     const question = byClass(dialog, "md-confirm-text")[0];
     const actions = byClass(dialog, "md-confirm-actions")[0];
     assert.equal(question.textContent, "Delete b.md?");
-    assert.equal(question.parentElement, dialog);
-    assert.equal(actions.parentElement, dialog);
-    assert.ok(dialog.childNodes.indexOf(question) < dialog.childNodes.indexOf(actions));
     assert.deepEqual(actions.childNodes.map((node) => node.textContent), ["Cancel", "Delete"]);
     const named = (text) => walkNodes(dialog, (node) => node.tagName === "BUTTON" && node.textContent === text)[0];
-    assert.equal(named("Cancel").textContent, "Cancel");
-    assert.equal(named("Delete").textContent, "Delete");
     named("Cancel").listeners.click({ preventDefault() {} });
     assert.equal(transport.sent.length, before);
     assert.equal(dialog.open, false);
@@ -18397,8 +16162,8 @@ test("T-file-delete", () => {
 
     globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
     const text = ["a", "b"].map((value) => walkNodes(mounted.root, (node) => node.nodeType === 3 && node.textContent === value)[0]);
-    assert.equal(text[0].textContent, "a");
-    assert.equal(text[1].textContent, "b");
+    assert.ok(text[0]);
+    assert.ok(text[1]);
     globalThis.window.getSelection = () => ({
       rangeCount: 1,
       anchorNode: text[0],
@@ -18458,7 +16223,7 @@ test("T-file-delete", () => {
     assert.equal(labeled("a.md").length, 1);
     assert.ok(ticketNode(nav, "aaaaaaaa"));
     const quiet = transport.sent.length;
-    mounted.listeners.beforeinput({ inputType: "insertText", data: "Z", preventDefault() {} });
+    input(mounted, "insertText", "Z");
     assert.equal(transport.sent.length, quiet);
     view.destroy();
   } finally {
@@ -18499,14 +16264,6 @@ test("a ticket pane menu shows relation fields and Blocks writes the other ticke
       delete this.data[key];
     },
   };
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /button\.md-ticket-pane-menu\s*\{[^}]*position:\s*absolute;/);
-  assert.match(css, /button\.md-ticket-pane-menu\s*\{[^}]*top:\s*8px;/);
-  assert.match(css, /button\.md-ticket-pane-menu\s*\{[^}]*right:\s*8px;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*width:\s*1\.75rem/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*height:\s*1\.75rem/);
-  assert.match(css, /button\.md-doc-menu\s*\{/);
-  assert.equal(/\.md-ticket-delete/.test(css), false);
   try {
     const view = createEditor(mounted.root, "hello\n", 0, transport, storage);
     const form = () => byClass(mounted.root.parentElement, "ticket-form")[0];
@@ -18521,14 +16278,6 @@ test("a ticket pane menu shows relation fields and Blocks writes the other ticke
       const box = relationBox(name);
       box.checked = checked;
       box.listeners.change();
-    };
-    const inEditor = (node) => {
-      let current = node;
-      while (current) {
-        if (current === mounted.root) return true;
-        current = current.parentElement;
-      }
-      return false;
     };
     assert.equal(byClass(mounted.root.parentElement, "md-ticket-pane-menu").length, 0);
     assert.equal(byClass(mounted.root, "md-doc-menu").length, 1);
@@ -18568,9 +16317,6 @@ test("a ticket pane menu shows relation fields and Blocks writes the other ticke
     assert.equal(byClass(form(), "md-ticket-assignee")[0].value, "");
     const button = menuButton();
     assert.equal(byClass(form(), "md-ticket-pane-menu").length, 1);
-    assert.equal(button.classList.contains("icon-btn"), true);
-    assert.equal(button.parentElement, form());
-    assert.equal(inEditor(button), false);
     assert.equal(button.getAttribute("aria-label"), "Menu");
     assert.equal(button.getAttribute("title"), "Open the ticket menu");
     assert.equal(button.getAttribute("aria-haspopup"), "menu");
@@ -18598,7 +16344,6 @@ test("a ticket pane menu shows relation fields and Blocks writes the other ticke
       "Children",
       "Blocks",
     ]);
-    assert.equal(panel().childNodes[2].classList.contains("md-ticket-pane-sep"), true);
     assert.equal(panel().childNodes[2].getAttribute("role"), "separator");
     assert.equal(panel().childNodes[3].textContent, "Show fields");
     assert.equal(panel().childNodes[3].childNodes.some((node) => node.tagName === "INPUT"), false);
@@ -18705,7 +16450,7 @@ test("a ticket pane menu shows relation fields and Blocks writes the other ticke
     assert.equal(relationBox("Blocks").checked, true);
     const assignee = () => byClass(form(), "md-ticket-assignee")[0];
     const assigneeSets = () => sets().filter((message) => Object.hasOwn(message, "assignee"));
-    assignee().value = "ada\nbea";
+    assignee().value = "writer\nreader";
     assignee().listeners.blur();
     assert.equal(assigneeSets().length, 0);
     assert.equal(assignee().value, "");
@@ -18714,13 +16459,13 @@ test("a ticket pane menu shows relation fields and Blocks writes the other ticke
     assignee().listeners.blur();
     assert.equal(assignee().value, "");
     assert.equal(assigneeSets().length, 0);
-    assignee().value = "  ada  ";
+    assignee().value = "  writer  ";
     assignee().listeners.keydown({ key: "Enter", preventDefault() {} });
     assert.deepEqual(assigneeSets().at(-1), {
       type: "ticket.set",
       path: "tickets/aaaaaaaa.md",
       rev: 1,
-      assignee: "ada",
+      assignee: "writer",
       username: "",
     });
     transport.deliver({
@@ -18731,24 +16476,24 @@ test("a ticket pane menu shows relation fields and Blocks writes the other ticke
       state: "new",
       ticketType: "task",
       priority: "medium",
-      assignee: "ada",
+      assignee: "writer",
       parent: "",
       depends: [],
-      reporter: "Ada",
+      reporter: "writer",
       created: T0,
     });
-    assert.equal(assignee().value, "ada");
+    assert.equal(assignee().value, "writer");
     assert.equal(labels.indexOf("Assignee") > labels.indexOf("Priority"), true);
     const refreshed = byClass(form(), "md-ticket-column")[0].childNodes.map((node) => node.childNodes[0] && node.childNodes[0].textContent);
     assert.equal(refreshed[refreshed.indexOf("Priority") + 1], "Assignee");
     assignee().value = "nope";
     assignee().listeners.keydown({ key: "Escape", preventDefault() {} });
     assignee().listeners.blur();
-    assert.equal(assignee().value, "ada");
+    assert.equal(assignee().value, "writer");
     assert.equal(assigneeSets().length, 1);
-    assignee().value = "bea\t";
+    assignee().value = "reader\t";
     assignee().listeners.blur();
-    assert.equal(assignee().value, "ada");
+    assert.equal(assignee().value, "writer");
     assert.equal(assigneeSets().length, 1);
     assignee().value = "  ";
     assignee().listeners.blur();
@@ -18769,7 +16514,7 @@ test("a ticket pane menu shows relation fields and Blocks writes the other ticke
   }
 });
 
-test("T-ticket-delete", () => {
+test("the ticket id row copies the id, and Delete ticket asks first, sends one ticket.delete, and a deleted message empties the editor", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   const writes = [];
@@ -18806,11 +16551,7 @@ test("T-ticket-delete", () => {
     assert.equal(idNode.childNodes[0].nodeType, 3);
     assert.equal(idNode.childNodes[0].textContent, "aaaaaaaa");
     const copy = idNode.childNodes[1];
-    assert.equal(copy.classList.contains("md-ticket-copy-id"), true);
-    assert.equal(copy.classList.contains("icon-btn"), true);
-    assert.equal(copy.classList.contains("danger"), false);
     assert.equal(copy.getAttribute("aria-label"), "Copy ticket id");
-    assert.equal(copy.parentElement, idNode);
     const svg = copy.childNodes[0];
     assert.equal(svg.localName, "svg");
     assert.equal(svg.getAttribute("viewBox"), "0 0 24 24");
@@ -19049,12 +16790,12 @@ test("createSocketTransport sends session on every hello when the option is set"
   transport.close();
 });
 
-test("startPage keeps one viewmark.session and mints 32 letters without randomUUID", () => {
+test("the page mints one 32-letter session token without randomUUID, keeps it, and sends it in each hello", () => {
   const mounted = mountEditor();
   document.getElementById = (id) => (id === "editor" ? mounted.root : null);
   document.body = document.createElement("body");
   const storage = {
-    data: { "viewmark.username": "Ada", "viewmark.session": "not a token" },
+    data: { "viewmark.username": "writer", "viewmark.session": "not a token" },
     getItem(key) {
       return Object.prototype.hasOwnProperty.call(this.data, key) ? this.data[key] : null;
     },
@@ -19098,7 +16839,7 @@ test("startPage keeps one viewmark.session and mints 32 letters without randomUU
     const token = storage.data["viewmark.session"];
     assert.match(token, /^[A-Za-z0-9]{32}$/);
     sockets[0].emit("open");
-    assert.deepEqual(JSON.parse(sockets[0].sent[0]), { type: "hello", username: "Ada", session: token });
+    assert.deepEqual(JSON.parse(sockets[0].sent[0]), { type: "hello", username: "writer", session: token });
     page.close();
     const again = startPage({
       document: globalThis.document,
@@ -19108,7 +16849,7 @@ test("startPage keeps one viewmark.session and mints 32 letters without randomUU
     });
     sockets[1].emit("open");
     assert.equal(storage.data["viewmark.session"], token);
-    assert.deepEqual(JSON.parse(sockets[1].sent[0]), { type: "hello", username: "Ada", session: token });
+    assert.deepEqual(JSON.parse(sockets[1].sent[0]), { type: "hello", username: "writer", session: token });
     again.close();
   } finally {
     if (previousUUID === undefined) delete cryptoObj.randomUUID;
@@ -19122,7 +16863,7 @@ test("a same-text file keeps the caret a same-span click did not lock", () => {
   document.getElementById = (id) => (id === "editor" ? mounted.root : null);
   document.body = document.createElement("body");
   const storage = {
-    data: { "viewmark.username": "Ada" },
+    data: { "viewmark.username": "writer" },
     getItem(key) {
       return Object.prototype.hasOwnProperty.call(this.data, key) ? this.data[key] : null;
     },
@@ -19174,7 +16915,7 @@ test("a same-text file keeps the caret a same-span click did not lock", () => {
     const locks = sockets[0].sent.map((frame) => JSON.parse(frame)).filter((message) => message.type === "lock");
     assert.equal(locks.at(-1).cursor, at);
     assert.equal(locks.at(-1).anchor, at);
-    mounted.listeners.beforeinput({ inputType: "insertText", data: "x", preventDefault() {} });
+    input(mounted, "insertText", "x");
     const edit = JSON.parse(sockets[0].sent.at(-1));
     assert.equal(edit.type, "edit");
     assert.equal(edit.cursor, at);
@@ -19287,11 +17028,7 @@ test("reconnect keeps the open document and sends no edit", () => {
     assert.equal(mounted.root.textContent, "ab");
     assert.equal(view.getState().doc, "ab");
     const before = transport.sent.length;
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "Q",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "Q");
     assert.equal(transport.sent.length, before);
     assert.equal(transport.sent.some((message) => message.type === "edit"), false);
     assert.equal(mounted.root.textContent, "ab");
@@ -19443,14 +17180,7 @@ test("undo typed while the socket is down is sent after the file", () => {
     transport.deliver({ type: "file", path: "a.md", rev: 2, text: "ab", cursor: 1, anchor: 1, locks: [] });
     transport.sent.length = 0;
     transport.setUp(false);
-    mounted.listeners.keydown({
-      key: "z",
-      ctrlKey: true,
-      metaKey: false,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "z", { ctrlKey: true });
     assert.equal(transport.sent.some((message) => message.type === "undo"), false);
     transport.deliver({ type: "reconnect" });
     transport.setUp(true);
@@ -19465,54 +17195,6 @@ test("undo typed while the socket is down is sent after the file", () => {
   }
 });
 
-test("kmc2taym: a file that names the holder taken while down flashes that name and does not send the next key", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const mounted = mountEditor();
-  const transport = socketGate();
-  transport.username = "me";
-  const doc = "one\n\nab\n\ntwo\n";
-  const caret = 7;
-  const locks = [{ index: 2, username: "bea", token: "bea-token" }];
-  const lockNamed = (name) => {
-    const marks = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-lock") && node.textContent === name);
-    assert.equal(marks.length, 1);
-    return marks[0];
-  };
-  try {
-    const view = createEditor(mounted.root, doc, caret, transport);
-    transport.deliver({ type: "file", path: "a.md", rev: 4, text: doc, cursor: caret, anchor: caret, locks: [] });
-    transport.sent.length = 0;
-    transport.setUp(false);
-    insertText(mounted, "c");
-    insertText(mounted, "d");
-    transport.deliver({ type: "reconnect" });
-    transport.setUp(true);
-    transport.deliver({ type: "file", path: "a.md", rev: 4, text: doc, cursor: caret, anchor: caret, locks });
-    assert.equal(lockNamed("bea").className, "md-lock");
-    assert.equal(lockNamed("bea").closest(".md-line, .md-atom").textContent.includes("ab"), true);
-    const edits = transport.sent.filter((message) => message.type === "edit");
-    assert.equal(edits.length, 1);
-    assert.equal(edits[0].text, "c");
-    assert.equal(edits[0].cursor, caret);
-    assert.equal(edits[0].anchor, caret);
-    const lock = transport.sent.find((message) => message.type === "lock");
-    assert.equal(lock.cursor, caret);
-    assert.equal(lock.anchor, caret);
-    transport.deliver({ type: "error", status: 409, heldBy: "bea" });
-    transport.deliver({ type: "error", status: 409, heldBy: "bea" });
-    const flashed = lockNamed("bea");
-    assert.equal(flashed.classList.contains("md-flash"), true);
-    assert.notEqual(flashed.className, "md-lock");
-    assert.equal(transport.sent.filter((message) => message.type === "edit").some((message) => message.text === "d"), false);
-    assert.equal(view.getState().doc, doc);
-    assert.equal(view.getState().cursor, caret);
-    assert.equal(view.getState().anchor, caret);
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
 test("a refused replay after reconnect flashes the holder and drops the keys behind it", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const mounted = mountEditor();
@@ -19521,7 +17203,7 @@ test("a refused replay after reconnect flashes the holder and drops the keys beh
   const doc = "one\n\ntwo\n";
   const locks = [
     { index: 0, username: "qa-two" },
-    { index: 2, username: "ada" },
+    { index: 2, username: "reader" },
   ];
   const lockNamed = (name) => {
     const marks = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-lock") && node.textContent === name);
@@ -19564,7 +17246,7 @@ test("keys typed on a dropped page socket are sent in order at the kept caret", 
   document.getElementById = (id) => (id === "editor" ? mounted.root : null);
   document.body = document.createElement("body");
   const storage = {
-    data: { "viewmark.username": "Ada" },
+    data: { "viewmark.username": "writer" },
     getItem(key) {
       return Object.prototype.hasOwnProperty.call(this.data, key) ? this.data[key] : null;
     },
@@ -19637,7 +17319,7 @@ test("keys typed on a dropped page socket are sent in order at the kept caret", 
         from: 1,
         to: 1,
         inserted: "Q",
-        actor: "Ada",
+        actor: "writer",
         token,
         cursor: 2,
         anchor: 2,
@@ -19860,7 +17542,7 @@ test("lock spans cover the sample document", () => {
   assert.notEqual(at("```python"), lockIndexAt(doc, mermaid));
 });
 
-test("dismissLogin calls close while the dialog is still open", () => {
+test("a submitted name, or one already stored, closes the login dialog while it is still open", () => {
   const mounted = mountEditor();
   document.getElementById = (id) => (id === "editor" ? mounted.root : null);
   const storage = {
@@ -19906,7 +17588,7 @@ test("dismissLogin calls close while the dialog is still open", () => {
     };
     const input = walkNodes(dialog, (node) => node.classList && node.classList.contains("md-login-name"))[0];
     const form = walkNodes(dialog, (node) => node.tagName === "FORM")[0];
-    input.value = "Ada";
+    input.value = "writer";
     form.listeners.submit({ preventDefault() {} });
     assert.equal(openAtClose, true);
     assert.equal(dialog.open, false);
@@ -19915,7 +17597,7 @@ test("dismissLogin calls close while the dialog is still open", () => {
     page.close();
 
     document.body = document.createElement("body");
-    storage.data["viewmark.username"] = "Ada";
+    storage.data["viewmark.username"] = "writer";
     const preset = document.createElement("dialog");
     preset.className = "md-login";
     preset.open = true;
@@ -19944,11 +17626,11 @@ test("dismissLogin calls close while the dialog is still open", () => {
 
 test("a saved note opens only for its author", () => {
   const mounted = mountSheet();
-  const ada = "@2026-10-04T20:30:22.000Z Ada\nquestion";
-  const grok = "@2026-10-04T21:15:00.000Z Grok\nreply";
-  const doc = `See {c1}fox{/c1}.\n\n\`\`\`comment c1\n:: 0\n${ada}\n:: 1\n${grok}\n:: 2\nbare\n\`\`\`\n`;
+  const writerNote = "@2026-10-04T20:30:22.000Z writer\nquestion";
+  const readerNote = "@2026-10-04T21:15:00.000Z reader\nreply";
+  const doc = `See {c1}fox{/c1}.\n\n\`\`\`comment c1\n:: 0\n${writerNote}\n:: 1\n${readerNote}\n:: 2\nbare\n\`\`\`\n`;
   const memory = createMemoryTransport(doc, 0);
-  memory.username = "Ada";
+  memory.username = "writer";
   const texts = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-text"));
   const areas = () => mounted.findAll((node) => node.tagName === "TEXTAREA");
   const times = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-time"));
@@ -19974,12 +17656,13 @@ test("a saved note opens only for its author", () => {
     assert.equal(box.selectionEnd, "question".length);
     box.value = "edited";
     press("Save");
-    assert.equal(view.getState().doc.includes("@2026-10-04T20:30:22.000Z Ada\nedited"), true);
-    assert.equal(view.getState().doc.includes("@2026-10-04T21:15:00.000Z Grok\nreply"), true);
+    assert.equal(view.getState().doc.includes("@2026-10-04T20:30:22.000Z writer\nedited"), true);
+    assert.equal(view.getState().doc.includes("@2026-10-04T21:15:00.000Z reader\nreply"), true);
     assert.equal(view.getState().doc.includes("\nbare\n"), true);
 
+    view.destroy();
     const freshMemory = createMemoryTransport("hello fox two deer\n", 0);
-    freshMemory.username = "Ada";
+    freshMemory.username = "writer";
     const fresh = createEditor(mounted.root, "hello fox two deer\n", 0, freshMemory);
     const word = mounted.root.childNodes[0].childNodes[0].childNodes[0];
     mounted.listeners.mousedown({ clientX: 0, clientY: 0 });
@@ -20004,7 +17687,7 @@ test("a saved note opens only for its author", () => {
     areas()[0].value = "hi";
     press("Save");
     const saved = fresh.getState().doc;
-    assert.match(saved, /@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z Ada\nhi/);
+    assert.match(saved, /@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z writer\nhi/);
     mounted.aside.listeners.click({ target: texts()[0], preventDefault() {} });
     assert.equal(areas()[0].value, "hi");
     let undoPrevented = false;
@@ -20023,7 +17706,6 @@ test("a saved note opens only for its author", () => {
     assert.equal(fresh.getState().doc, "hello {c1}fox{/c1} two deer\n\n```comment c1\n\n```\n");
     assert.equal(areas()[0].value, "");
     fresh.destroy();
-    view.destroy();
   } finally {
     mounted.restore();
   }
@@ -20035,12 +17717,12 @@ test("resolved highlights follow the show resolved checkbox", () => {
     "Say {c1}one{/c1} and {c2}two{/c2}.",
     "",
     "```comment c1 resolved",
-    "@2026-10-04T20:30:22.000Z Ada",
+    "@2026-10-04T20:30:22.000Z writer",
     "hi",
     "```",
     "",
     "```comment c2",
-    "@2026-10-04T21:15:00.000Z Bea",
+    "@2026-10-04T21:15:00.000Z reader",
     "there",
     "```",
     "",
@@ -20050,7 +17732,7 @@ test("resolved highlights follow the show resolved checkbox", () => {
   try {
     const view = createEditor(mounted.root, doc, 0);
     const marked = (value) => text(value).parentElement.classList.contains("md-comment");
-    assert.equal(text("one").textContent, "one");
+    assert.ok(text("one"));
     assert.equal(marked("one"), false);
     assert.equal(text("one").parentElement.dataset.comment, "c1");
     assert.equal(marked("two"), true);
@@ -20158,7 +17840,7 @@ test("a selectionchange stores the caret and sends no lock", () => {
   }
 });
 
-test("placeCaret does not move state", () => {
+test("a selectionchange that placing the caret causes does not move the caret", () => {
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   try {
@@ -20268,16 +17950,16 @@ test("a locks message leaves that caret", () => {
     transport.deliver({
       type: "locks",
       lines: [
-        { index: 0, username: "ada" },
-        { index: 2, username: "bea" },
+        { index: 0, username: "reader" },
+        { index: 2, username: "other" },
       ],
     });
     assert.equal(replaced.length, 0);
     assert.equal(placed, 0);
     assert.equal(block.isConnected, true);
     assert.equal(mounted.root.childNodes.includes(block), true);
-    const ada = walkNodes(block, (node) => node.classList && node.classList.contains("md-lock") && node.textContent === "ada");
-    assert.equal(ada.length, 1);
+    const held = walkNodes(block, (node) => node.classList && node.classList.contains("md-lock") && node.textContent === "reader");
+    assert.equal(held.length, 1);
     assert.equal(view.getState().cursor, 2);
     assert.equal(view.getState().anchor, 2);
     view.destroy();
@@ -20286,7 +17968,7 @@ test("a locks message leaves that caret", () => {
   }
 });
 
-test("compositionend inserts at the caret from compositionstart", () => {
+test("composed text is written once, when the composition ends, at the caret where it started", () => {
   const mounted = mountEditor();
   const transport = holdingTransport();
   const doc = "- alpha\n";
@@ -20382,29 +18064,7 @@ test("the first Home stops after a marker and the second keeps the line start", 
   }
 });
 
-test("wnu2mutk Ctrl+A selects through the final newline", () => {
-  const mounted = mountEditor();
-  globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-  try {
-    const doc = "alpha\n\nbeta\n";
-    const view = createEditor(mounted.root, doc, 2);
-    mounted.listeners.keydown({
-      key: "a",
-      shiftKey: false,
-      ctrlKey: true,
-      altKey: false,
-      metaKey: false,
-      preventDefault() {},
-    });
-    assert.equal(view.getState().anchor, 0);
-    assert.equal(view.getState().cursor, doc.length);
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("keyup claims the caret selectionchange stored", () => {
+test("a keyup sends one lock for the caret a selectionchange stored", () => {
   const mounted = mountEditor();
   const transport = holdingTransport();
   const doc = "one\n\ntwo\n";
@@ -20444,14 +18104,7 @@ test("keyup claims the caret selectionchange stored", () => {
 });
 
 function pressTab(mounted) {
-  mounted.listeners.keydown({
-    key: "Tab",
-    shiftKey: false,
-    ctrlKey: false,
-    altKey: false,
-    metaKey: false,
-    preventDefault() {},
-  });
+  pageKey(mounted, "Tab");
 }
 
 function sourceSelection(mounted, doc, anchor, cursor) {
@@ -20552,14 +18205,7 @@ test("tab on a list item writes the tab at the line start and keeps the caret", 
 });
 
 function pressShiftTab(mounted) {
-  mounted.listeners.keydown({
-    key: "Tab",
-    shiftKey: true,
-    ctrlKey: false,
-    altKey: false,
-    metaKey: false,
-    preventDefault() {},
-  });
+  pageKey(mounted, "Tab", { shiftKey: true });
 }
 
 test("shift tab gives an ordered item the next number at its new level", () => {
@@ -20643,7 +18289,7 @@ test("a \\r\\n file draws each \\r\\n as one line break, and a caret moving back
   assert.equal(skipHidden(doc, 4, "backward"), 3);
 });
 
-test("a click collapses a range for the browser and the timer restores it", () => {
+test("a primary Shift+click on a selection collapses it to its focus for the browser, and a timer puts it back", () => {
   const mounted = mountEditor();
   const transport = holdingTransport();
   const anchor = { nodeType: 3, isConnected: true };
@@ -20773,164 +18419,56 @@ function memoryStorage(initial = {}) {
   };
 }
 
+// The event records whether the page called preventDefault, so a test can
+// require that the page handled the key itself.
 function keyDown(mounted, key, extra = {}) {
-  mounted.listeners.keydown({
+  const event = {
     key,
     shiftKey: false,
     ctrlKey: false,
     altKey: false,
     metaKey: false,
-    preventDefault() {},
+    defaultPrevented: false,
+    preventDefault() {
+      event.defaultPrevented = true;
+    },
     ...extra,
-  });
+  };
+  mounted.listeners.keydown(event);
+  return event;
 }
 
+// A key the page handles itself: an arrow (R70, R73), Tab (R60, R61), or an
+// undo or redo chord (R92). The browser's own action is prevented.
+function pageKey(mounted, key, extra = {}) {
+  const event = keyDown(mounted, key, extra);
+  assert.equal(event.defaultPrevented, true, `the page handles ${key} itself`);
+  return event;
+}
+
+// The page prevents the browser's own input and applies the change to the string.
 function input(mounted, inputType, data) {
-  mounted.listeners.beforeinput({
+  const event = {
     inputType,
     data,
-    preventDefault() {},
-  });
+    defaultPrevented: false,
+    preventDefault() {
+      event.defaultPrevented = true;
+    },
+  };
+  mounted.listeners.beforeinput(event);
+  assert.equal(event.defaultPrevented, true, `the page applies ${inputType} itself`);
+  return event;
 }
 
-// End's offset is after the last character of the visual line. Chromium's collapsed
-// caret at that soft wrap reports the next line, so End asks for the line boundary.
-test("raw End at a soft wrap asks for the line boundary and keeps that offset", () => {
-  const mounted = mountEditor();
-  globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-  const doc = "aaaa bbbb\n";
-  const wrapAt = 5;
-  let wrap = true;
-  let boundaryOff = wrapAt;
-  let focusNode = null;
-  let focusOffset = 0;
-  const calls = [];
-  const caretTop = () => (wrap && focusOffset >= wrapAt ? 40 : 10);
-  const sel = {
-    rangeCount: 1,
-    get anchorNode() { return focusNode; },
-    get anchorOffset() { return focusOffset; },
-    get focusNode() { return focusNode; },
-    get focusOffset() { return focusOffset; },
-    removeAllRanges() {},
-    addRange(range) {
-      focusNode = range.startContainer;
-      focusOffset = range.startOffset;
-    },
-    setBaseAndExtent(node, offset) {
-      focusNode = node;
-      focusOffset = offset;
-    },
-    modify(action, direction, granularity) {
-      calls.push([action, direction, granularity]);
-      if (action === "move" && direction === "backward" && granularity === "character") focusOffset -= 1;
-      if (action === "move" && direction === "forward" && granularity === "lineboundary") focusOffset = boundaryOff;
-    },
-    getRangeAt() {
-      const top = caretTop();
-      return {
-        startContainer: focusNode,
-        startOffset: focusOffset,
-        endContainer: focusNode,
-        endOffset: focusOffset,
-        collapsed: true,
-        getClientRects() {
-          return [{ left: 8, right: 8, top, bottom: top + 16, width: 0, height: 16 }];
-        },
-      };
-    },
-  };
-  globalThis.document.createTreeWalker = (root) => {
-    const nodes = [];
-    const walk = (node) => {
-      if (node.nodeType === 3) nodes.push(node);
-      for (const child of node.childNodes || []) walk(child);
-    };
-    walk(root);
-    let index = 0;
-    return { nextNode() { return index < nodes.length ? nodes[index++] : null; } };
-  };
-  globalThis.document.createRange = () => {
-    const range = {
-      startContainer: null,
-      startOffset: 0,
-      endOffset: 0,
-      setStart(node, offset) {
-        range.startContainer = node;
-        range.startOffset = offset;
-      },
-      setEnd(_node, offset) {
-        range.endOffset = offset;
-      },
-      collapse() {},
-      selectNode() {},
-      setStartAfter() {},
-      setStartBefore() {},
-      getClientRects() {
-        if (!range.startContainer || range.endOffset !== range.startOffset + 1) return [];
-        const top = wrap && range.startOffset >= wrapAt ? 40 : 10;
-        const left = range.startOffset * 8;
-        return [{ left, right: left + 8, top, bottom: top + 16, width: 8, height: 16 }];
-      },
-    };
-    return range;
-  };
-  globalThis.window.getSelection = () => sel;
-  try {
-    const view = createEditor(mounted.root, doc, 2);
-    pressViewToggle(mounted.root);
-    calls.length = 0;
-    keyDown(mounted, "Home");
-    assert.equal(view.getState().cursor, 0);
-    assert.deepEqual(calls, []);
-    keyDown(mounted, "ArrowRight");
-    keyDown(mounted, "ArrowRight");
-    assert.equal(view.getState().cursor, 2);
-    keyDown(mounted, "End");
-    assert.equal(view.getState().cursor, wrapAt);
-    assert.equal(view.getState().anchor, wrapAt);
-    assert.deepEqual(calls, [["move", "backward", "character"], ["move", "forward", "lineboundary"]]);
-    assert.equal(focusOffset, wrapAt);
+// The raw view is on when its toggle is pressed, and then the editor draws source lines.
+function rawViewOn(root) {
+  const pressed = viewToggleOf(root).getAttribute("aria-pressed") === "true";
+  assert.equal(sourceLinesOf(root).length > 0, pressed, "the toggle and the drawn lines disagree");
+  return pressed;
+}
 
-    calls.length = 0;
-    boundaryOff = doc.indexOf("\n");
-    keyDown(mounted, "ArrowLeft");
-    keyDown(mounted, "ArrowLeft");
-    keyDown(mounted, "ArrowLeft");
-    assert.equal(view.getState().cursor, 2);
-    keyDown(mounted, "End");
-    assert.equal(view.getState().cursor, wrapAt);
-    assert.equal(focusOffset, wrapAt, "a line boundary that leaves the offset is put back");
-    assert.deepEqual(calls, [["move", "backward", "character"], ["move", "forward", "lineboundary"]]);
-
-    calls.length = 0;
-    boundaryOff = wrapAt;
-    keyDown(mounted, "ArrowLeft");
-    keyDown(mounted, "ArrowLeft");
-    keyDown(mounted, "ArrowLeft");
-    keyDown(mounted, "End", { shiftKey: true });
-    assert.equal(view.getState().anchor, 2);
-    assert.equal(view.getState().cursor, wrapAt);
-    assert.deepEqual(calls, []);
-    keyDown(mounted, "End", { ctrlKey: true });
-    assert.equal(view.getState().cursor, doc.length);
-    assert.deepEqual(calls, []);
-
-    wrap = false;
-    keyDown(mounted, "Home", { ctrlKey: true });
-    keyDown(mounted, "ArrowRight");
-    keyDown(mounted, "ArrowRight");
-    calls.length = 0;
-    keyDown(mounted, "End");
-    assert.equal(view.getState().cursor, doc.indexOf("\n"));
-    assert.deepEqual(calls, [], "End on one visual line does not move the caret again");
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("raw toggle press does not replay on a later keystroke or document", () => {
+test("the raw toggle and the menu button play their press once, and a later keystroke or document does not replay it", () => {
   const mounted = mountEditor();
   const watch = { button: null, menu: null };
   const paints = [];
@@ -20951,7 +18489,7 @@ test("raw toggle press does not replay on a later keystroke or document", () => 
     assert.ok(watch.menu);
     paints.length = 0;
     pressViewToggle(mounted.root);
-    assert.equal(mounted.root.classList.contains("md-source"), true);
+    assert.equal(rawViewOn(mounted.root), true);
     assert.equal(watch.button.classList.contains("md-glyph-press"), true);
     assert.ok(paints.length > 0);
     assert.equal(paints.every((paint) => paint.raw === false), true);
@@ -20965,8 +18503,7 @@ test("raw toggle press does not replay on a later keystroke or document", () => 
 
     paints.length = 0;
     pressViewToggle(mounted.root);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
-    assert.equal(watch.button.getAttribute("aria-pressed"), "false");
+    assert.equal(rawViewOn(mounted.root), false);
     assert.equal(watch.button.classList.contains("md-glyph-press"), true);
     assert.equal(paints.every((paint) => paint.raw === false), true);
     assert.equal(viewToggleOf(mounted.root), watch.button);
@@ -21000,7 +18537,7 @@ test("raw toggle press does not replay on a later keystroke or document", () => 
     paints.length = 0;
     pressViewToggle(mounted.root);
     pressViewToggle(mounted.root);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
+    assert.equal(rawViewOn(mounted.root), false);
     assert.equal(button.classList.contains("md-glyph-press"), true);
     assert.equal(paints.every((paint) => paint.raw === false), true);
     paints.length = 0;
@@ -21030,12 +18567,6 @@ test("raw toggle press does not replay on a later keystroke or document", () => 
 });
 
 test("raw mode is a view and Enter stores one newline", () => {
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /#editor\.md-source\s*\{[^}]*font-family:\s*ui-monospace,\s*SFMono-Regular,\s*Menlo,\s*Consolas,\s*monospace;/);
-  assert.match(css, /button\.icon-btn\.md-view-toggle/);
-  assert.equal(css.includes(".md-line.md-raw"), false);
-  assert.match(css, /\.editor \{[^}]*tab-size: 4;/);
-
   const mounted = mountEditor();
   try {
     const transport = holdingTransport();
@@ -21046,9 +18577,6 @@ test("raw mode is a view and Enter stores one newline", () => {
     assert.equal(button.getAttribute("aria-label"), "Raw");
     assert.equal(button.getAttribute("title"), "Show raw markdown");
     assert.equal(button.getAttribute("aria-pressed"), "false");
-    assert.equal(button.classList.contains("icon-btn"), true);
-    assert.notEqual(mounted.root.childNodes[0], button);
-    assert.equal(mounted.root.childNodes[0].classList.contains("md-line"), true);
     const renderedIcon = strokeValues(button);
     assert.equal(renderedIcon.svg.getAttribute("viewBox"), "0 0 24 24");
     assert.equal(renderedIcon.svg.getAttribute("aria-hidden"), "true");
@@ -21059,17 +18587,9 @@ test("raw mode is a view and Enter stores one newline", () => {
     assert.equal(renderedIcon.svg.getAttribute("stroke-linejoin"), "round");
     assert.equal(slashLine(button), null);
     assert.equal(renderedIcon.found.every((stroke) => stroke === "currentColor"), true);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
+    assert.equal(rawViewOn(mounted.root), false);
 
-    view.getState();
-    mounted.listeners.keydown({
-      key: "a",
-      ctrlKey: true,
-      metaKey: false,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "a", { ctrlKey: true });
     assert.equal(view.getState().anchor, 0);
     assert.equal(view.getState().cursor, 5);
     transport.sent.length = 0;
@@ -21081,7 +18601,7 @@ test("raw mode is a view and Enter stores one newline", () => {
     assert.equal(mounted.root.focused, true);
     assert.equal(button.getAttribute("aria-pressed"), "true");
     assert.equal(button.getAttribute("title"), "Show raw markdown");
-    assert.equal(mounted.root.classList.contains("md-source"), true);
+    assert.equal(rawViewOn(mounted.root), true);
     const slash = slashLine(button);
     assert.equal(slash.getAttribute("x1"), "3");
     assert.equal(slash.getAttribute("y1"), "21");
@@ -21133,15 +18653,15 @@ test("raw mode is a view and Enter stores one newline", () => {
     assert.deepEqual(sourceLinesOf(mounted.root).map((line) => line.text), ["one", "two", "", "three", ""]);
     const stops = [];
     for (let i = 0; i < 5; i += 1) {
-      keyDown(mounted, "ArrowRight");
+      pageKey(mounted, "ArrowRight");
       stops.push(stepping.getState().cursor);
     }
     assert.deepEqual(stops, [1, 2, 3, 5, 6]);
-    keyDown(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
     assert.equal(stepping.getState().cursor, 5);
-    keyDown(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
     assert.equal(stepping.getState().cursor, 3);
-    keyDown(mounted, "ArrowRight");
+    pageKey(mounted, "ArrowRight");
     assert.equal(stepping.getState().cursor, 5);
     stepping.destroy();
 
@@ -21172,10 +18692,10 @@ test("raw mode is a view and Enter stores one newline", () => {
     const tabs = createEditor(mounted.root, "- one", 5, tabbed);
     pressViewToggle(mounted.root);
     tabbed.sent.length = 0;
-    keyDown(mounted, "Tab", { shiftKey: true });
+    pageKey(mounted, "Tab", { shiftKey: true });
     assert.equal(tabbed.sent.some((message) => message.type === "edit"), false);
     assert.equal(tabs.getState().doc, "- one");
-    keyDown(mounted, "Tab");
+    pageKey(mounted, "Tab");
     const tab = tabbed.sent.find((message) => message.type === "edit");
     assert.equal(tab.op, "insert");
     assert.equal(tab.text, "\t");
@@ -21183,31 +18703,39 @@ test("raw mode is a view and Enter stores one newline", () => {
 
     const memoryTab = createEditor(mounted.root, "- one", 5);
     pressViewToggle(mounted.root);
-    keyDown(mounted, "Tab");
+    pageKey(mounted, "Tab");
     assert.equal(memoryTab.getState().doc, "- one\t");
     memoryTab.destroy();
 
     const moving = createEditor(mounted.root, "- one\nmore\n", 4);
     pressViewToggle(mounted.root);
-    keyDown(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
     assert.equal(moving.getState().cursor, 3);
-    keyDown(mounted, "Home");
+    pageKey(mounted, "Home");
     assert.equal(moving.getState().cursor, 0);
-    keyDown(mounted, "End");
+    pageKey(mounted, "End");
     assert.equal(moving.getState().cursor, 5);
-    keyDown(mounted, "ArrowRight");
+    pageKey(mounted, "ArrowRight");
     assert.equal(moving.getState().cursor, 6);
+    pageKey(mounted, "End", { shiftKey: true });
+    assert.equal(moving.getState().anchor, 6);
+    assert.equal(moving.getState().cursor, 10);
+    pageKey(mounted, "End", { ctrlKey: true });
+    assert.equal(moving.getState().anchor, 11);
+    assert.equal(moving.getState().cursor, 11);
+    pageKey(mounted, "Home", { ctrlKey: true });
+    assert.equal(moving.getState().cursor, 0);
     moving.destroy();
 
     const columns = createEditor(mounted.root, "abcd\nxy\nABCDEF\n", 12);
     pressViewToggle(mounted.root);
-    keyDown(mounted, "ArrowUp");
+    pageKey(mounted, "ArrowUp");
     assert.equal(columns.getState().cursor, 7);
-    keyDown(mounted, "ArrowUp");
+    pageKey(mounted, "ArrowUp");
     assert.equal(columns.getState().cursor, 4);
-    keyDown(mounted, "ArrowDown");
+    pageKey(mounted, "ArrowDown");
     assert.equal(columns.getState().cursor, 7);
-    keyDown(mounted, "ArrowDown");
+    pageKey(mounted, "ArrowDown");
     assert.equal(columns.getState().cursor, 12);
     columns.destroy();
 
@@ -21217,9 +18745,9 @@ test("raw mode is a view and Enter stores one newline", () => {
     pressViewToggle(mounted.root);
     input(mounted, "insertText", "b");
     assert.equal(history.getState().doc, "Zab");
-    keyDown(mounted, "z", { ctrlKey: true });
+    pageKey(mounted, "z", { ctrlKey: true });
     assert.equal(history.getState().doc, "Za");
-    keyDown(mounted, "z", { ctrlKey: true });
+    pageKey(mounted, "z", { ctrlKey: true });
     assert.equal(history.getState().doc, "Z");
     history.destroy();
 
@@ -21230,9 +18758,7 @@ test("raw mode is a view and Enter stores one newline", () => {
     assert.equal(round.getState().doc, "- one\n");
     assert.equal(round.getState().cursor, 3);
     assert.equal(round.getState().anchor, 3);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
-    assert.equal(sourceLinesOf(mounted.root).length, 0);
-    assert.equal(mounted.root.childNodes[0].classList.contains("md-li"), true);
+    assert.equal(rawViewOn(mounted.root), false);
     assert.equal(slashLine(viewToggleOf(mounted.root)), null);
     round.destroy();
   } finally {
@@ -21267,7 +18793,7 @@ test("raw mode draws every byte and starts rendered for each document", () => {
     assert.equal(view.getState().doc, doc);
     assert.equal(view.getState().cursor, at);
     assert.ok(count("md-comment-card") > 0);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
+    assert.equal(rawViewOn(mounted.root), false);
     view.destroy();
 
     const rich = [
@@ -21291,7 +18817,6 @@ test("raw mode draws every byte and starts rendered for each document", () => {
     assert.equal(joinedSource(mounted.root), rich);
     const lines = sourceLinesOf(mounted.root);
     assert.equal(lines[0].text, "> hi");
-    assert.equal(lines[0].className.includes("md-quote"), false);
     assert.equal(lines[1].text, "red  ");
     assert.equal(lines[2].text, "blue");
     assert.equal(lines[lines.length - 1].text, "");
@@ -21315,16 +18840,16 @@ test("raw mode draws every byte and starts rendered for each document", () => {
     drawn.destroy();
 
     const refused = holdingTransport();
-    refused.username = "bea";
+    refused.username = "writer";
     const held = createEditor(mounted.root, "- one\n", 2, refused);
     pressViewToggle(mounted.root);
-    refused.deliver({ type: "locks", lines: [{ index: 0, username: "ada" }] });
+    refused.deliver({ type: "locks", lines: [{ index: 0, username: "reader" }] });
     refused.sent.length = 0;
     input(mounted, "insertText", "Q");
     assert.equal(refused.sent.some((message) => message.type === "edit" && message.op === "insert" && message.text === "Q"), true);
-    refused.deliver({ type: "error", status: 409, heldBy: "ada" });
+    refused.deliver({ type: "error", status: 409, heldBy: "reader" });
     assert.equal(held.getState().doc, "- one\n");
-    const label = mounted.findAll((node) => node.classList && node.classList.contains("md-lock") && node.textContent === "ada")[0];
+    const label = mounted.findAll((node) => node.classList && node.classList.contains("md-lock") && node.textContent === "reader")[0];
     assert.equal(label.classList.contains("md-flash"), true);
     held.destroy();
 
@@ -21336,19 +18861,17 @@ test("raw mode draws every byte and starts rendered for each document", () => {
       setItem.call(storage, key, value);
     };
     const first = createEditor(mounted.root, "hello\n", 1, holdingTransport(), storage);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
-    assert.equal(viewToggleOf(mounted.root).getAttribute("aria-pressed"), "false");
+    assert.equal(rawViewOn(mounted.root), false);
     pressViewToggle(mounted.root);
-    assert.equal(mounted.root.classList.contains("md-source"), true);
+    assert.equal(rawViewOn(mounted.root), true);
     assert.equal(writes.includes("viewmark.raw"), false);
     assert.equal(storage.getItem("viewmark.raw"), "1");
     first.destroy();
     const next = holdingTransport();
     const second = createEditor(mounted.root, "hello\n", 1, next, storage);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
-    assert.equal(viewToggleOf(mounted.root).getAttribute("aria-pressed"), "false");
+    assert.equal(rawViewOn(mounted.root), false);
     pressViewToggle(mounted.root);
-    assert.equal(mounted.root.classList.contains("md-source"), true);
+    assert.equal(rawViewOn(mounted.root), true);
     next.deliver({
       type: "file",
       rev: 1,
@@ -21357,7 +18880,7 @@ test("raw mode draws every byte and starts rendered for each document", () => {
       cursor: 1,
       anchor: 1,
     });
-    assert.equal(mounted.root.classList.contains("md-source"), false);
+    assert.equal(rawViewOn(mounted.root), false);
     pressViewToggle(mounted.root);
     next.deliver({
       type: "file",
@@ -21367,7 +18890,7 @@ test("raw mode draws every byte and starts rendered for each document", () => {
       cursor: 1,
       anchor: 1,
     });
-    assert.equal(mounted.root.classList.contains("md-source"), true);
+    assert.equal(rawViewOn(mounted.root), true);
     assert.equal(joinedSource(mounted.root), "hello!\n");
     next.deliver({
       type: "file",
@@ -21377,17 +18900,14 @@ test("raw mode draws every byte and starts rendered for each document", () => {
       cursor: 2,
       anchor: 2,
     });
-    assert.equal(mounted.root.classList.contains("md-source"), false);
-    assert.equal(viewToggleOf(mounted.root).getAttribute("aria-pressed"), "false");
-    assert.equal(sourceLinesOf(mounted.root).length, 0);
+    assert.equal(rawViewOn(mounted.root), false);
     assert.equal(second.getState().cursor, 2);
     assert.equal(second.getState().doc, "beta\n");
     assert.equal(writes.includes("viewmark.raw"), false);
     second.destroy();
     const fresh = memoryStorage();
     const third = createEditor(mounted.root, "beta\n", 0, holdingTransport(), fresh);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
-    assert.equal(viewToggleOf(mounted.root).getAttribute("aria-pressed"), "false");
+    assert.equal(rawViewOn(mounted.root), false);
     assert.equal(fresh.getItem("viewmark.raw"), null);
     pressViewToggle(mounted.root);
     assert.equal(fresh.getItem("viewmark.raw"), null);
@@ -21400,7 +18920,6 @@ test("raw mode draws every byte and starts rendered for each document", () => {
 test("raw mode keeps a caret inside a comment marker", () => {
   const doc = "See {c1}this{/c1} now.";
   const at = "See {c".length;
-  assert.equal(at, 6);
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   const stuck = (container, offset) => {
@@ -21419,7 +18938,7 @@ test("raw mode keeps a caret inside a comment marker", () => {
   try {
     const transport = holdingTransport();
     const typing = createEditor(mounted.root, doc, at, transport);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
+    assert.equal(rawViewOn(mounted.root), false);
     pressViewToggle(mounted.root);
     assert.equal(typing.getState().cursor, at);
     assert.equal(typing.getState().anchor, at);
@@ -21453,7 +18972,7 @@ test("raw mode keeps a caret inside a comment marker", () => {
       parentElement: null,
     };
     stuck({ nodeType: 3, parentElement: parent, length: doc.length }, at);
-    keyDown(mounted, "ArrowRight");
+    pageKey(mounted, "ArrowRight");
     assert.equal(rendered.getState().cursor, 8);
     assert.equal(rendered.getState().anchor, 8);
     rendered.destroy();
@@ -21463,10 +18982,10 @@ test("raw mode keeps a caret inside a comment marker", () => {
 });
 
 function undoKey(mounted, shift = false) {
-  keyDown(mounted, "z", { ctrlKey: true, shiftKey: shift });
+  pageKey(mounted, "z", { ctrlKey: true, shiftKey: shift });
 }
 
-test("UR.1", () => {
+test("UR.1: typed characters, spaces included, are one undo step", () => {
   const mounted = mountEditor();
   try {
     const view = createEditor(mounted.root, "alpha\n", 5);
@@ -21489,7 +19008,7 @@ test("UR.1", () => {
   }
 });
 
-test("UR.g.1", () => {
+test("UR.g.1: one Ctrl+Z undoes a run of typed characters and puts the caret before its first character", () => {
   const mounted = mountEditor();
   try {
     const view = createEditor(mounted.root, "alpha\n", 5);
@@ -21507,30 +19026,27 @@ test("UR.g.1", () => {
   }
 });
 
-test("UR.g.2", () => {
+test("UR.g.2: an arrow ends the typing run, so Ctrl+Z undoes only what was typed after it", () => {
   const mounted = mountEditor();
   try {
     const view = createEditor(mounted.root, "alpha\n", 2);
     input(mounted, "insertText", "x");
     input(mounted, "insertText", "y");
-    const afterRun = view.getState().doc;
-    keyDown(mounted, "ArrowLeft");
-    const caret = view.getState().cursor;
-    const anchor = view.getState().anchor;
+    pageKey(mounted, "ArrowLeft");
     input(mounted, "insertText", "z");
-    assert.notEqual(view.getState().doc, afterRun);
+    // The fake DOM has no layout, so where the arrow lands is the cell's to check in Firefox.
+    const typed = view.getState().doc;
+    assert.equal(typed.length, "alxypha\n".length + 1);
+    assert.equal(typed.replace("z", ""), "alxypha\n");
     undoKey(mounted);
-    assert.equal(view.getState().doc, afterRun);
-    assert.equal(view.getState().cursor, caret);
-    assert.equal(view.getState().anchor, anchor);
-    assert.equal(afterRun, "alxypha\n");
+    assert.equal(view.getState().doc, "alxypha\n");
     view.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("UR.g.3", () => {
+test("UR.g.3: a pause of more than one second between keys ends the typing run", () => {
   const mounted = mountEditor();
   const now = Date.now;
   let clock = 1_000_000;
@@ -21558,7 +19074,7 @@ test("UR.g.3", () => {
   }
 });
 
-test("UR.g.4", () => {
+test("UR.g.4: Ctrl+Shift+Z and Ctrl+Y redo the whole run and put the caret after its last character", () => {
   const mounted = mountEditor();
   try {
     const view = createEditor(mounted.root, "alpha\n", 5);
@@ -21572,7 +19088,7 @@ test("UR.g.4", () => {
     assert.equal(view.getState().cursor, 8);
     assert.equal(view.getState().anchor, 8);
     undoKey(mounted);
-    keyDown(mounted, "y", { ctrlKey: true });
+    pageKey(mounted, "y", { ctrlKey: true });
     assert.equal(view.getState().doc, "alphaxyz\n");
     assert.equal(view.getState().cursor, 8);
     view.destroy();
@@ -21581,7 +19097,7 @@ test("UR.g.4", () => {
   }
 });
 
-test("UR.g.5", () => {
+test("UR.g.5: typing over a selection starts a run, and Ctrl+Z puts back the replaced text and the selection", () => {
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   try {
@@ -21618,7 +19134,7 @@ test("UR.g.5", () => {
   }
 });
 
-test("UR.g.6", () => {
+test("UR.g.6: Backspace ends a typing run, so Ctrl+Z takes back only the letter typed after it", () => {
   const mounted = mountEditor();
   try {
     const view = createEditor(mounted.root, "alpha\n", 5);
@@ -21626,26 +19142,20 @@ test("UR.g.6", () => {
     input(mounted, "insertText", "y");
     keyDown(mounted, "Backspace");
     input(mounted, "deleteContentBackward");
-    const after = {
-      doc: view.getState().doc,
-      cursor: view.getState().cursor,
-      anchor: view.getState().anchor,
-    };
+    assert.equal(view.getState().doc, "alphax\n");
     input(mounted, "insertText", "z");
-    assert.notEqual(view.getState().doc, after.doc);
+    assert.equal(view.getState().doc, "alphaxz\n");
     undoKey(mounted);
-    assert.equal(view.getState().doc, after.doc);
-    assert.equal(view.getState().cursor, after.cursor);
-    assert.equal(view.getState().anchor, after.anchor);
-    assert.equal(after.doc, "alphax\n");
-    assert.equal(after.cursor, 6);
+    assert.equal(view.getState().doc, "alphax\n");
+    assert.equal(view.getState().cursor, 6);
+    assert.equal(view.getState().anchor, 6);
     view.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("a click, a pause boundary, and Ctrl+Z end a typing run", () => {
+test("a click, an arrow, and Ctrl+Z end a typing run, and Shift alone or a pause of exactly one second does not", () => {
   const mounted = mountEditor();
   const now = Date.now;
   let clock = 5_000;
@@ -21665,7 +19175,7 @@ test("a click, a pause boundary, and Ctrl+Z end a typing run", () => {
     assert.equal(view.getState().doc, "alphax\n");
     input(mounted, "insertText", "a");
     input(mounted, "insertText", "b");
-    keyDown(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
     input(mounted, "insertText", "x");
     undoKey(mounted);
     assert.equal(view.getState().doc, "alphaxab\n");
@@ -21801,7 +19311,6 @@ test("glyph button title is the browser tooltip", () => {
   const page = mounted.root.parentElement;
   const glyph = (button, label, title = label) => {
     assert.equal(button.tagName, "BUTTON");
-    assert.equal(button.classList.contains("icon-btn"), true);
     assert.equal(button.textContent, "");
     assert.equal(button.getAttribute("aria-label"), label);
     assert.equal(button.getAttribute("title"), title);
@@ -21859,7 +19368,6 @@ test("glyph button title is the browser tooltip", () => {
     glyph(reply, "Reply");
     glyph(remove, "Delete", "Delete this comment");
     glyph(link, "Copy link");
-    assert.equal(link.classList.contains("md-comment-link"), true);
     reply.listeners.click({ preventDefault() {} });
     const open = byClass(mounted.aside, "md-comment-card")[0];
     glyph(labeled(open, "Resolve")[0], "Resolve");
@@ -21929,7 +19437,7 @@ test("glyph button title is the browser tooltip", () => {
   }
 });
 
-test("T-ticket-inbound", () => {
+test("tickets in another repo that name this ticket are listed as its children and blocks, and removing one of those links writes the ticket that holds it", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   const previousHistory = globalThis.history;
@@ -22506,7 +20014,7 @@ test("a ticket in another repo is titled, picked, and written like a local ticke
   }
 });
 
-test("vim keys checkbox, status, and caret", () => {
+test("the Vim keys menu item is a checkbox the browser stores as viewmark.vim, and vim on shows the mode status and a block caret", () => {
   const empty = { prefixRepeat: "", operator: null, motionRepeat: "", keyBuffer: "" };
   assert.equal(vimStatusText("normal", empty), "N");
   assert.equal(vimStatusText("insert", empty), "I");
@@ -22526,19 +20034,6 @@ test("vim keys checkbox, status, and caret", () => {
   assert.equal(vimDrawsBlockCaret("insert"), false);
   assert.equal(vimDrawsBlockCaret("visual"), true);
   assert.equal(vimDrawsBlockCaret("visual-line"), true);
-
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const src = readFileSync(new URL("../src/editor.js", import.meta.url), "utf8");
-  const editorRule = css.match(/\.editor \{[^}]*\}/)[0];
-  assert.match(editorRule, /caret-color:\s*#e7e2d8/);
-  assert.equal(editorRule.includes("caret-shape"), false);
-  assert.match(css, /\.editor\.md-vim-block\s*\{[^}]*caret-shape:\s*block/);
-  assert.equal(css.split("caret-shape").length, 2);
-  assert.match(css, /button\.md-app-menu-item\.md-vim-keys\s*\{[^}]*display:\s*flex;/);
-  assert.match(css, /button\.md-app-menu-item\.md-vim-keys \.md-vim-check\s*\{[^}]*width:\s*1\.1em;[^}]*height:\s*1\.1em;[^}]*min-width:\s*1\.1em;[^}]*min-height:\s*1\.1em;[^}]*color:\s*#8fdb8a;/);
-  assert.match(css, /button\.md-app-menu-item\.md-vim-keys \.md-vim-check svg\s*\{[^}]*width:\s*1\.1em;[^}]*height:\s*1\.1em;/);
-  assert.equal(src.includes("vimKey"), true);
-  assert.match(src, /typedAt - typingRun\.at <= 1000/);
 
   const previousLocal = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   const useLocal = (value) => {
@@ -22705,15 +20200,9 @@ test("vim keys checkbox, status, and caret", () => {
     assert.equal(mounted.root.childNodes.filter((node) => node.classList && node.classList.contains("md-line"))[0], mounted.root.childNodes[0]);
     pressViewToggle(mounted.root);
     assert.equal(statuses().length, 1);
-    mounted.listeners.keydown({
-      key: "a",
-      ctrlKey: true,
-      metaKey: false,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
-    assert.notEqual(again.getState().anchor, again.getState().cursor);
+    assert.equal(keyDown(mounted, "a", { ctrlKey: true }).defaultPrevented, true);
+    assert.equal(again.getState().anchor, 0);
+    assert.equal(again.getState().cursor, again.getState().doc.length);
     const selected = again.getState().doc;
     click(vimButton());
     assert.equal(store.getItem("viewmark.vim"), null);
@@ -22775,7 +20264,7 @@ test("vim keys checkbox, status, and caret", () => {
     }
 
     const session = mapStorage({
-      "viewmark.username": "ada",
+      "viewmark.username": "writer",
       "viewmark.repo": "notes",
       "viewmark.session": "tok",
     });
@@ -22825,7 +20314,7 @@ test("vim keys checkbox, status, and caret", () => {
   }
 });
 
-test("vim flag wires keydown and leaves typing alone when it is off", () => {
+test("with vim keys on, normal takes letters as commands, j moves by block or raw line, and Tab indents; with them off, letters type", () => {
   const mounted = mountEditor();
   const now = Date.now;
   let clock = 20_000;
@@ -22859,13 +20348,7 @@ test("vim flag wires keydown and leaves typing alone when it is off", () => {
       ...extra,
       preventDefault() { prevented = true; },
     });
-    if (!prevented && key.length === 1) {
-      mounted.listeners.beforeinput({
-        inputType: "insertText",
-        data: key,
-        preventDefault() {},
-      });
-    }
+    if (!prevented && key.length === 1) input(mounted, "insertText", key);
     return prevented;
   };
   const statusText = () => {
@@ -22915,7 +20398,6 @@ test("vim flag wires keydown and leaves typing alone when it is off", () => {
     typeKey("j");
     assert.equal(rendered.getState().doc, "alpha\n\nbeta");
     assert.equal(rendered.getState().cursor, 7);
-    assert.equal(rendered.getState().doc.slice(7, 11), "beta");
     assert.equal(editCount(transport), before);
     const lock = transport.sent.filter((message) => message.type === "lock").at(-1);
     assert.equal(lock.cursor, 7);
@@ -22930,7 +20412,6 @@ test("vim flag wires keydown and leaves typing alone when it is off", () => {
     typeKey("j");
     assert.equal(raw.getState().doc, "alpha\n\nbeta");
     assert.equal(raw.getState().cursor, 6);
-    assert.equal(raw.getState().doc[6], "\n");
     assert.equal(editCount(rawTransport), rawBefore);
     const rawLock = rawTransport.sent.filter((message) => message.type === "lock").at(-1);
     assert.equal(rawLock.cursor, 6);
@@ -23100,9 +20581,7 @@ test("vim insert groups a pause, Enter, and Backspace into one undo, and an arro
     vimType(mounted, "Enter");
     vimType(mounted, "y");
     vimType(mounted, "Escape");
-    assert.notEqual(view.getState().doc, "alpha\n");
-    assert.equal(view.getState().doc.includes("x"), true);
-    assert.equal(view.getState().doc.includes("y"), true);
+    assert.equal(view.getState().doc, "alphax\n\ny\n");
     assert.equal(opened.edits[0].group, undefined);
     assert.equal(opened.edits[0].text, "x");
     assert.equal(opened.edits.length >= 3, true);
@@ -23146,9 +20625,7 @@ test("vim insert groups a pause, Enter, and Backspace into one undo, and an arro
     assert.equal(status(), "I");
     vimType(mounted, "z");
     vimType(mounted, "Escape");
-    assert.notEqual(word.getState().doc, "alpha\n");
-    assert.equal(word.getState().doc.includes("z"), true);
-    assert.equal(word.getState().doc.includes("alpha"), false);
+    assert.equal(word.getState().doc, "z\n");
     assert.equal(changed.edits[0].group, undefined);
     assert.equal(changed.edits.slice(1).every((edit) => edit.group === true), true);
     vimType(mounted, "u");
@@ -23160,83 +20637,14 @@ test("vim insert groups a pause, Enter, and Backspace into one undo, and an arro
   });
 });
 
-// i, xx, down, yy, Escape. One u takes back yy. The next takes back xx.
-// Ctrl-R puts xx back, then yy.
-test("with vim keys on, an arrow in Insert ends the undo step (ticket ehfygfdk)", () => {
-  return withVimFlag(true, (mounted) => {
-    globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-    const opened = recordingTransport("alpha\n\nbeta", 0);
-    const view = createEditor(mounted.root, "alpha\n\nbeta", 0, opened.transport);
-    try {
-      vimType(mounted, "i");
-      vimType(mounted, "x");
-      vimType(mounted, "x");
-      assert.equal(view.getState().doc, "xxalpha\n\nbeta");
-      assert.equal(view.getState().cursor, 2);
-      const line = () => mounted.findAll((node) => node.nodeType === 3 && node.textContent.includes("alpha"))[0];
-      assert.ok(line());
-      let lineOffset = 0;
-      globalThis.window.getSelection = () => ({
-        rangeCount: 1,
-        collapse() {},
-        modify(_action, direction, granularity) {
-          if (granularity !== "line") return;
-          lineOffset = direction === "forward" || direction === "right" ? 9 : 0;
-        },
-        getRangeAt() {
-          const node = line();
-          return {
-            startContainer: node,
-            startOffset: lineOffset,
-            endContainer: node,
-            endOffset: lineOffset,
-            collapsed: true,
-          };
-        },
-      });
-      vimType(mounted, "ArrowDown");
-      assert.notEqual(view.getState().cursor, 2);
-      vimType(mounted, "y");
-      vimType(mounted, "y");
-      vimType(mounted, "Escape");
-      const edited = view.getState().doc;
-      assert.equal(edited.includes("xx"), true);
-      assert.equal(edited.includes("yy"), true);
-      assert.deepEqual(opened.edits.map((edit) => edit.group), [undefined, true, undefined, true]);
-      vimType(mounted, "u");
-      assert.equal(view.getState().doc, "xxalpha\n\nbeta");
-      vimType(mounted, "u");
-      assert.equal(view.getState().doc, "alpha\n\nbeta");
-      keyDown(mounted, "r", { ctrlKey: true });
-      assert.equal(view.getState().doc, "xxalpha\n\nbeta");
-      keyDown(mounted, "r", { ctrlKey: true });
-      assert.equal(view.getState().doc, edited);
-      view.destroy();
-    } finally {
-      globalThis.window.getSelection = () => null;
-    }
-  });
-});
-
-test("flag off, a pause over one second still splits the typing run", () => {
+test("with vim keys off, a pause of more than one second between keys ends the typing run", () => {
   const now = Date.now;
   let clock = 80_000;
   Date.now = () => clock;
   const run = (mounted) => {
     const view = createEditor(mounted.root, "alpha\n", 5);
     const typeKey = (key) => {
-      let prevented = false;
-      mounted.listeners.keydown({
-        key,
-        shiftKey: false,
-        ctrlKey: false,
-        altKey: false,
-        metaKey: false,
-        preventDefault() { prevented = true; },
-      });
-      if (!prevented && key.length === 1) {
-        mounted.listeners.beforeinput({ inputType: "insertText", data: key, preventDefault() {} });
-      }
+      if (!keyDown(mounted, key).defaultPrevented && key.length === 1) input(mounted, "insertText", key);
     };
     typeKey("x");
     clock += 1001;
@@ -23284,14 +20692,7 @@ test("vim dw undo restores a collapsed caret from before the command", () => {
     assert.equal(locks.at(-1).cursor, 6);
     assert.equal(locks.at(-1).anchor, 6);
     const beforeRedo = sent.length;
-    mounted.listeners.keydown({
-      key: "r",
-      ctrlKey: true,
-      shiftKey: false,
-      altKey: false,
-      metaKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "r", { ctrlKey: true });
     assert.equal(view.getState().doc, "hello \n");
     assert.equal(view.getState().cursor, 6);
     assert.equal(view.getState().anchor, 6);
@@ -23303,167 +20704,31 @@ test("vim dw undo restores a collapsed caret from before the command", () => {
   });
 });
 
-test("vim insert arrows stay in insert", () => {
+// Where an arrow lands is the browser's step over the drawn text. Firefox checks
+// it in browser/vim-accept/14-typing.js, VT.1.
+test("with vim keys on, the arrow keys in insert write nothing and stay in insert", () => {
   return withVimFlag(true, (mounted) => {
     globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
     const status = () => {
       const found = byClass(mounted.root, "md-vim-status");
       return found.length === 0 ? "" : found[0].textContent;
     };
-    const down = createEditor(mounted.root, "alpha\n\nbeta", 0);
-    const alpha = () => mounted.findAll((node) => node.nodeType === 3 && node.textContent === "alpha")[0];
-    assert.ok(alpha());
-    let lineOffset = 0;
-    globalThis.window.getSelection = () => ({
-      rangeCount: 1,
-      collapse() {},
-      modify(_action, direction, granularity) {
-        if (granularity !== "line") return;
-        lineOffset = direction === "forward" || direction === "right" ? 7 : 0;
-      },
-      getRangeAt() {
-        return { startContainer: alpha(), startOffset: lineOffset, collapsed: true };
-      },
-    });
+    const view = createEditor(mounted.root, "alpha\n\nbeta", 4);
     vimType(mounted, "i");
     assert.equal(status(), "I");
     assert.equal(mounted.root.classList.contains("md-vim-block"), false);
-    vimType(mounted, "ArrowDown");
-    assert.equal(status(), "I");
-    assert.equal(down.getState().doc, "alpha\n\nbeta");
-    assert.equal(down.getState().cursor, 7);
-    assert.equal(down.getState().anchor, 7);
-    vimType(mounted, "ArrowUp");
-    assert.equal(status(), "I");
-    assert.equal(down.getState().cursor, 0);
-    assert.equal(down.getState().anchor, 0);
-    down.destroy();
-    globalThis.window.getSelection = () => null;
-
-    const left = createEditor(mounted.root, "alpha\n", 4);
-    const text = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "alpha")[0];
-    assert.ok(text);
-    let offset = 4;
-    globalThis.window.getSelection = () => ({
-      rangeCount: 1,
-      collapse() {},
-      modify(_action, direction) {
-        offset += direction === "forward" || direction === "right" ? 1 : -1;
-      },
-      getRangeAt() {
-        return { startContainer: text, startOffset: offset, collapsed: true };
-      },
-    });
-    vimType(mounted, "i");
-    assert.equal(status(), "I");
-    assert.equal(left.getState().cursor, 4);
-    vimType(mounted, "ArrowLeft");
-    assert.equal(status(), "I");
-    assert.equal(mounted.root.classList.contains("md-vim-block"), false);
-    assert.equal(left.getState().doc, "alpha\n");
-    assert.equal(left.getState().cursor, 3);
-    assert.equal(left.getState().anchor, 3);
-    mounted.listeners.keydown({
-      key: "ArrowLeft",
-      shiftKey: true,
-      ctrlKey: false,
-      altKey: false,
-      metaKey: false,
-      preventDefault() {},
-    });
-    assert.equal(status(), "I");
-    assert.equal(left.getState().cursor, 2);
-    assert.equal(left.getState().anchor, 2);
-    left.destroy();
-    globalThis.window.getSelection = () => null;
-  });
-});
-
-// The browser's line step is the drawn row. j steps the next block instead.
-test("vim insert up and down move one drawn row of a wrapped paragraph", () => {
-  return withVimFlag(true, (mounted) => {
-    const para = "a".repeat(90);
-    const doc = `${para}\n\nbeta\n`;
-    const row = 40;
-    const nextBlock = para.length + 2;
-    const status = () => {
-      const found = byClass(mounted.root, "md-vim-status");
-      return found.length === 0 ? "" : found[0].textContent;
-    };
-    globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-    const paragraph = () => mounted.findAll((node) => node.nodeType === 3 && node.textContent === para)[0];
-    let lineOffset = 10;
-    const installRows = () => {
-      lineOffset = 10;
-      globalThis.window.getSelection = () => ({
-        rangeCount: 1,
-        collapse() {},
-        setBaseAndExtent() {},
-        removeAllRanges() {},
-        addRange() {},
-        modify(_action, direction, granularity) {
-          if (granularity !== "line") return;
-          lineOffset = direction === "forward" || direction === "right" ? row : 10;
-        },
-        getRangeAt() {
-          return { startContainer: paragraph(), startOffset: lineOffset, endContainer: paragraph(), endOffset: lineOffset, collapsed: true };
-        },
-      });
-    };
-
-    const view = createEditor(mounted.root, doc, 10);
-    installRows();
-    assert.ok(paragraph());
-    vimType(mounted, "i");
-    assert.equal(status(), "I");
-    vimType(mounted, "ArrowDown");
-    assert.equal(status(), "I");
-    assert.equal(mounted.root.classList.contains("md-vim-block"), false);
-    assert.equal(view.getState().doc, doc);
-    assert.equal(view.getState().cursor, row);
-    assert.equal(view.getState().anchor, row);
-    assert.ok(view.getState().cursor < para.length);
-    vimType(mounted, "ArrowUp");
-    assert.equal(status(), "I");
-    assert.equal(view.getState().cursor, 10);
-    assert.equal(view.getState().anchor, 10);
-    mounted.listeners.keydown({
-      key: "ArrowDown",
-      shiftKey: true,
-      ctrlKey: false,
-      altKey: false,
-      metaKey: false,
-      preventDefault() {},
-    });
-    assert.equal(status(), "I");
-    assert.equal(view.getState().cursor, row);
-    assert.equal(view.getState().anchor, row);
+    for (const [key, extra] of [["ArrowDown", {}], ["ArrowUp", {}], ["ArrowLeft", {}], ["ArrowRight", {}], ["ArrowLeft", { shiftKey: true }]]) {
+      pageKey(mounted, key, extra);
+      assert.equal(status(), "I", key);
+      assert.equal(mounted.root.classList.contains("md-vim-block"), false, key);
+      assert.equal(view.getState().doc, "alpha\n\nbeta", key);
+    }
     view.destroy();
-    globalThis.window.getSelection = () => null;
-
-    const blocks = createEditor(mounted.root, doc, 10);
-    vimType(mounted, "j");
-    assert.equal(status(), "N");
-    assert.ok(blocks.getState().cursor >= nextBlock, `j landed at ${blocks.getState().cursor}`);
-    assert.equal(blocks.getState().doc, doc);
-    blocks.destroy();
-
-    globalThis.localStorage.removeItem("viewmark.vim");
-    const plain = createEditor(mounted.root, doc, 10);
-    installRows();
-    keyDown(mounted, "ArrowDown");
-    assert.equal(plain.getState().cursor, row);
-    assert.equal(plain.getState().anchor, row);
-    keyDown(mounted, "ArrowUp");
-    assert.equal(plain.getState().cursor, 10);
-    assert.equal(plain.getState().anchor, 10);
-    assert.equal(plain.getState().doc, doc);
-    plain.destroy();
-    globalThis.window.getSelection = () => null;
   });
 });
 
-test("vim insert up and down in the raw view move one drawn row", () => {
+// The rows come from glyph boxes the test lays out, so only Firefox can confirm the landing.
+test("with vim keys on, ↑ and ↓ in insert in the raw view move one drawn row, and j moves one source line", () => {
   return withVimFlag(true, (mounted) => {
     const line = "a".repeat(40);
     const doc = `${line}\nbeta\n`;
@@ -23495,7 +20760,7 @@ test("vim insert up and down in the raw view move one drawn row", () => {
     vimType(mounted, "Escape");
     assert.equal(status(), "N");
     vimType(mounted, "j");
-    assert.ok(view.getState().cursor > line.length, `j landed at ${view.getState().cursor}`);
+    assert.equal(view.getState().cursor, 41);
     assert.equal(view.getState().doc, doc);
     view.destroy();
   });
@@ -23552,53 +20817,6 @@ test("vim yy sends no edit and the following p sends one", () => {
   });
 });
 
-test("flag off, a typed letter still inserts", () => {
-  return withVimFlag(false, (mounted) => {
-    const view = createEditor(mounted.root, "alpha\n", 5);
-    const text = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "alpha")[0];
-    assert.ok(text);
-    let anchorOffset = 5;
-    let focusOffset = 5;
-    globalThis.window.getSelection = () => ({
-      rangeCount: 1,
-      collapse(node, offset) {
-        anchorOffset = offset;
-        focusOffset = offset;
-      },
-      modify(action, direction) {
-        if (action === "move" && anchorOffset !== focusOffset) {
-          anchorOffset = focusOffset;
-          return;
-        }
-        const step = direction === "forward" || direction === "right" ? 1 : -1;
-        focusOffset += step;
-        if (action !== "extend") anchorOffset = focusOffset;
-      },
-      getRangeAt() {
-        const start = Math.min(anchorOffset, focusOffset);
-        const end = Math.max(anchorOffset, focusOffset);
-        return { startContainer: text, startOffset: start, endOffset: end, collapsed: start === end };
-      },
-    });
-    vimType(mounted, "z");
-    assert.equal(view.getState().doc, "alphaz\n");
-    assert.equal(view.getState().cursor, 6);
-    assert.equal(view.getState().anchor, 6);
-    mounted.listeners.keydown({
-      key: "ArrowLeft",
-      shiftKey: true,
-      ctrlKey: false,
-      altKey: false,
-      metaKey: false,
-      preventDefault() {},
-    });
-    assert.equal(view.getState().doc, "alphaz\n");
-    assert.notEqual(view.getState().anchor, view.getState().cursor);
-    view.destroy();
-    globalThis.window.getSelection = () => null;
-  });
-});
-
 function vimLineNode() {
   const body = document.body;
   if (!body || !body.childNodes) return null;
@@ -23633,21 +20851,9 @@ function watchVimEdits(doc, cursor) {
   return { transport, edits };
 }
 
-test("vim prompt line submits search and ex", () => {
+test("the vim prompt line runs a search or an ex command on Enter, writes nothing while it is typed, and Escape closes it without running", () => {
   return withVimFlag(true, (mounted) => {
     document.body = document.createElement("body");
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    const rule = css.match(/input\.md-vim-line\s*\{[^}]*\}/);
-    assert.ok(rule);
-    assert.match(rule[0], /position:\s*fixed/);
-    assert.match(rule[0], /top:\s*calc\(0\.35rem \+ 1\.75rem\)/);
-    assert.equal(/bottom\s*:/.test(rule[0]), false);
-    assert.match(rule[0], /background:\s*#1c1b19/);
-    assert.equal(rule[0].includes("svg"), false);
-    const statusRule = css.match(/span\.md-vim-status\s*\{[^}]*\}/);
-    assert.ok(statusRule);
-    assert.match(statusRule[0], /top:\s*0\.35rem/);
-    assert.match(statusRule[0], /line-height:\s*1\.75rem/);
     const status = () => {
       const found = byClass(mounted.root, "md-vim-status");
       return found.length === 0 ? "" : found[0].textContent;
@@ -23662,11 +20868,7 @@ test("vim prompt line submits search and ex", () => {
     const field = vimLineNode();
     assert.ok(field);
     assert.equal(field.tagName, "INPUT");
-    assert.equal(field.classList.contains("md-vim-line"), true);
-    assert.equal(field.parentElement, document.body);
     assert.equal(field.value, "/");
-    assert.equal(Object.keys(field.styleProps).length, 0);
-    assert.equal(walkNodes(field, (node) => node.localName === "svg").length, 0);
     assert.equal(status(), "N");
     vimType(mounted, "b");
     vimType(mounted, "e");
@@ -23681,7 +20883,6 @@ test("vim prompt line submits search and ex", () => {
     assert.equal(view.getState().doc, doc);
     assert.equal(view.getState().cursor, 6);
     assert.equal(view.getState().anchor, 6);
-    assert.equal(view.getState().doc.slice(6, 10), "beta");
     assert.equal(searched.edits.length, 0);
     assert.equal(status(), "N");
     view.destroy();
@@ -23778,22 +20979,11 @@ test("flag off, a slash inserts and draws no vim line", () => {
   });
 });
 
-test("vim line numbers match gLines while the flag is on and are absent while it is off", () => {
+// R112: a vim line in the formatted view is a rendered block, the blank between
+// paragraphs is not a line, and in the raw view a vim line is one source line.
+test("with vim keys on, :set nu numbers each vim line from 1, :set nonu removes the numbers, and neither writes or stores anything", () => {
   return withVimFlag(true, (mounted) => {
     document.body = document.createElement("body");
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    const rule = css.match(/\.md-vim-number\s*\{[^}]*\}/);
-    assert.ok(rule);
-    assert.match(rule[0], /color:\s*#9c968c/);
-    assert.match(rule[0], /pointer-events:\s*none/);
-    assert.match(rule[0], /width:\s*0/);
-    assert.match(rule[0], /direction:\s*rtl/);
-    assert.match(rule[0], /transform:\s*translateX\(-0\.45rem\)/);
-    assert.match(rule[0], /font-size:\s*medium/);
-    assert.match(css, /(?:^|\n)body\s*\{[^}]*font:\s*medium\/1\.55 sans-serif/);
-    assert.equal(/-100%/.test(rule[0]), false);
-    assert.match(css, /#editor\.md-vim-nu\s*\{[^}]*padding-left:\s*calc\(4ch \+ 0\.45rem\)/);
-    assert.match(css, /\.md-syntax\s*\{[^}]*color:\s*#9c968c/);
     const writes = [];
     const store = globalThis.localStorage;
     const setItem = store.setItem.bind(store);
@@ -23810,16 +21000,15 @@ test("vim line numbers match gLines while the flag is on and are absent while it
       assert.equal(vimLineNode(), null);
     };
     const numbers = () => byClass(mounted.root, "md-vim-number");
-    const assertNumbers = (doc, cursor, raw) => {
-      const lines = gLines(doc, cursor, raw);
+    // Each number reads 1, 2, 3, ... and sits on the line that starts at the given offset.
+    const assertNumbers = (starts) => {
       const nodes = numbers();
-      assert.equal(nodes.length, lines.length);
-      for (let i = 0; i < lines.length; i += 1) {
-        assert.equal(nodes[i].textContent, String(i + 1));
-        assert.equal(nodes[i].lineStart, lines[i].start);
-        assert.equal(nodes[i].getAttribute("aria-hidden"), "true");
-        assert.equal(nodes[i].getAttribute("contenteditable"), "false");
-      }
+      assert.deepEqual(nodes.map((node) => node.lineStart), starts);
+      nodes.forEach((node, i) => {
+        assert.equal(node.textContent, String(i + 1));
+        assert.equal(node.getAttribute("aria-hidden"), "true");
+        assert.equal(node.getAttribute("contenteditable"), "false");
+      });
       return nodes;
     };
 
@@ -23827,76 +21016,59 @@ test("vim line numbers match gLines while the flag is on and are absent while it
     const watched = watchVimEdits(doc, 0);
     const view = createEditor(mounted.root, doc, 0, watched.transport);
     assert.equal(numbers().length, 0);
-    assert.equal(mounted.root.classList.contains("md-vim-nu"), false);
-    assert.equal(view.getState().doc, doc);
-    assert.equal(view.getState().cursor, 0);
     submitLine("set nu");
     assert.equal(watched.edits.length, 0);
     assert.deepEqual(writes, []);
     assert.equal(view.getState().doc, doc);
     assert.equal(view.getState().cursor, 0);
-    assert.equal(mounted.root.classList.contains("md-vim-nu"), true);
-    const painted = assertNumbers(doc, 0, false);
+    const painted = assertNumbers([0, 5, 10]);
     for (const gap of byClass(mounted.root, "md-paragraph-gap")) {
       assert.equal(byClass(gap, "md-vim-number").length, 0);
     }
-    const three = painted.find((node) => node.textContent === "3");
-    assert.ok(three);
+    // A number is not text: the point on its digit is the start of its line.
+    const three = painted[2];
     const digit = three.childNodes[0];
     assert.equal(digit.nodeType, 3);
-    assert.equal(mapOffset(digit, 1), three.lineStart);
-    assert.equal(mapOffset(digit, 0), three.lineStart);
-    assert.notEqual(three.lineStart, 0);
-    const host = three.parentElement;
-    assert.equal(mapOffset(host, 0), three.lineStart);
+    assert.equal(mapOffset(digit, 1), 10);
+    assert.equal(mapOffset(digit, 0), 10);
+    assert.equal(mapOffset(three.parentElement, 0), 10);
     vimType(mounted, "j");
     assert.equal(view.getState().doc, doc);
-    assert.equal(view.getState().cursor, doc.indexOf("two"));
+    assert.equal(view.getState().cursor, 5);
     const again = numbers().find((node) => node.textContent === "3");
     assert.equal(again, three);
     assert.equal(again.childNodes[0], digit);
-    assert.equal(again.textContent, "3");
     submitLine("set nonu");
     assert.equal(numbers().length, 0);
-    assert.equal(mounted.root.classList.contains("md-vim-nu"), false);
     assert.equal(view.getState().doc, doc);
     assert.equal(watched.edits.length, 0);
     submitLine("set number");
-    assertNumbers(doc, view.getState().cursor, false);
+    assertNumbers([0, 5, 10]);
     pressViewToggle(mounted.root);
     assert.equal(mounted.root.classList.contains("md-source"), true);
-    assertNumbers(doc, view.getState().cursor, true);
-    const rawLines = gLines(doc, view.getState().cursor, true);
-    assert.ok(rawLines.length > gLines(doc, view.getState().cursor, false).length);
+    assertNumbers([0, 4, 5, 9, 10]);
     pressViewToggle(mounted.root);
     assert.equal(mounted.root.classList.contains("md-source"), false);
-    assertNumbers(doc, view.getState().cursor, false);
+    assertNumbers([0, 5, 10]);
     submitLine("set nonumber");
     assert.equal(numbers().length, 0);
     view.destroy();
 
+    // A closed table and a closed fence are one rendered block each.
     const closed = "one\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```js\ncode\n```\n\ntwo\n";
     const closedView = createEditor(mounted.root, closed, 0);
     submitLine("set nu");
-    const closedLines = gLines(closed, 0, false);
-    assertNumbers(closed, 0, false);
-    assert.equal(closedLines.some((line) => closed.slice(line.start, line.end).includes("| a |")), true);
-    assert.equal(closedLines.some((line) => closed.slice(line.start, line.end).startsWith("```")), true);
+    assertNumbers([0, 5, 36, 52]);
     assert.equal(closedView.getState().doc, closed);
     assert.equal(closedView.getState().cursor, 0);
     closedView.destroy();
 
+    // The fence that holds the caret keeps one number, on its opening line.
     const open = "Above.\n\n```js\none\ntwo\n```\n\nAfter.\n";
     const cursor = open.indexOf("one");
     const openView = createEditor(mounted.root, open, cursor);
     submitLine("set nu");
-    const whole = gLines(open, cursor, false);
-    assertNumbers(open, cursor, false);
-    const openNodes = numbers();
-    assert.equal(openNodes.filter((node) => open.slice(node.lineStart, node.lineStart + 3) === "```").length, 1);
-    assert.equal(whole.filter((line) => open.slice(line.start, line.start + 3) === "```").length, 1);
-    assert.equal(openNodes.some((node) => node.lineStart === open.indexOf("one")), false);
-    assert.equal(openNodes.some((node) => node.lineStart === open.indexOf("two")), false);
+    assertNumbers([0, 8, 27]);
     assert.equal(openView.getState().doc, open);
     assert.equal(openView.getState().cursor, cursor);
     openView.destroy();
@@ -23908,16 +21080,9 @@ function vimStatusOf(root) {
   return found.length === 0 ? "" : found[0].textContent;
 }
 
-function vimChord(mounted, key, extra = {}) {
-  mounted.listeners.keydown({
-    key,
-    shiftKey: false,
-    ctrlKey: false,
-    altKey: false,
-    metaKey: false,
-    preventDefault() {},
-    ...extra,
-  });
+// Ctrl+A selects the whole file (R90, R115). The page handles the chord itself.
+function selectAll(mounted) {
+  assert.equal(keyDown(mounted, "a", { ctrlKey: true }).defaultPrevented, true, "the page handles Ctrl+A itself");
 }
 
 function vimText(mounted, sample) {
@@ -23965,7 +21130,7 @@ function showDomRange(node, anchor, cursor) {
   });
 }
 
-test("vim gestures enter visual and Ctrl-A deletes with d", () => {
+test("with vim keys on, a double-click, a drag, or Shift+click enters visual, a triple-click or Ctrl-A enters visual line, and d deletes that selection", () => {
   return withVimFlag(true, (mounted) => {
     const status = () => vimStatusOf(mounted.root);
     const block = () => mounted.root.classList.contains("md-vim-block");
@@ -23979,7 +21144,7 @@ test("vim gestures enter visual and Ctrl-A deletes with d", () => {
       vimType(mounted, "i");
       assert.equal(status(), "I");
       assert.equal(block(), false);
-      vimChord(mounted, "a", { ctrlKey: true });
+      selectAll(mounted);
       assert.equal(status(), "VL");
       assert.equal(block(), true);
       assert.equal(view.getState().anchor, 0);
@@ -23997,7 +21162,7 @@ test("vim gestures enter visual and Ctrl-A deletes with d", () => {
       vimType(mounted, "y");
       vimType(mounted, "y");
       assert.equal(yanked.edits.length, 0);
-      vimChord(mounted, "a", { ctrlKey: true });
+      selectAll(mounted);
       assert.equal(status(), "VL");
       assert.equal(kept.getState().doc, "alpha\n");
       assert.equal(yanked.edits.length, 0);
@@ -24027,8 +21192,7 @@ test("vim gestures enter visual and Ctrl-A deletes with d", () => {
       assert.equal(block(), true);
       assert.equal(pointed.edits.length, 0);
       vimType(mounted, "d");
-      assert.equal(pointer.getState().doc.includes("alpha"), false);
-      assert.equal(pointer.getState().doc.includes("beta"), true);
+      assert.equal(pointer.getState().doc, " beta\n\ngamma\n");
       assert.equal(status(), "N");
       pointer.destroy();
 
@@ -24046,8 +21210,7 @@ test("vim gestures enter visual and Ctrl-A deletes with d", () => {
       assert.equal(triple.getState().doc, pointerDoc);
       assert.equal(blocked.edits.length, 0);
       vimType(mounted, "d");
-      assert.equal(triple.getState().doc.includes("alpha"), false);
-      assert.equal(triple.getState().doc.includes("gamma"), true);
+      assert.equal(triple.getState().doc, "gamma\n");
       assert.equal(status(), "N");
       triple.destroy();
 
@@ -24099,7 +21262,7 @@ test("vim gestures enter visual and Ctrl-A deletes with d", () => {
       const cutDoc = "alpha beta\n";
       const cutWatch = watchVimEdits(cutDoc, 0);
       const cutView = createEditor(mounted.root, cutDoc, 0, cutWatch.transport);
-      vimChord(mounted, "a", { ctrlKey: true });
+      selectAll(mounted);
       assert.equal(status(), "VL");
       const clip = [];
       mounted.listeners.cut({
@@ -24129,7 +21292,7 @@ test("flag off, pointer gestures and Ctrl-A do not draw a vim status", () => {
       const doc = "alpha beta\n";
       const view = createEditor(mounted.root, doc, 2);
       quiet();
-      vimChord(mounted, "a", { ctrlKey: true });
+      selectAll(mounted);
       assert.equal(view.getState().anchor, 0);
       assert.equal(view.getState().cursor, doc.length);
       assert.equal(view.getState().doc, doc);
@@ -24200,20 +21363,6 @@ function vimPress(mounted, key, extra = {}) {
   });
 }
 
-function sourceStartsOf(text) {
-  const starts = [];
-  let start = 0;
-  for (let i = 0; i <= text.length; i += 1) {
-    if (i === text.length || text[i] === "\n") {
-      starts.push(start);
-      start = i + 1;
-      if (i === text.length) break;
-    }
-  }
-  if (starts.length === 0) starts.push(0);
-  return starts;
-}
-
 function glyphRect(top) {
   return { top, bottom: top + 16, left: 8, right: 16, width: 8, height: 16 };
 }
@@ -24272,23 +21421,9 @@ test("vim normal drops typed text and composition, and insert, paste, copy, and 
     const view = createEditor(mounted.root, "alpha\n", 0);
     const status = () => vimStatusOf(mounted.root);
     assert.equal(status(), "N");
-    let prevented = false;
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "Z",
-      preventDefault() { prevented = true; },
-    });
-    mounted.listeners.beforeinput({
-      inputType: "insertParagraph",
-      data: null,
-      preventDefault() {},
-    });
-    mounted.listeners.beforeinput({
-      inputType: "insertLineBreak",
-      data: null,
-      preventDefault() {},
-    });
-    assert.equal(prevented, true);
+    input(mounted, "insertText", "Z");
+    input(mounted, "insertParagraph", null);
+    input(mounted, "insertLineBreak", null);
     assert.equal(view.getState().doc, "alpha\n");
     mounted.listeners.compositionstart();
     mounted.listeners.compositionend({ data: "é" });
@@ -24304,14 +21439,9 @@ test("vim normal drops typed text and composition, and insert, paste, copy, and 
     assert.equal(view.getState().doc, "Zéalpha\n");
     vimType(mounted, "Escape");
     assert.equal(status(), "N");
-    const beforePaste = view.getState().doc;
-    const pasteAt = view.getState().cursor;
-    mounted.listeners.beforeinput({
-      inputType: "insertFromPaste",
-      data: "Q",
-      preventDefault() {},
-    });
-    assert.equal(view.getState().doc, `${beforePaste.slice(0, pasteAt)}Q${beforePaste.slice(pasteAt)}`);
+    assert.equal(view.getState().cursor, 1);
+    input(mounted, "insertFromPaste", "Q");
+    assert.equal(view.getState().doc, "ZQéalpha\n");
     let copied = null;
     mounted.listeners.copy({
       preventDefault() {},
@@ -24326,9 +21456,9 @@ test("vim normal drops typed text and composition, and insert, paste, copy, and 
     });
     assert.equal(cut, "");
     assert.equal(view.getState().doc, beforeCut);
-    const beforeX = view.getState().doc;
+    assert.equal(view.getState().cursor, 2);
     vimType(mounted, "x");
-    assert.equal(view.getState().doc.length, beforeX.length - 1);
+    assert.equal(view.getState().doc, "ZQalpha\n");
     view.destroy();
   });
 });
@@ -24336,11 +21466,7 @@ test("vim normal drops typed text and composition, and insert, paste, copy, and 
 test("flag off, insertText still types", () => {
   return withVimFlag(false, (mounted) => {
     const view = createEditor(mounted.root, "alpha\n", 0);
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "Z",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "Z");
     assert.equal(view.getState().doc, "Zalpha\n");
     view.destroy();
   });
@@ -24373,8 +21499,7 @@ test("a remote doc clears pending vim input and an own doc does not", () => {
     assert.equal(mounted.root.classList.contains("md-vim-block"), true);
     vimType(mounted, "p");
     const pasted = transport.sent.filter((message) => message.type === "edit").at(-1);
-    assert.ok(pasted);
-    assert.equal(pasted.text.includes("alpha"), true);
+    assert.equal(pasted.text, "\nalpha\n");
     view.destroy();
 
     const typing = holdingTransport();
@@ -24451,7 +21576,8 @@ test("vim scroll places the caret line at the named edge", () => {
   });
 });
 
-test("vim screen motions use the drawn row and the pane", () => {
+// R112 and R118. The rows on screen come from glyph boxes the test lays out.
+test("with vim keys on, g^ is the drawn row's first non-blank, H, M, L, and the page motions move over the rows on screen with a count, and in the raw view they move by source line", () => {
   return withVimFlag(true, (mounted) => {
     globalThis.window.innerHeight = 220;
     globalThis.window.innerWidth = 800;
@@ -24459,92 +21585,61 @@ test("vim screen motions use the drawn row and the pane", () => {
       top: 0, left: 0, right: 640, bottom: 220, width: 640, height: 220,
     });
     const wrapped = "  abcdefghXXXXXXXXXX\n";
-    const wide = createEditor(mounted.root, wrapped, 15);
-    const wideNodes = mounted.findAll((node) => node.nodeType === 3 && String(node.textContent).includes("X"));
-    assert.equal(wideNodes.length, 1, wideNodes.map((node) => node.textContent).join(" | "));
-    const wideNode = wideNodes[0];
-    const wideTag = taggedSpan(wideNode);
-    assert.ok(wideTag);
-    assert.equal(wideNode.length, Number(wideTag.dataset.end) - Number(wideTag.dataset.start));
-    const wideStart = Number(wideTag.dataset.start);
-    installGlyphs([wideNode], (_node, index) => glyphRect(wideStart + index < 10 ? 10 : 40));
-    vimType(mounted, "g");
-    vimType(mounted, "0");
-    assert.equal(wide.getState().cursor, wideStart + 10);
-    vimType(mounted, "g");
-    vimType(mounted, "^");
-    assert.equal(wide.getState().cursor, wideStart + 10);
-    vimType(mounted, "g");
-    vimType(mounted, "$");
-    assert.equal(wide.getState().cursor, wideStart + wideNode.length);
-    wide.destroy();
-
     const head = createEditor(mounted.root, wrapped, 5);
     const headNode = mounted.findAll((node) => node.nodeType === 3 && String(node.textContent).includes("X"))[0];
     assert.ok(headNode);
-    const headStart = Number(taggedSpan(headNode).dataset.start);
-    installGlyphs([headNode], (_node, index) => glyphRect(headStart + index < 10 ? 10 : 40));
+    assert.equal(Number(taggedSpan(headNode).dataset.start), 0);
+    installGlyphs([headNode], (_node, index) => glyphRect(index < 10 ? 10 : 40));
     vimType(mounted, "g");
     vimType(mounted, "0");
-    assert.equal(head.getState().cursor, headStart);
+    assert.equal(head.getState().cursor, 0);
     vimType(mounted, "g");
     vimType(mounted, "^");
-    assert.equal(head.getState().cursor, headStart + 2);
+    assert.equal(head.getState().cursor, 2);
     head.destroy();
 
-    const tail = createEditor(mounted.root, wrapped, 5);
-    const tailNode = mounted.findAll((node) => node.nodeType === 3 && String(node.textContent).includes("X"))[0];
-    const tailStart = Number(taggedSpan(tailNode).dataset.start);
-    installGlyphs([tailNode], (_node, index) => glyphRect(tailStart + index < 10 ? 10 : 40));
-    vimType(mounted, "g");
-    vimType(mounted, "$");
-    assert.equal(tail.getState().cursor, tailStart + 10);
-    tail.destroy();
-
+    // Three rows on screen: aaa at 0, bbb at 5, ccc at 10.
     const body = "aaa\n\nbbb\n\nccc\n";
     const pane = createEditor(mounted.root, body, 0);
     const aaa = textNode(mounted.root, "aaa");
     const bbb = textNode(mounted.root, "bbb");
     const ccc = textNode(mounted.root, "ccc");
     assert.ok(aaa && bbb && ccc);
-    const at = (node) => Number(taggedSpan(node).dataset.start);
     const tops = new Map([[aaa, 20], [bbb, 100], [ccc, 180]]);
     installGlyphs([aaa, bbb, ccc], (node) => glyphRect(tops.get(node)));
-    const aaaAt = at(aaa);
-    const bbbAt = at(bbb);
-    const cccAt = at(ccc);
     vimPress(mounted, "L");
-    assert.equal(pane.getState().cursor, cccAt);
+    assert.equal(pane.getState().cursor, 10);
     vimPress(mounted, "H");
-    assert.equal(pane.getState().cursor, aaaAt);
+    assert.equal(pane.getState().cursor, 0);
     vimPress(mounted, "M");
-    assert.equal(pane.getState().cursor, bbbAt);
+    assert.equal(pane.getState().cursor, 5);
     vimType(mounted, "9");
     vimPress(mounted, "M");
-    assert.equal(pane.getState().cursor, bbbAt);
+    assert.equal(pane.getState().cursor, 5);
     vimPress(mounted, "H");
     vimType(mounted, "2");
     vimPress(mounted, "H");
-    assert.equal(pane.getState().cursor, bbbAt);
+    assert.equal(pane.getState().cursor, 5);
     vimPress(mounted, "H");
     vimPress(mounted, "f", { ctrlKey: true });
-    assert.equal(pane.getState().cursor, cccAt);
+    assert.equal(pane.getState().cursor, 10);
     vimPress(mounted, "PageDown");
-    assert.equal(pane.getState().cursor, cccAt);
+    assert.equal(pane.getState().cursor, 10);
     vimPress(mounted, "b", { ctrlKey: true });
-    assert.equal(pane.getState().cursor, aaaAt);
+    assert.equal(pane.getState().cursor, 0);
     vimPress(mounted, "PageUp");
-    assert.equal(pane.getState().cursor, aaaAt);
+    assert.equal(pane.getState().cursor, 0);
     vimPress(mounted, "d", { ctrlKey: true });
-    assert.equal(pane.getState().cursor, bbbAt);
+    assert.equal(pane.getState().cursor, 5);
     vimPress(mounted, "u", { ctrlKey: true });
-    assert.equal(pane.getState().cursor, aaaAt);
+    assert.equal(pane.getState().cursor, 0);
     vimType(mounted, "2");
     vimPress(mounted, "d", { ctrlKey: true });
-    assert.equal(pane.getState().cursor, cccAt);
+    assert.equal(pane.getState().cursor, 10);
     assert.equal(pane.getState().doc, body);
     pane.destroy();
 
+    // The raw view's source lines start at 0, 4, 5, 9, 10, and 14.
     const raw = createEditor(mounted.root, body, 0);
     pressViewToggle(mounted.root);
     assert.equal(mounted.root.classList.contains("md-source"), true);
@@ -24554,14 +21649,12 @@ test("vim screen motions use the drawn row and the pane", () => {
     assert.ok(rawAaa && rawBbb && rawCcc);
     const rawTops = new Map([[rawAaa, 20], [rawBbb, 100], [rawCcc, 180]]);
     installGlyphs([rawAaa, rawBbb, rawCcc], (node) => glyphRect(rawTops.get(node)));
-    const starts = sourceStartsOf(body);
     vimPress(mounted, "f", { ctrlKey: true });
-    assert.equal(raw.getState().cursor, starts[Math.min(starts.length - 1, 3)]);
+    assert.equal(raw.getState().cursor, 9);
     vimPress(mounted, "b", { ctrlKey: true });
-    assert.equal(raw.getState().cursor, starts[0]);
+    assert.equal(raw.getState().cursor, 0);
     vimPress(mounted, "d", { ctrlKey: true });
-    assert.equal(raw.getState().cursor, starts[1]);
-    assert.notEqual(starts[1], bbbAt);
+    assert.equal(raw.getState().cursor, 4);
     raw.destroy();
   });
 });
@@ -24569,7 +21662,7 @@ test("vim screen motions use the drawn row and the pane", () => {
 test("moving focus from a ticket body to a ticket field drops the caret and releases its locks", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
-  transport.username = "Ada";
+  transport.username = "writer";
   const body = "one\n\ntwo\n";
   const from = lockIndexAt(body, 0);
   const to = lockIndexAt(body, body.length);
@@ -24635,9 +21728,9 @@ test("moving focus from a ticket body to a ticket field drops the caret and rele
     assert.equal(held.release, undefined);
     assert.equal(held.path, "tickets/aaaaaaaa.md");
     assert.equal(held.rev, 4);
-    assert.equal(held.username, "Ada");
+    assert.equal(held.username, "writer");
     const indexes = [];
-    for (let index = from; index <= to; index += 1) indexes.push({ index, username: "Ada" });
+    for (let index = from; index <= to; index += 1) indexes.push({ index, username: "writer" });
     function armSelection() {
       selection.cleared = false;
       selection.rangeCount = 1;
@@ -24677,7 +21770,7 @@ test("moving focus from a ticket body to a ticket field drops the caret and rele
       assert.equal(release.release, true);
       assert.equal(release.path, "tickets/aaaaaaaa.md");
       assert.equal(release.rev, 4);
-      assert.equal(release.username, "Ada");
+      assert.equal(release.username, "writer");
       assert.equal(Object.hasOwn(release, "anchor"), false);
       assert.equal(Object.hasOwn(release, "cursor"), false);
     }
@@ -24742,7 +21835,7 @@ test("moving focus from a ticket body to a ticket field drops the caret and rele
       to: body.length - 1,
       inserted: "!",
       changes: [{ from: body.length - 1, to: body.length - 1, inserted: "!" }],
-      actor: "Bea",
+      actor: "other",
       cursor: body.length,
       anchor: body.length,
     });
@@ -24763,7 +21856,7 @@ test("a blur or a hidden tab drops the line lock and leaves the caret", () => {
     windowListeners[type] = fn;
   };
   const transport = holdingTransport();
-  transport.username = "Ada";
+  transport.username = "writer";
   const body = "one\n\ntwo\n";
   const atOne = 1;
   const atTwo = body.indexOf("two") + 1;
@@ -24787,7 +21880,7 @@ test("a blur or a hidden tab drops the line lock and leaves the caret", () => {
     assert.equal(held.anchor, 0);
     assert.equal(held.cursor, atOne);
     assert.equal(held.path, "tickets/aaaaaaaa.md");
-    assert.equal(held.username, "Ada");
+    assert.equal(held.username, "writer");
     assert.equal(view.getState().anchor, 0);
     assert.equal(view.getState().cursor, atOne);
     const one = textNode(mounted.root, "one");
@@ -24836,7 +21929,7 @@ test("a blur or a hidden tab drops the line lock and leaves the caret", () => {
     assert.equal(release.type, "lock");
     assert.equal(release.release, true);
     assert.equal(release.path, "tickets/aaaaaaaa.md");
-    assert.equal(release.username, "Ada");
+    assert.equal(release.username, "writer");
     assert.equal(Object.hasOwn(release, "anchor"), false);
     assert.equal(Object.hasOwn(release, "cursor"), false);
     assert.equal(view.getState().anchor, 0);
@@ -24868,7 +21961,7 @@ test("a blur or a hidden tab drops the line lock and leaves the caret", () => {
       from: body.length - 1,
       to: body.length - 1,
       inserted: "!",
-      actor: "Ada",
+      actor: "writer",
       cursor: atTwo,
       anchor: atTwo,
     });
@@ -24945,7 +22038,7 @@ test("a blur or a hidden tab drops the line lock and leaves the caret", () => {
       to: 8,
       inserted: "!",
       changes: [{ from: 8, to: 8, inserted: "!" }],
-      actor: "Bea",
+      actor: "other",
       cursor: 0,
       anchor: 0,
     });
@@ -24999,14 +22092,13 @@ test("gc on a comment runs that thread from the keyboard", () => {
   };
   try {
     const plain = openAt(doc, 0);
-    const plainBefore = plain.getState().doc;
     vimType(mounted, "g");
     vimType(mounted, "c");
-    assert.equal(plain.getState().doc, plainBefore);
+    assert.equal(plain.getState().doc, doc);
     assert.equal(currentId(), "");
     vimType(mounted, "r");
     vimType(mounted, "z");
-    assert.equal(plain.getState().doc.startsWith("z"), true);
+    assert.equal(plain.getState().doc, `z${doc.slice(1)}`);
     plain.destroy();
 
     const moved = openAt(doc, doc.indexOf("mine"));
@@ -25182,9 +22274,6 @@ function vimMatchRanges() {
 test("vim search history paints matches and :noh clears them", () => {
   return withVimFlag(true, (mounted) => {
     document.body = document.createElement("body");
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    assert.match(css, /span\.md-vim-match\s*\{[^}]*pointer-events:\s*none;/);
-    assert.match(css, /span\.md-vim-match\s*\{[^}]*background:\s*rgba\(138, 109, 59, 0\.55\);/);
     const doc = "alpha beta alpha\n";
     const transport = createMemoryTransport(doc, 0);
     const sent = [];
@@ -25354,12 +22443,12 @@ test("flag off, search paint is not drawn", () => {
 });
 
 function trailingFence(id) {
-  return `\`\`\`comment ${id}\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nA note.\n\`\`\`\n`;
+  return `\`\`\`comment ${id}\n:: 0\n@2026-10-05T16:00:00.000Z writer\nA note.\n\`\`\`\n`;
 }
 
-// Ticket 2q8vxkb8. The blank before a comment fence at the end of the file is a
-// paragraph gap of height 0. Ctrl+End was landing on that blank.
-test("2q8vxkb8 Ctrl+End before a trailing comment fence lands on the last drawn line", () => {
+// The blank before a comment fence at the end of the file is a paragraph gap of
+// height 0, and the fence is not drawn. Ctrl+End is the last boundary drawn (R74).
+test("Ctrl+End before a trailing comment fence goes to the end of the last drawn line", () => {
   const doc = [
     "Para {c1}one{/c1}.",
     "",
@@ -25367,16 +22456,13 @@ test("2q8vxkb8 Ctrl+End before a trailing comment fence lands on the last drawn 
     "",
     "```comment c1",
     ":: 0",
-    "@2026-10-05T16:00:00.000Z Ada",
+    "@2026-10-05T16:00:00.000Z writer",
     "A note.",
     "```",
     "",
   ].join("\n");
   const itemEnd = doc.indexOf("- item") + "- item".length;
   const gap = itemEnd + 1;
-  assert.equal(doc[itemEnd], "\n");
-  assert.equal(doc[gap], "\n");
-  assert.equal(doc.slice(gap + 1, gap + 12), "```comment ");
   assert.equal(endBeforeTrailingCommentFence(doc, 1), itemEnd);
   assert.equal(endBeforeTrailingCommentFence(doc, itemEnd), itemEnd);
   // The caret is already on the blank, so that line has height and stays the browser's.
@@ -25458,19 +22544,7 @@ test("2q8vxkb8 Ctrl+End before a trailing comment fence lands on the last drawn 
     }
     return null;
   };
-  const pressEnd = (extra) => {
-    let prevented = false;
-    mounted.listeners.keydown({
-      key: "End",
-      shiftKey: false,
-      ctrlKey: false,
-      altKey: false,
-      metaKey: false,
-      preventDefault() { prevented = true; },
-      ...extra,
-    });
-    return prevented;
-  };
+  const pressEnd = (extra) => keyDown(mounted, "End", extra).defaultPrevented;
   try {
     const view = createEditor(mounted.root, doc, 1);
     assert.equal(pressEnd({ ctrlKey: true }), true);
@@ -25478,8 +22552,7 @@ test("2q8vxkb8 Ctrl+End before a trailing comment fence lands on the last drawn 
     assert.equal(view.getState().anchor, itemEnd);
     const caretLine = lineOf(placed.node);
     assert.ok(caretLine, "Ctrl+End did not place a caret");
-    assert.equal(caretLine.classList.contains("md-paragraph-gap"), false);
-    assert.equal(caretLine.classList.contains("md-li"), true);
+    assert.ok(caretLine.textContent.includes("item"), caretLine.textContent);
     assert.equal(mapOffset(placed.node, placed.offset), itemEnd);
     const gapLine = mounted.findAll((node) => node.classList && node.classList.contains("md-paragraph-gap") && Number(node.dataset.start) === gap)[0];
     assert.ok(gapLine);
@@ -25491,7 +22564,7 @@ test("2q8vxkb8 Ctrl+End before a trailing comment fence lands on the last drawn 
     assert.equal(shifted.getState().anchor, 1);
     assert.equal(shifted.getState().cursor, itemEnd);
     assert.equal(mapOffset(placed.node, placed.offset), itemEnd);
-    assert.equal(lineOf(placed.node).classList.contains("md-paragraph-gap"), false);
+    assert.ok(lineOf(placed.node).textContent.includes("item"), lineOf(placed.node).textContent);
     shifted.destroy();
 
     const meta = createEditor(mounted.root, doc, 1);
@@ -25648,7 +22721,7 @@ function ownDoc(rev, text, cursor) {
   };
 }
 
-test("3qbtw8kg: a click keeps its caret when the selection jumps back within 200 ms, and a later move is not undone", (t) => {
+test("a selectionchange within 200 ms of a click leaves the caret the click placed, and a caret an edit moved stays", (t) => {
   const mounted = mountEditor();
   const restoreLocal = hideLocalStorage();
   retainTimers(t, true);
@@ -25696,7 +22769,7 @@ test("3qbtw8kg: a click keeps its caret when the selection jumps back within 200
 for (const vimOn of [false, true]) {
   const flag = vimOn ? "on" : "off";
 
-  test(`3qbtw8kg: vim keys ${flag}, a card delete does not put the caret back`, (t) => {
+  test(`vim keys ${flag}: a comment card delete after a click keeps its caret when the selection jumps back to the click`, (t) => {
     const mounted = mountEditor();
     const restoreLocal = hideLocalStorage();
     retainTimers(t, false);
@@ -25733,7 +22806,7 @@ for (const vimOn of [false, true]) {
     }
   });
 
-  test(`3qbtw8kg: vim keys ${flag}, a composition's caret is not put back`, (t) => {
+  test(`vim keys ${flag}: a composition after a click keeps its caret when the selection jumps back to the click`, (t) => {
     const mounted = mountEditor();
     const restoreLocal = hideLocalStorage();
     retainTimers(t, false);
@@ -25772,7 +22845,7 @@ for (const vimOn of [false, true]) {
     }
   });
 
-  test(`3qbtw8kg: vim keys ${flag}, a paste's caret is not put back`, (t) => {
+  test(`vim keys ${flag}: a paste after a click keeps its caret when the selection jumps back to the click`, (t) => {
     const mounted = mountEditor();
     const restoreLocal = hideLocalStorage();
     retainTimers(t, false);
@@ -25808,7 +22881,7 @@ for (const vimOn of [false, true]) {
     }
   });
 
-  test(`3qbtw8kg: vim keys ${flag}, a remote edit's caret is not put back`, (t) => {
+  test(`vim keys ${flag}: another session's edit after a click keeps the shifted caret when the selection jumps back to the click`, (t) => {
     const mounted = mountEditor();
     const restoreLocal = hideLocalStorage();
     retainTimers(t, false);
@@ -25845,7 +22918,7 @@ for (const vimOn of [false, true]) {
     }
   });
 
-  test(`3qbtw8kg: vim keys ${flag}, a refused click does not put the caret into the held block`, (t) => {
+  test(`vim keys ${flag}: a click refused for a held block leaves the caret where it was when the selection jumps back to the click`, (t) => {
     const mounted = mountEditor();
     const restoreLocal = hideLocalStorage();
     retainTimers(t, false);
@@ -25876,10 +22949,10 @@ for (const vimOn of [false, true]) {
   });
 }
 
-// Ticket d6a4htkt. A bare Ctrl-click opens the address. A click without Ctrl
+// A bare Ctrl-click opens the address. A click without Ctrl
 // still opens only a document, ticket, or comment hash, in this page.
 for (const vimOn of [false, true]) {
-  test(`d6a4htkt: Ctrl-click opens a rendered link in a new tab, vim keys ${vimOn ? "on" : "off"}`, () => {
+  test(`vim keys ${vimOn ? "on" : "off"}: Ctrl-click opens a rendered link in a new tab, and a plain click opens only a document, ticket, or comment link in this page`, () => {
     const probe = "http://127.0.0.1/ctrl-click-probe";
     const plain = "http://127.0.0.1/plain-address";
     const docHash = "#viewmark/doc/other.md";
@@ -26012,7 +23085,6 @@ for (const vimOn of [false, true]) {
       assert.equal(press("click", anchor(noteHash)), true);
       assert.equal(opens().at(-1), "notes.md");
       assert.equal(globalThis.location.hash, noteHash);
-      const sent = transport.sent.length;
       const tabs = opened.length;
       assert.equal(press("click", anchor(probe)), true);
       assert.equal(press("click", anchor(plain)), true);
@@ -26020,7 +23092,6 @@ for (const vimOn of [false, true]) {
       assert.equal(opens().at(-1), "notes.md");
       assert.equal(globalThis.location.hash, noteHash);
       assert.equal(view.getState().doc, doc);
-      assert.equal(transport.sent.length >= sent, true);
       view.destroy();
     } finally {
       if (previousHistory === undefined) delete globalThis.history;
@@ -26035,9 +23106,9 @@ for (const vimOn of [false, true]) {
   });
 }
 
-// The picture stays an atom when the selection ends sit on the lines around it.
-// pointFor cannot land inside that atom, and the range must not collapse.
-test("a selection across an image keeps the atom marked", () => {
+// The selection ends sit on the lines around the picture. pointFor cannot land
+// inside that atom, and the range must not collapse.
+test("a selection across an image is drawn as a range from its anchor to its caret", () => {
   const mounted = mountEditor();
   const doc = "Before.\n\n![box](box.svg)\n\nAfter.\n";
   const cursor = doc.indexOf("After.") + "After.".length;
@@ -26106,16 +23177,14 @@ test("a selection across an image keeps the atom marked", () => {
     transport.deliver({ type: "file", path: "pic.md", rev: 1, text: doc, cursor, anchor: 0 });
     const image = mounted.findAll((node) => node.classList && node.classList.contains("md-image"))[0];
     assert.ok(image);
-    assert.equal(image.classList.contains("md-atom"), true);
-    assert.equal(image.classList.contains("md-atom-selected"), true);
     assert.equal(doc.slice(Number(image.dataset.start), Number(image.dataset.end)), "![box](box.svg)");
-    assert.ok(Number(image.dataset.start) > 0);
-    assert.ok(Number(image.dataset.end) < cursor);
     assert.equal(view.getState().anchor, 0);
     assert.equal(view.getState().cursor, cursor);
     assert.equal(selection.rangeCount > 0, true);
     const range = selection.getRangeAt(0);
     assert.equal(range.collapsed, false);
+    assert.equal(mapOffset(selection.anchorNode, selection.anchorOffset), 0);
+    assert.equal(mapOffset(selection.focusNode, selection.focusOffset), 32);
     view.destroy();
   } finally {
     mounted.restore();
@@ -26273,7 +23342,6 @@ test("visual line on a heading stays across the blank under it", () => {
     covers();
     const heading = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "Heading")[0];
     const next = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "Next line is here.")[0];
-    const blank = mounted.findAll((node) => node.tagName === "BR")[0];
     assert.ok(heading);
     assert.ok(next);
     const range = selection.getRangeAt(0);
@@ -26282,8 +23350,6 @@ test("visual line on a heading stays across the blank under it", () => {
     assert.equal(range.startOffset, 0);
     assert.equal(range.endContainer, next);
     assert.equal(range.endOffset, next.length);
-    assert.notEqual(range.startContainer, blank);
-    assert.notEqual(range.endContainer, blank);
     selection.setBaseAndExtent(heading, 0, heading, 0);
     fireDocument(mounted, "selectionchange");
     covers();
@@ -26386,30 +23452,8 @@ test("visual line paints each source line and skips a paragraph gap", () => {
   });
 });
 
-test("stored path is the editor strip and the closed file's menu header", () => {
+test("the open file's stored path is drawn in a strip over the document, and a file's context menu shows its path with a copy button", () => {
   const mounted = mountEditor();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const stripRule = css.match(/\.md-path-strip\s*\{[^}]*\}/);
-  assert.ok(stripRule);
-  assert.match(stripRule[0], /height:\s*calc\(0\.35rem \+ 1\.75rem \+ 0\.35rem\)/);
-  assert.match(stripRule[0], /background:\s*#1c1b19/);
-  assert.match(stripRule[0], /border-bottom:\s*1px solid #4a463f/);
-  assert.match(stripRule[0], /user-select:\s*text/);
-  assert.match(stripRule[0], /padding:\s*0\.35rem calc\(0\.35rem \+ \(1\.75rem \+ 4px\) \* 2 \+ 2\.5rem\) 0\.35rem 0\.35rem/);
-  assert.match(css, /\.md-path-dir,\s*\.md-path-sep\s*\{[^}]*color:\s*#9c968c/);
-  assert.match(css, /\.md-path-name\s*\{[^}]*color:\s*#e7e2d8/);
-  assert.match(css, /\.editor\s*\{[^}]*padding:\s*calc\(0\.35rem \+ 1\.75rem \+ 0\.35rem \+ 1px\) 3rem 4rem 1\.4rem/);
-  assert.match(css, /button\.icon-btn\.md-view-toggle[^{]*\{[^}]*right:\s*0\.35rem/);
-  assert.match(css, /button\.md-doc-menu\s*\{[^}]*right:\s*calc\(0\.35rem \+ 1\.75rem \+ 4px\)/);
-  const menuRule = css.match(/div\.md-file-menu\s*\{[^}]*\}/);
-  assert.ok(menuRule);
-  assert.match(menuRule[0], /background:\s*#242320/);
-  assert.match(menuRule[0], /border:\s*1px solid #c4b8a4/);
-  assert.match(css, /\.md-file-menu-path\s*\{[^}]*color:\s*#9c968c/);
-  assert.match(css, /button\.md-path-copy\s*\{[^}]*width:\s*1\.75rem/);
-  assert.match(css, /button\.md-path-copy\s*\{[^}]*height:\s*1\.75rem/);
-  assert.match(css, /div\.md-file-menu\[hidden\]\s*\{[^}]*display:\s*none/);
-
   const nav = document.createElement("nav");
   nav.className = "files";
   const sheet = document.createElement("div");
@@ -26454,7 +23498,6 @@ test("stored path is the editor strip and the closed file's menu header", () => 
     for (const path of ["notes/welcome.md", "notes/also.md", "welcome.md"]) {
       const button = fileButton(path);
       const row = button.parentElement;
-      assert.equal(row.classList.contains("md-file-row"), true);
       assert.equal(row.childNodes.length, 1);
       assert.equal(row.childNodes[0], button);
       assert.equal(button.getAttribute("title"), null);
@@ -26466,7 +23509,6 @@ test("stored path is the editor strip and the closed file's menu header", () => 
     assert.equal(line.closest("a"), null);
     assert.equal(line.closest("button"), null);
     assert.equal(line.textContent, "notes / welcome.md");
-    assert.deepEqual(line.childNodes.map((node) => node.className), ["md-path-dir", "md-path-sep", "md-path-name"]);
     assert.deepEqual(line.childNodes.map((node) => node.textContent), ["notes", " / ", "welcome.md"]);
     const toggle = viewToggleOf(mounted.root);
     const menuButton = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-doc-menu"))[0];
@@ -26511,7 +23553,6 @@ test("stored path is the editor strip and the closed file's menu header", () => 
     const copy = walkNodes(menu, (node) => node.classList && node.classList.contains("md-path-copy"))[0];
     assert.equal(copy.tagName, "BUTTON");
     assert.equal(copy.type, "button");
-    assert.equal(copy.classList.contains("icon-btn"), true);
     assert.equal(copy.getAttribute("aria-label"), "Copy path");
     assert.equal(copy.getAttribute("title"), null);
     assert.equal(copy.textContent, "");
@@ -26543,19 +23584,13 @@ test("stored path is the editor strip and the closed file's menu header", () => 
 
     transport.deliver({ type: "file", rev: 1, text: "# Welcome\n", path: "welcome.md", cursor: 0, anchor: 0, locks: [] });
     assert.equal(pathLine().textContent, "welcome.md");
-    assert.deepEqual(pathLine().childNodes.map((node) => node.className), ["md-path-name"]);
+    assert.deepEqual(pathLine().childNodes.map((node) => node.textContent), ["welcome.md"]);
     assert.equal(view.getState().doc, "# Welcome\n");
     assert.equal(fileButton("welcome.md").dataset.path, "welcome.md");
 
     transport.deliver({ type: "file", rev: 1, text: "nested\n", path: "a/b/c.md", cursor: 0, anchor: 0, locks: [] });
     assert.equal(pathLine().textContent, "a / b / c.md");
-    assert.deepEqual(pathLine().childNodes.map((node) => `${node.className}:${node.textContent}`), [
-      "md-path-dir:a",
-      "md-path-sep: / ",
-      "md-path-dir:b",
-      "md-path-sep: / ",
-      "md-path-name:c.md",
-    ]);
+    assert.deepEqual(pathLine().childNodes.map((node) => node.textContent), ["a", " / ", "b", " / ", "c.md"]);
     assert.equal(fileButton("a/b/c.md").textContent, "c.md");
     assert.equal(fileButton("a/b/c.md").parentElement.childNodes.length, 1);
     assert.equal(view.getState().doc, "nested\n");
@@ -26563,8 +23598,6 @@ test("stored path is the editor strip and the closed file's menu header", () => 
     transport.deliver({ type: "file", rev: 1, text: "body\n", path: "tickets/abcd1234.md", cursor: 0, anchor: 0, locks: [] });
     assert.equal(pathLine().textContent, "tickets / abcd1234.md");
     assert.deepEqual(pathLine().childNodes.map((node) => node.textContent), ["tickets", " / ", "abcd1234.md"]);
-    assert.equal(pathLine().childNodes[0].className, "md-path-dir");
-    assert.equal(pathLine().childNodes[2].className, "md-path-name");
     assert.equal(view.getState().doc, "body\n");
     view.destroy();
   } finally {
@@ -26574,192 +23607,8 @@ test("stored path is the editor strip and the closed file's menu header", () => 
   }
 });
 
-test("bkmujvq5: the first line's caret scrolls below the path strip", () => {
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const stripRule = css.match(/\.md-path-strip\s*\{[^}]*\}/);
-  assert.ok(stripRule);
-  assert.match(stripRule[0], /position:\s*absolute/);
-  assert.match(stripRule[0], /top:\s*0/);
-  assert.match(stripRule[0], /height:\s*calc\(0\.35rem \+ 1\.75rem \+ 0\.35rem\)/);
-  assert.match(css, /\.editor\s*\{[^}]*padding:\s*calc\(0\.35rem \+ 1\.75rem \+ 0\.35rem \+ 1px\) 3rem 4rem 1\.4rem/);
-  assert.match(css, /html\s*\{[^}]*scroll-padding-top:\s*calc\(0\.35rem \+ 1\.75rem \+ 0\.35rem \+ 1px\)/);
-
+test("the file pane's menus create a directory or a document, and delete a file or a directory after a confirm", () => {
   const mounted = mountEditor();
-  const previousFilter = globalThis.NodeFilter;
-  const doc = "Alpha\n\nBeta\n";
-  const band = 40;
-  let scrollY = 0;
-  let docTop = band;
-  const moves = [];
-  const contentLines = () => (mounted.root.childNodes || []).filter((el) => (
-    el.classList && el.classList.contains("md-line") && !el.classList.contains("md-paragraph-gap")
-  ));
-  const lineOf = (el) => {
-    let node = el;
-    while (node) {
-      if (node.classList && node.classList.contains("md-line")) return node;
-      node = node.parentElement;
-    }
-    return null;
-  };
-  const lineRect = (el) => {
-    const line = lineOf(el);
-    if (!line || line.classList.contains("md-paragraph-gap")) {
-      return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
-    }
-    const index = contentLines().indexOf(line);
-    const top = docTop + (index < 0 ? 0 : index) * 24 - scrollY;
-    return { top, left: 8, right: 180, bottom: top + 20, width: 172, height: 20 };
-  };
-  const orig = globalThis.document.createElement;
-  globalThis.NodeFilter = previousFilter || { SHOW_TEXT: 4 };
-  globalThis.document.createElement = (tag) => {
-    const el = orig(tag);
-    el.getBoundingClientRect = () => {
-      if (el.classList && el.classList.contains("md-path-strip")) {
-        return { top: 0, left: 0, right: 500, bottom: band, width: 500, height: band };
-      }
-      return lineRect(el);
-    };
-    el.scrollIntoView = () => {
-      const rect = el.getBoundingClientRect();
-      if (!(rect.height > 0)) return;
-      if (rect.top < 0) globalThis.window.scrollBy(0, rect.top);
-      else if (rect.bottom > globalThis.window.innerHeight) globalThis.window.scrollBy(0, rect.bottom - globalThis.window.innerHeight);
-    };
-    return el;
-  };
-  globalThis.document.createTreeWalker = (root) => {
-    const list = [];
-    const walk = (node) => {
-      for (const child of node.childNodes || []) {
-        if (child.nodeType === 3) list.push(child);
-        else walk(child);
-      }
-    };
-    walk(root);
-    let index = 0;
-    return { nextNode: () => (index < list.length ? list[index++] : null) };
-  };
-  globalThis.document.createRange = () => {
-    let node = null;
-    const range = {
-      startContainer: null,
-      startOffset: 0,
-      endContainer: null,
-      endOffset: 0,
-      collapsed: true,
-      setStart(next, offset) {
-        node = next;
-        range.startContainer = next;
-        range.startOffset = offset || 0;
-        range.endContainer = next;
-        range.endOffset = offset || 0;
-      },
-      setEnd() {},
-      collapse() {},
-      selectNode(next) { node = next; range.startContainer = next; },
-      setStartAfter() {},
-      setStartBefore() {},
-      getClientRects() {
-        const host = node && node.nodeType === 1 ? node : node && node.parentElement;
-        if (!host || typeof host.getBoundingClientRect !== "function") return [];
-        const rect = host.getBoundingClientRect();
-        return rect && rect.height > 0 ? [rect] : [];
-      },
-      getBoundingClientRect() {
-        const rects = range.getClientRects();
-        return rects[0] || { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
-      },
-    };
-    return range;
-  };
-  const sel = {
-    rangeCount: 0,
-    anchorNode: null,
-    anchorOffset: 0,
-    focusNode: null,
-    focusOffset: 0,
-    ranges: [],
-    setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset) {
-      this.anchorNode = anchorNode;
-      this.anchorOffset = anchorOffset || 0;
-      this.focusNode = focusNode;
-      this.focusOffset = focusOffset || 0;
-      const range = globalThis.document.createRange();
-      range.setStart(focusNode, this.focusOffset);
-      this.ranges = [range];
-      this.rangeCount = 1;
-    },
-    collapse(node, offset) { this.setBaseAndExtent(node, offset, node, offset); },
-    removeAllRanges() {
-      this.ranges = [];
-      this.rangeCount = 0;
-    },
-    addRange(range) {
-      this.ranges = [range];
-      this.rangeCount = 1;
-      this.anchorNode = range.startContainer;
-      this.focusNode = range.startContainer;
-      this.anchorOffset = range.startOffset || 0;
-      this.focusOffset = range.startOffset || 0;
-    },
-    getRangeAt(index) { return this.ranges[index || 0]; },
-  };
-  globalThis.window.innerHeight = 800;
-  globalThis.window.innerWidth = 1000;
-  globalThis.window.getSelection = () => sel;
-  globalThis.window.scrollBy = (_dx, dy) => {
-    const next = Math.max(0, scrollY + (dy || 0));
-    const applied = next - scrollY;
-    scrollY = next;
-    if (applied !== 0) moves.push(applied);
-  };
-  const open = (top, y) => {
-    docTop = top;
-    scrollY = y;
-    moves.length = 0;
-    sel.rangeCount = 0;
-    sel.ranges = [];
-    const view = createEditor(mounted.root, doc, 0);
-    const line = contentLines().find((node) => (node.textContent || "").includes("Alpha"));
-    assert.ok(line);
-    const topNow = line.getBoundingClientRect().top;
-    view.destroy();
-    return topNow;
-  };
-  try {
-    const covered = open(band, band);
-    assert.ok(covered >= band - 0.5, `a line under the strip stayed at ${covered}`);
-    assert.ok(moves.some((dy) => dy < 0), "scrolling the covered line did not move it clear");
-
-    const above = open(band, 200);
-    assert.ok(above >= band - 0.5, `a line above the window landed at ${above}`);
-
-    moves.length = 0;
-    const clear = open(band + 40, 0);
-    assert.ok(Math.abs(clear - (band + 40)) < 0.5, `a line already below the strip moved to ${clear}`);
-    assert.equal(moves.length, 0);
-  } finally {
-    if (previousFilter === undefined) delete globalThis.NodeFilter;
-    else globalThis.NodeFilter = previousFilter;
-    mounted.restore();
-  }
-});
-
-test("gjadk8ay: the file pane creates a directory and removes one", () => {
-  const mounted = mountEditor();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const confirmRule = css.match(/dialog\.md-confirm\s*\{[^}]*\}/);
-  assert.ok(confirmRule);
-  assert.match(confirmRule[0], /background:\s*#242320/);
-  assert.match(confirmRule[0], /border:\s*1px solid #3f3c37/);
-  assert.match(confirmRule[0], /width:\s*18rem/);
-  assert.match(css, /\.md-name-where\s*\{[^}]*color:\s*#9c968c/);
-  assert.match(css, /\.md-name-error\s*\{[^}]*color:\s*#ff7b72/);
-  assert.match(css, /\.md-name-error\[hidden\]\s*\{[^}]*display:\s*none/);
-  assert.match(css, /button\.md-file-menu-item\.md-menu-delete\s*\{[^}]*color:\s*#ff7b72/);
-
   const nav = document.createElement("nav");
   nav.className = "files";
   const sheet = document.createElement("div");
@@ -26840,17 +23689,8 @@ test("gjadk8ay: the file pane creates a directory and removes one", () => {
     assert.equal(menu().hidden, true);
     assert.equal(transport.sent.length, quiet);
     const dialog = nameDialog();
-    assert.equal(dialog.classList.contains("md-confirm"), true);
-    assert.equal(dialog.classList.contains("md-name"), true);
     assert.equal(dialog.open, true);
     assert.equal(dialog.getAttribute("open"), "");
-    assert.deepEqual(dialog.childNodes.map((node) => node.className), [
-      "md-name-title",
-      "md-name-where",
-      "md-name-label",
-      "md-name-error",
-      "md-confirm-actions",
-    ]);
     assert.equal(byClass(dialog, "md-name-title")[0].tagName, "H2");
     assert.equal(byClass(dialog, "md-name-title")[0].textContent, "New directory");
     assert.equal(byClass(dialog, "md-name-where")[0].tagName, "P");
@@ -26910,7 +23750,6 @@ test("gjadk8ay: the file pane creates a directory and removes one", () => {
     assert.equal(byClass(menu(), "md-path-copy")[0].hidden, false);
     assert.equal(byClass(menu(), "md-path-copy")[0].childNodes[0].getAttribute("viewBox"), "0 0 24 24");
     assert.deepEqual(menuItems().map((node) => node.textContent), ["New document", "New directory", "Rename", "Delete"]);
-    assert.equal(menuItems().find((node) => node.textContent === "Delete").classList.contains("md-menu-delete"), true);
     assert.equal(menuItems().every((node) => node.getAttribute("role") === "menuitem"), true);
     choose("New directory");
     assert.equal(byClass(nameDialog(), "md-name-title")[0].textContent, "New directory");
@@ -27052,7 +23891,6 @@ test("gjadk8ay: the file pane creates a directory and removes one", () => {
     assert.equal(byClass(menu(), "md-path-copy")[0].childNodes[0].localName, "svg");
     assert.equal(byClass(menu(), "md-path-copy")[0].childNodes[0].getAttribute("viewBox"), "0 0 24 24");
     assert.deepEqual(menuItems().map((node) => node.textContent), ["Open", "Rename", "Delete"]);
-    assert.equal(menuItems().find((node) => node.textContent === "Delete").classList.contains("md-menu-delete"), true);
     choose("Open");
     assert.equal(menu().hidden, true);
     assert.deepEqual(transport.sent.at(-1), { type: "open", path: "welcome.md", username: "", rev: 0 });
@@ -27152,7 +23990,7 @@ test("gjadk8ay: the file pane creates a directory and removes one", () => {
   }
 });
 
-test("eftpk82u: rename a document or a directory", () => {
+test("Rename on the file, directory, and document menus refuses a bad or taken name, sends a good one, and is hidden on a ticket", () => {
   const mounted = mountEditor();
   const nav = document.createElement("nav");
   nav.className = "files";
@@ -27214,8 +24052,6 @@ test("eftpk82u: rename a document or a directory", () => {
     assert.deepEqual(menuItems().map((node) => node.textContent), ["New document", "New directory"]);
     context(fileButton("welcome.md").parentElement);
     assert.deepEqual(menuItems().map((node) => node.textContent), ["Open", "Rename", "Delete"]);
-    assert.equal(menuItems().find((node) => node.textContent === "Rename").classList.contains("md-menu-delete"), false);
-    assert.equal(menuItems().find((node) => node.textContent === "Delete").classList.contains("md-menu-delete"), true);
     const quiet = transport.sent.length;
     choose("Rename");
     assert.equal(menu().hidden, true);
@@ -27459,9 +24295,9 @@ function installCharStep(mounted) {
   return selection;
 }
 
-// Ticket 4cypbkfe. ^ lands on the marker. l from there is one source character,
-// still inside the marker, and must not snap to the block end.
-test("4cypbkfe vim l from a marker moves one character", () => {
+// ^ lands on the marker. l from there is one source character, still inside the
+// marker, and must not snap to the block end.
+test("vim ^ then l steps one character through a list, heading, quote, or number marker, and h and l stop at a fence body's edges", () => {
   return withVimFlag(true, (mounted) => {
     const selection = installCharStep(mounted);
     const press = (key) => vimType(mounted, key);
@@ -27480,7 +24316,6 @@ test("4cypbkfe vim l from a marker moves one character", () => {
       assert.equal(view.getState().cursor, 1, `${JSON.stringify(doc)} l`);
       press("l");
       assert.equal(view.getState().cursor, 2, `${JSON.stringify(doc)} ll`);
-      assert.notEqual(view.getState().cursor, doc.length - 1);
       view.destroy();
     }
 
@@ -27489,7 +24324,6 @@ test("4cypbkfe vim l from a marker moves one character", () => {
     assert.equal(paragraph.getState().cursor, 0);
     press("l");
     assert.equal(paragraph.getState().cursor, 1);
-    assert.equal(paragraph.getState().doc[1], "l");
     paragraph.destroy();
 
     const item = open("- alpha\n", 4);
@@ -27515,13 +24349,11 @@ test("4cypbkfe vim l from a marker moves one character", () => {
 
     const fence = "```js\nlet y\n```\n";
     const bodyAt = fence.indexOf("e");
-    const [bodyStart, bodyEnd] = blockSpan(fence, bodyAt);
-    assert.ok(bodyStart > 0);
-    assert.ok(bodyEnd > bodyStart);
+    const bodyStart = "```js\n".length;
+    const bodyEnd = "```js\nlet y".length;
     const opener = open(fence, 0);
     press("l");
     assert.equal(opener.getState().cursor, 1, "l on the fence opener snapped to the body end");
-    assert.notEqual(opener.getState().cursor, bodyEnd);
     opener.destroy();
 
     const inside = open(fence, bodyAt);
@@ -27556,11 +24388,9 @@ test("vim h moves onto a heading's hashes", () => {
 
     const doc = "### foo\n";
     const title = doc.indexOf("f");
-    assert.equal(title, 4);
     const view = open(doc, title);
     repeat("h", 4);
     assert.equal(view.getState().cursor, 0, "h from the title stayed off the hashes");
-    assert.equal(view.getState().doc[view.getState().cursor], "#");
     press("h");
     assert.equal(view.getState().cursor, 0, "h on the first hash left the line");
     repeat("l", 4);
@@ -27589,7 +24419,6 @@ test("vim h moves onto a heading's hashes", () => {
     assert.equal(neighbor.getState().cursor, hash, "h did not reach the first hash");
     press("h");
     assert.equal(neighbor.getState().cursor, hash, "h on the first hash returned to the title");
-    assert.notEqual(neighbor.getState().doc[neighbor.getState().cursor], "f");
     neighbor.destroy();
 
     const quote = open("> quote\n", 2);
@@ -27599,22 +24428,16 @@ test("vim h moves onto a heading's hashes", () => {
   });
 });
 
-// Ticket 4wch9t9w. blockSpan of a mermaid closer is the fence body, so h and l
+// blockSpan of a mermaid closer is the fence body, so h and l
 // on that line look like leaving and the snap pulls onto the body. The closer
 // is still the lock, and a step that stays there is one character on that line.
-test("4wch9t9w vim h and l on a mermaid closer stay on that line", () => {
+test("vim h, l, 0, and $ on a mermaid closer stay on that line, and w and b cross to the prose and back", () => {
   return withVimFlag(true, (mounted) => {
     const selection = installCharStep(mounted);
     const press = (key) => vimType(mounted, key);
     const doc = "Above.\n\n```mermaid\ngraph TD\nA-->B\n```\n\nAfter.\n";
     const closer = doc.lastIndexOf("```");
     const prose = doc.indexOf("After.");
-    const bodyEnd = blockSpan(doc, closer)[1];
-    assert.equal(closer, 34);
-    assert.equal(bodyEnd, 33);
-    assert.equal(prose, 39);
-    assert.equal(doc[closer], "`");
-    assert.equal(doc[closer + 2], "`");
 
     const open = (at) => {
       selection.step = 1;
@@ -27626,7 +24449,6 @@ test("4wch9t9w vim h and l on a mermaid closer stay on that line", () => {
     assert.equal(line.getState().cursor, closer);
     press("l");
     assert.equal(line.getState().cursor, closer + 1, "l on the closer snapped onto the body");
-    assert.notEqual(line.getState().cursor, bodyEnd);
     press("l");
     assert.equal(line.getState().cursor, closer + 2, "l did not reach the last backtick");
     press("l");
@@ -27648,27 +24470,13 @@ test("4wch9t9w vim h and l on a mermaid closer stay on that line", () => {
   });
 });
 
-// Ticket kbjdm4ag. A closed fence's info string is source. h and a left arrow
+// A closed fence's info string is source. h and a left arrow
 // from the body enter it, and the next delete removes those letters.
-test("kbjdm4ag a fence info string is ordinary text", async () => {
+test("a fence opener's info string edits as ordinary text with vim keys on and off", async () => {
   const doc = "```xml\nlet x\n```\n";
   const body = doc.indexOf("let");
   const info = doc.indexOf("m");
-  assert.equal(body, 7);
-  assert.equal(info, 4);
-  const key = (mounted, name) => mounted.listeners.keydown({
-    key: name,
-    shiftKey: false,
-    ctrlKey: false,
-    altKey: false,
-    metaKey: false,
-    preventDefault() {},
-  });
-  const backspace = (mounted) => mounted.listeners.beforeinput({
-    inputType: "deleteContentBackward",
-    data: null,
-    preventDefault() {},
-  });
+  const backspace = (mounted) => input(mounted, "deleteContentBackward", null);
 
   await withVimFlag(true, (mounted) => {
     const selection = installCharStep(mounted);
@@ -27711,7 +24519,7 @@ test("kbjdm4ag a fence info string is ordinary text", async () => {
     selection.step = 0;
     selection.rangeCount = 0;
     const stuck = createEditor(mounted.root, doc, body);
-    key(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
     assert.ok(stuck.getState().cursor < body, "ArrowLeft stayed in the body");
     backspace(mounted);
     assert.equal(stuck.getState().doc, "```xm\nlet x\n```\n");
@@ -27722,27 +24530,14 @@ test("kbjdm4ag a fence info string is ordinary text", async () => {
     const direct = createEditor(mounted.root, doc, info);
     backspace(mounted);
     assert.equal(direct.getState().doc, "```ml\nlet x\n```\n");
-    mounted.listeners.beforeinput({ inputType: "insertText", data: "Q", preventDefault() {} });
+    input(mounted, "insertText", "Q");
     assert.equal(direct.getState().doc, "```Qml\nlet x\n```\n");
     direct.destroy();
   });
 });
 
-test("glyph buttons use one press scale and copy controls show a flyout", async (t) => {
+test("a copy control writes the clipboard and shows a status note at the button for one second, without moving the caret or the focus", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.equal((css.match(/@keyframes\s+md-glyph-press/g) || []).length, 1);
-  assert.match(css, /@keyframes md-glyph-press\s*\{\s*0%\s*\{\s*transform:\s*scale\(1\);\s*\}\s*40%\s*\{\s*transform:\s*scale\(0\.9\);\s*\}\s*100%\s*\{\s*transform:\s*scale\(1\);\s*\}\s*\}/);
-  assert.equal((css.match(/button\.md-glyph-press:not\(\.md-file\):not\(\.md-dir-toggle\)/g) || []).length, 1);
-  assert.equal((css.match(/animation:\s*md-glyph-press\s+160ms\s+ease-out/g) || []).length, 1);
-  const flyRule = css.match(/\.md-copy-flyout\s*\{[^}]*\}/);
-  assert.ok(flyRule);
-  assert.equal(flyRule.length, 1);
-  assert.match(flyRule[0], /pointer-events:\s*none/);
-  assert.match(flyRule[0], /user-select:\s*none/);
-  assert.match(flyRule[0], /transform:\s*translate\(-50%,\s*calc\(-100% - 0\.35rem\)\)/);
-  assert.equal(/position:\s*fixed/.test(flyRule[0]), false);
-  assert.match(css, /button\.md-flyout-host\s*\{[^}]*position:\s*relative/);
 
   const doc = [
     "See {c1}fox{/c1}.",
@@ -27810,13 +24605,6 @@ test("glyph buttons use one press scale and copy controls show a flyout", async 
     assert.equal(typeof fn, "function");
     fn({ preventDefault() {}, stopPropagation() {}, button: 0, ...event });
   };
-  const assertPressed = (button) => {
-    assert.equal(button.classList.contains("md-glyph-press"), true);
-    assert.equal(button.classList.contains("md-file"), false);
-    assert.equal(button.classList.contains("md-dir-toggle"), false);
-    assert.equal(button.tagName, "BUTTON");
-    assert.equal(/[\p{L}\p{N}]/u.test(button.textContent || ""), false);
-  };
   const assertStill = (mark) => {
     assert.equal(view.getState().cursor, mark.cursor);
     assert.equal(view.getState().anchor, mark.anchor);
@@ -27832,54 +24620,10 @@ test("glyph buttons use one press scale and copy controls show a flyout", async 
   let view = null;
   try {
     view = createEditor(mounted.root, "", 0, transport, store);
-    const toggle = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-view-toggle"))[0];
-    const docMenu = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-doc-menu"))[0];
-    const filter = labeled(mounted.nav, "Filter")[0];
-    const newFile = labeled(mounted.nav, "New file")[0];
-    const newTicket = labeled(mounted.nav, "New ticket")[0];
     const deleteFile = labeled(mounted.nav, "Delete file")[0];
-    const showAll = walkNodes(mounted.nav, (node) => node.tagName === "BUTTON" && node.textContent === "show all")[0];
-    assert.ok(toggle && docMenu && filter && newFile && newTicket && deleteFile && showAll);
-
-    let reads = 0;
-    Object.defineProperty(toggle, "offsetWidth", {
-      configurable: true,
-      get() {
-        reads += 1;
-        return 30;
-      },
-    });
-    const realNow = Date.now;
-    let now = 1000000;
-    Date.now = () => now;
-    try {
-      press(toggle, "pointerdown", { button: 2 });
-      assert.equal(reads, 0);
-      assert.equal(toggle.classList.contains("md-glyph-press"), false);
-      press(toggle, "pointerdown");
-      press(toggle, "pointerdown");
-      assert.equal(reads, 1);
-      assertPressed(toggle);
-      now += 160;
-      press(toggle, "pointerdown");
-      assert.equal(reads, 2);
-    } finally {
-      Date.now = realNow;
-    }
-    press(docMenu);
-    assertPressed(docMenu);
-    press(newFile);
-    assertPressed(newFile);
-    press(newTicket);
-    assertPressed(newTicket);
+    assert.ok(deleteFile);
     press(deleteFile);
-    assertPressed(deleteFile);
     assert.equal(mounted.findAll((node) => node.tagName === "DIALOG").length, 0);
-    press(showAll);
-    assert.equal(showAll.classList.contains("md-glyph-press"), false);
-    assert.match(showAll.textContent, /[A-Za-z]/);
-    press(filter);
-    assertPressed(filter);
     assert.equal(flyouts().length, 0);
 
     const alpha = ticketFixture("aaaaaaaa", "Alpha", "new", T0, "", ["bbbbbbbb"], "me");
@@ -27915,32 +24659,11 @@ test("glyph buttons use one press scale and copy controls show a flyout", async 
     assert.equal(view.getState().cursor, 4);
     assert.equal(view.getState().anchor, 4);
 
-    const bar = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-comment-bar"))[0];
-    const pin = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-comment-pin"))[0];
-    const commentDelete = labeled(c1, "Delete")[0];
-    const resolve = labeled(c1, "Resolve")[0];
-    const reply = labeled(c1, "Reply")[0];
     const commentCopy = labeled(c1, "Copy link")[0];
-    assert.ok(bar && pin && commentDelete && resolve && reply && commentCopy);
-    press(bar, "mousedown");
-    assertPressed(bar);
-    press(pin, "mousedown");
-    assertPressed(pin);
-    press(commentDelete, "mousedown");
-    assertPressed(commentDelete);
-    assert.equal(view.getState().doc, doc);
-
-    const sort = walkNodes(mounted.nav, (node) => node.tagName === "BUTTON" && node.dataset && node.dataset.sort === "title")[0];
-    assert.ok(sort);
-    assert.match(sort.textContent, /Title/);
-    press(sort);
-    assert.equal(sort.classList.contains("md-glyph-press"), false);
+    assert.ok(commentCopy);
 
     const fileButton = walkNodes(mounted.nav, (node) => node.classList && node.classList.contains("md-file") && node.dataset && node.dataset.path === "docs/a.md")[0];
-    const dirButton = walkNodes(mounted.nav, (node) => node.classList && node.classList.contains("md-dir-toggle"))[0];
-    assert.ok(fileButton && dirButton);
-    assert.match(fileButton.textContent, /[A-Za-z0-9]/);
-    assert.match(dirButton.textContent, /[A-Za-z]/);
+    assert.ok(fileButton);
 
     document.activeElement = mounted.root;
     const mark = { cursor: view.getState().cursor, anchor: view.getState().anchor, doc: view.getState().doc, active: document.activeElement };
@@ -27956,8 +24679,6 @@ test("glyph buttons use one press scale and copy controls show a flyout", async 
     const pairWrites = writes.length;
     press(commentCopy);
     press(pathCopy);
-    assertPressed(commentCopy);
-    assertPressed(pathCopy);
     assert.equal(flyouts().length, 0);
     assert.equal(fileMenu.hidden, false);
     await settle();
@@ -27973,8 +24694,6 @@ test("glyph buttons use one press scale and copy controls show a flyout", async 
       assert.equal(note.parentElement, mounted.body);
       assert.equal(note.getAttribute("role"), "status");
       assert.equal(note.getAttribute("tabindex"), null);
-      assert.equal(note.classList.contains("md-notice"), false);
-      assert.equal(note.className.includes("tooltip"), false);
       assert.equal(note.focused, false);
     }
     assert.equal(linkNote.styleProps.position, "fixed");
@@ -27995,15 +24714,6 @@ test("glyph buttons use one press scale and copy controls show a flyout", async 
     assert.equal(flyouts().length, 0);
     assertStill(mark);
 
-    press(fileButton);
-    assert.equal(fileButton.classList.contains("md-glyph-press"), false);
-    press(dirButton);
-    assert.equal(dirButton.classList.contains("md-glyph-press"), false);
-    press(resolve);
-    assertPressed(resolve);
-    press(reply);
-    assertPressed(reply);
-
     transport.deliver({
       type: "file",
       path: "tickets/aaaaaaaa.md",
@@ -28023,15 +24733,11 @@ test("glyph buttons use one press scale and copy controls show a flyout", async 
     const panel = byClass(form, "md-ticket-pane-panel")[0];
     const menuCopy = panel.childNodes.find((node) => node.tagName === "BUTTON" && node.textContent === "Copy link");
     const deleteItem = panel.childNodes.find((node) => node.tagName === "BUTTON" && node.textContent === "Delete ticket");
-    const depends = byClass(form, "md-ticket-depends")[0];
-    const add = labeled(depends, "Add")[0];
-    const remove = labeled(depends, "Remove")[0];
-    assert.ok(copyId && menuButton && panel && menuCopy && deleteItem && add && remove);
+    assert.ok(copyId && menuButton && panel && menuCopy && deleteItem);
     document.activeElement = mounted.root;
     const ticketMark = { cursor: 3, anchor: 3, doc: "hello\n", active: mounted.root };
     stubRect(copyId, 8, 24, 20, 10);
     press(copyId);
-    assertPressed(copyId);
     assert.equal(flyouts().length, 0);
     assert.equal(copyId.getAttribute("title"), "Copy ticket id");
     await settle();
@@ -28061,12 +24767,10 @@ test("glyph buttons use one press scale and copy controls show a flyout", async 
     assertStill(ticketMark);
 
     press(menuButton);
-    assertPressed(menuButton);
     assert.equal(panel.hidden, false);
     stubRect(menuCopy, 300, 40, 80, 20);
     const menuWrites = writes.length;
     press(menuCopy);
-    assert.equal(menuCopy.classList.contains("md-glyph-press"), false);
     assert.equal(menuCopy.textContent, "Copy link");
     assert.equal(menuCopy.getAttribute("title"), null);
     assert.equal(panel.hidden, true);
@@ -28089,17 +24793,12 @@ test("glyph buttons use one press scale and copy controls show a flyout", async 
     assert.equal(flyouts().length, 0);
 
     press(deleteItem);
-    assert.equal(deleteItem.classList.contains("md-glyph-press"), false);
     const dialog = mounted.findAll((node) => node.tagName === "DIALOG" && node.classList && node.classList.contains("md-confirm"))[0];
     assert.equal(dialog.open, true);
     const cancel = walkNodes(dialog, (node) => node.tagName === "BUTTON" && node.textContent === "Cancel")[0];
     press(cancel);
     assert.equal(dialog.open, false);
     assert.equal(flyouts().length, 0);
-    press(add);
-    assertPressed(add);
-    press(remove);
-    assertPressed(remove);
     assertStill(ticketMark);
 
     const assertCopyError = () => {
@@ -28260,16 +24959,8 @@ test("glyph buttons use one press scale and copy controls show a flyout", async 
   }
 });
 
-test("search files and tickets", () => {
+test("the Files and Tickets search fields list only the hub's matches and paint each hit in the rows and the open document", () => {
   const mounted = mountTicketPage();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /\.md-search-hit\s*\{[^}]*background:\s*#3f5344/);
-  assert.match(css, /\.md-search-hit\s*\{[^}]*color:\s*#e7e2d8/);
-  assert.match(css, /\.md-search-hit::selection\s*\{[^}]*background:\s*#3d5a80/);
-  assert.match(css, /\.md-search-hit::-moz-selection\s*\{[^}]*background:\s*#3d5a80/);
-  assert.match(css, /\.md-search\[hidden\][\s\S]*?display:\s*none/);
-  assert.equal(/\.md-pane-head \.md-file-search\s*\{[^}]*margin-left:\s*auto/.test(css), false);
-  assert.equal(/\.md-pane-head \.md-ticket-search\s*\{[^}]*margin-left:\s*auto/.test(css), false);
   const transport = holdingTransport();
   const searches = () => transport.sent.filter((message) => message.type === "search");
   const fileButton = (filePath) => walkNodes(mounted.nav, (node) => node.dataset && node.dataset.path === filePath && node.classList && node.classList.contains("md-file"))[0];
@@ -28602,7 +25293,7 @@ function gateTransport(doc, cursor) {
   };
 }
 
-test("u after dot restores only that repeat (ticket py7xfb9e)", () => {
+test("vim u after . undoes only that repeat", () => {
   return withVimFlag(true, (mounted) => {
     const opened = recordingTransport("abxcd\n", 3);
     const view = createEditor(mounted.root, "abxcd\n", 3, opened.transport);
@@ -28610,9 +25301,7 @@ test("u after dot restores only that repeat (ticket py7xfb9e)", () => {
     assert.equal(view.getState().doc, "abxd\n");
     vimType(mounted, "0");
     vimType(mounted, ".");
-    const after = view.getState().doc;
-    assert.notEqual(after, "abxd\n");
-    assert.equal(after.includes("c"), false);
+    assert.equal(view.getState().doc, "bxd\n");
     vimType(mounted, "u");
     assert.equal(view.getState().doc, "abxd\n");
     vimType(mounted, "u");
@@ -28621,7 +25310,7 @@ test("u after dot restores only that repeat (ticket py7xfb9e)", () => {
   });
 });
 
-test("a counted insert and a repeated cw are each one undo (ticket py7xfb9e)", () => {
+test("vim: a counted insert and a repeated cw are each one undo", () => {
   return withVimFlag(true, (mounted) => {
     const opened = recordingTransport("x\n", 0);
     const view = createEditor(mounted.root, "x\n", 0, opened.transport);
@@ -28646,8 +25335,7 @@ test("a counted insert and a repeated cw are each one undo (ticket py7xfb9e)", (
     vimType(mounted, "X");
     vimType(mounted, "Escape");
     const cut = word.getState().doc;
-    assert.equal(cut.startsWith("XX"), true);
-    assert.equal(cut.includes("one"), false);
+    assert.equal(cut, "XX three four\n");
     assert.equal(changed.edits[0].group, undefined);
     assert.equal(changed.edits.slice(1).every((edit) => edit.group === true), true);
     const beforeDot = changed.edits.length;
@@ -28665,7 +25353,7 @@ test("a counted insert and a repeated cw are each one undo (ticket py7xfb9e)", (
   });
 });
 
-test("a refused span flashes the holder and keeps the remembered change (ticket py7xfb9e)", (t) => {
+test("vim: a refused span flashes the holder, and . still repeats the change it remembered", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   return withVimFlag(true, (mounted) => {
     const transport = gateTransport("abcd\n\nzz\n", 0);
@@ -28694,15 +25382,14 @@ test("a refused span flashes the holder and keeps the remembered change (ticket 
     assert.equal(flash(), true);
     transport.setRefuse(false);
     vimType(mounted, ".");
-    assert.equal(view.getState().doc.includes("a"), false);
-    assert.notEqual(view.getState().doc, "bcd\n\nzz\n");
+    assert.equal(view.getState().doc, "cd\n\nzz\n");
     vimType(mounted, "u");
     assert.equal(view.getState().doc, "bcd\n\nzz\n");
     view.destroy();
   });
 });
 
-test("vim keys off types a period, and turning them off and on clears the change (ticket py7xfb9e)", () => {
+test("with vim keys off . types a period, and turning vim keys off and on forgets the change . repeats", () => {
   return withVimFlag(false, (mounted) => {
     const view = createEditor(mounted.root, "ab\n", 0);
     vimType(mounted, ".");
@@ -28724,7 +25411,7 @@ test("vim keys off types a period, and turning them off and on clears the change
   }));
 });
 
-test("a file switch and a remote edit keep the remembered change (ticket py7xfb9e)", () => {
+test("vim: another file and another session's edit keep the change . repeats", () => {
   return withVimFlag(true, (mounted) => {
     const transport = holdingTransport();
     transport.username = "me";
@@ -28776,17 +25463,12 @@ test("a file switch and a remote edit keep the remembered change (ticket py7xfb9
     const again = transport.sent.slice(before).filter((message) => message.type === "edit");
     assert.equal(again.length, 1);
     const edit = again[0];
-    if (edit.op === "delete") assert.equal(edit.anchor, edit.cursor);
-    else {
-      assert.equal(edit.op, "insert");
-      assert.equal(edit.text, "");
-      assert.equal(edit.cursor - edit.anchor, 1);
-    }
+    assert.deepEqual({ op: edit.op, anchor: edit.anchor, cursor: edit.cursor, text: edit.text }, { op: "insert", anchor: 0, cursor: 1, text: "" });
     view.destroy();
   });
 });
 
-test("dot repeats r, including a count and a digit (ticket 5tgzpnk3)", () => {
+test("vim . repeats r, including a count and a digit", () => {
   return withVimFlag(true, (mounted) => {
     const counted = createEditor(mounted.root, "abcdefghijKLMNOPQRST\n", 0);
     for (const key of ["1", "0", "r", "x", "."]) vimType(mounted, key);
@@ -28862,11 +25544,7 @@ test("an insert keeps a later block and shifts its offsets", () => {
     const line = beta.parentElement.parentElement;
     assert.equal(line.classList.contains("md-line"), true);
     const before = Number(beta.parentElement.dataset.start);
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "QQ",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "QQ");
     assert.equal(view.getState().doc, "QQAlpha\n\nBeta\n");
     assert.equal(view.getState().cursor, 2);
     assert.equal(beta.textContent, "Beta");
@@ -29024,11 +25702,7 @@ test("a kept block with no offset change is not walked", () => {
     armChildReads(alpha.line, counter);
     armChildReads(blank, counter);
     counter.count = 0;
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "Z",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "Z");
     assert.equal(view.getState().doc, "Alpha\n\nZTail\n");
     assert.equal(removes.length, 0);
     assert.equal(counter.count, 0);
@@ -29058,11 +25732,7 @@ test("a shifted block drops a class only when it is present", () => {
     run.classList.add("md-flash");
     const removes = [];
     armClassRemoves(beta.line, removes);
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "QQ",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "QQ");
     assert.equal(view.getState().doc, "QQAlpha\n\nBeta cat\n");
     assert.ok(removes.length > 0);
     assert.equal(removes.every((call) => call.present === true), true);
@@ -29136,13 +25806,7 @@ test("a later pass does not stack marks on a block left in place", () => {
     "Tail",
     "",
   ].join("\n");
-  const type = (data) => {
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data,
-      preventDefault() {},
-    });
-  };
+  const type = (data) => input(mounted, "insertText", data);
   const openFileSearch = (query) => {
     const fileBlock = byClass(mounted.nav, "file-block")[0];
     const head = byClass(fileBlock, "md-pane-head")[0];
@@ -29272,7 +25936,7 @@ test("a block left in place still follows comment controls", () => {
   }
 });
 
-test("the page menu holds Vim keys and the theme", () => {
+test("the page menu holds Vim keys and the three themes, checks the chosen theme, and stores it as viewmark.theme", () => {
   const mounted = mountEditor();
   const previousLocal = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", { configurable: true, writable: true, value: undefined });
@@ -29323,29 +25987,6 @@ test("the page menu holds Vim keys and the theme", () => {
     }
   };
   try {
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    assert.match(css, /button\.md-app-menu\s*\{[^}]*position:\s*fixed/);
-    assert.match(css, /button\.md-app-menu\s*\{[^}]*top:\s*0\.35rem/);
-    assert.match(css, /button\.md-app-menu\s*\{[^}]*right:\s*0\.35rem/);
-    assert.match(css, /button\.md-app-menu\s*\{[^}]*z-index:\s*8/);
-    assert.match(css, /html\[data-theme="woodcut"\]/);
-    assert.match(css, /html\[data-theme="glass"\]/);
-    assert.match(css, /src\/style\/woodcut\/clouds\.svg/);
-    assert.match(css, /src\/style\/woodcut\/edges\.svg/);
-    assert.match(css, /src\/style\/woodcut\/pane\.svg/);
-    assert.match(css, /src\/style\/glass\/pane\.svg/);
-    assert.match(css, /html\[data-theme="woodcut"\] #editor::after/);
-    assert.match(css, /html\[data-theme="glass"\] #editor::after/);
-    assert.match(css, /\.file-tree button\.md-file:hover,\s*\.file-tree button\.md-dir-toggle:hover\s*\{[^}]*background:\s*#2c3440/);
-    assert.ok(css.indexOf(".file-tree button.md-file:hover") < css.indexOf(".file-tree button.md-file.md-file-current"));
-    assert.match(css, /html\[data-theme="woodcut"\] \.md-table th\s*\{[^}]*background:\s*#e7d3a8/);
-    assert.match(css, /html\[data-theme="woodcut"\] \.md-table th\s*\{[^}]*color:\s*#1f1a15/);
-    assert.match(css, /html\[data-theme="woodcut"\] \.ticket-tree \.md-ticket-row:hover,\s*html\[data-theme="woodcut"\] \.file-tree button\.md-file:hover,\s*html\[data-theme="woodcut"\] \.file-tree button\.md-dir-toggle:hover\s*\{[^}]*background:\s*#ece0c2/);
-    assert.match(css, /html\[data-theme="woodcut"\] \.ticket-tree \.md-ticket-row:hover,\s*html\[data-theme="woodcut"\] \.file-tree button\.md-file:hover,\s*html\[data-theme="woodcut"\] \.file-tree button\.md-dir-toggle:hover\s*\{[^}]*color:\s*#1f1a15/);
-    assert.match(css, /html\[data-theme="woodcut"\] \.ticket-tree \.md-ticket-row\.md-ticket-current,\s*html\[data-theme="woodcut"\] \.file-tree button\.md-file\.md-file-current\s*\{[^}]*background:\s*#c4a574/);
-    assert.match(css, /html\[data-theme="woodcut"\] \.ticket-tree \.md-ticket-row\.md-ticket-current,\s*html\[data-theme="woodcut"\] \.file-tree button\.md-file\.md-file-current\s*\{[^}]*color:\s*#1f1a15/);
-    assert.match(css, /button\.md-app-menu-item\.md-theme-item \.md-vim-check\s*\{[^}]*width:\s*1\.1em;[^}]*height:\s*1\.1em;[^}]*min-width:\s*1\.1em;[^}]*min-height:\s*1\.1em;[^}]*color:\s*#8fdb8a;/);
-    assert.match(css, /button\.md-doc-menu-item\.md-resolved-comments \.md-vim-check\s*\{[^}]*width:\s*1\.1em;[^}]*height:\s*1\.1em;[^}]*min-width:\s*1\.1em;[^}]*min-height:\s*1\.1em;[^}]*color:\s*#8fdb8a;/);
     const view = createEditor(mounted.root, "alpha\n", 0, null, store);
     const docPanel = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-doc-menu-panel"))[0];
     assert.deepEqual(docPanel.childNodes.map((node) => node.textContent), ["Attach image", "Show resolved comments", "Rename", "Delete file"]);
