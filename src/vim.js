@@ -3328,7 +3328,19 @@ function finishBracket(vim, doc, anchor, cursor, raw, key) {
 
 // aw takes the spaces after the word. A word with none, as at the end of a line,
 // takes the spaces before it instead. The range starts at the word, not the caret.
+function isBlank(ch) {
+  return ch === " " || ch === "\t";
+}
+
+// On blanks, iw is that run of blanks, as in stock vim.
 function wordObject(doc, cursor, around) {
+  if (!around && isBlank(doc[cursor])) {
+    let from = cursor;
+    while (from > 0 && isBlank(doc[from - 1])) from -= 1;
+    let to = cursor;
+    while (to < doc.length && isBlank(doc[to])) to += 1;
+    return { from, to };
+  }
   const runs = editWords(doc);
   let word = null;
   for (const item of runs) {
@@ -3365,6 +3377,17 @@ function wordObject(doc, cursor, around) {
   return { from: lead, to };
 }
 
+// a", a', and a` also take the blanks after the closing mark, or the blanks
+// before the opening one when none follow, as stock vim does.
+function withBlanks(doc, line, from, to) {
+  let end = to;
+  while (end < line.end && (doc[end] === " " || doc[end] === "\t")) end += 1;
+  if (end > to) return { from, to: end };
+  let start = from;
+  while (start > line.start && (doc[start - 1] === " " || doc[start - 1] === "\t")) start -= 1;
+  return { from: start, to };
+}
+
 // A quote that does not close on this source line is not the object.
 function quoteObject(doc, cursor, quote, around) {
   const line = sourceLine(doc, cursor);
@@ -3376,7 +3399,7 @@ function quoteObject(doc, cursor, quote, around) {
       continue;
     }
     if (cursor >= open && cursor <= i) {
-      return around ? { from: open, to: i + 1 } : { from: open + 1, to: i };
+      return around ? withBlanks(doc, line, open, i + 1) : { from: open + 1, to: i };
     }
     open = -1;
   }
@@ -3388,7 +3411,7 @@ function codeObject(doc, cursor, around) {
   const span = codeSpanAt(line.text, cursor - line.start);
   if (!span) return null;
   const base = line.start;
-  if (around) return { from: base + span.open, to: base + span.close + 1 };
+  if (around) return withBlanks(doc, line, base + span.open, base + span.close + 1);
   return { from: base + span.start, to: base + span.end };
 }
 

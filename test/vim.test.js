@@ -2581,11 +2581,13 @@ test("VB.2", () => {
   assert.equal(oneSplice(out).text, "");
 });
 
-test("VB.3", () => {
+// Stock vim: on blanks, iw is the run of blanks.
+test("VB.3: diw on blanks deletes the blanks", () => {
   const out = run("alpha ‸ beta\n", ["d", "i", "w"]);
-  assert.equal(out.show, "alpha  ‸\n");
-  assert.equal(out.doc, "alpha  \n");
+  assert.equal(out.show, "alpha‸beta\n");
   assert.equal(oneSplice(out).text, "");
+  assert.equal(out.vim.register.text, "  ");
+  assert.equal(run("‸  alpha\n", ["d", "i", "w"]).show, "‸alpha\n");
 });
 
 test("VB.4", () => {
@@ -2609,13 +2611,20 @@ test("VB.4", () => {
   assert.equal(yanked.vim.mode, "normal");
 });
 
-test("VB.5", () => {
+// Stock vim: a" also takes the blanks after the closing quote, or the blanks
+// before the opening one when none follow.
+test("VB.5: i\" and a\" act on a quote that closes on the source line, and a\" takes the blanks beside it", () => {
   const inner = run('say "he‸llo" now\n', ["d", "i", '"']);
   assert.equal(inner.show, 'say "‸" now\n');
   assert.equal(oneSplice(inner).text, "");
   const around = run('say "he‸llo" now\n', ["d", "a", '"']);
-  assert.equal(around.show, "say ‸ now\n");
+  assert.equal(around.show, "say ‸now\n");
   assert.equal(oneSplice(around).text, "");
+  assert.equal(around.vim.register.text, '"hello" ');
+  const before = run('say "he‸llo"\n', ["d", "a", '"']);
+  assert.equal(before.doc, "say\n");
+  assert.equal(before.vim.register.text, ' "hello"');
+  assert.equal(run("it 'i‸s' ok\n", ["d", "a", "'"]).show, "it ‸ok\n");
   const open = run('say "he‸llo now\n', ["d", "i", '"']);
   assert.equal(open.show, 'say "he‸llo now\n');
   assert.equal(open.doc, 'say "hello now\n');
@@ -2628,7 +2637,9 @@ test("VB.5", () => {
   assert.equal(last(split).effect, null);
 });
 
-test("VB.6", () => {
+// The backtick object is the inline code span around the caret. Like a",
+// a` also takes the blanks after the span, or before it when none follow.
+test("VB.6: i` and a` act on the code span around the caret, and a` takes the blanks after it", () => {
   const tick = "`";
   const sample = "a " + tick + "co" + CARET + "de" + tick + " b\n";
   const inner = run(sample, ["d", "i", tick]);
@@ -2636,9 +2647,9 @@ test("VB.6", () => {
   assert.equal(inner.doc, "a " + tick + tick + " b\n");
   assert.equal(oneSplice(inner).text, "");
   const around = run(sample, ["d", "a", tick]);
-  assert.equal(around.show, "a ‸ b\n");
-  assert.equal(around.doc, "a  b\n");
+  assert.equal(around.show, "a ‸b\n");
   assert.equal(oneSplice(around).text, "");
+  assert.equal(around.vim.register.text, tick + "code" + tick + " ");
   const outside = run(CARET + "a " + tick + "code" + tick + " b\n", ["d", "i", tick]);
   assert.equal(outside.show, CARET + "a " + tick + "code" + tick + " b\n");
   assert.equal(outside.doc, "a " + tick + "code" + tick + " b\n");
