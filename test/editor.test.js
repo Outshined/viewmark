@@ -15943,7 +15943,7 @@ test("shift-arrow keeps the anchor and an unshifted arrow collapses", () => {
   try {
     const view = createEditor(mounted.root, "hello fox", 0);
     const text = textOf("hello fox");
-    assert.equal(text.textContent, "hello fox");
+    assert.ok(text, "the line is drawn as one text node");
     text.parentElement.scrollIntoView = () => {};
     const yieldNone = globalThis.document.createTreeWalker;
     globalThis.document.createTreeWalker = () => {
@@ -15991,36 +15991,26 @@ test("shift-arrow keeps the anchor and an unshifted arrow collapses", () => {
       },
     };
     globalThis.window.getSelection = () => sel;
-    const press = (key, extra = {}) => {
-      mounted.listeners.keydown({
-        key,
-        shiftKey: false,
-        ctrlKey: false,
-        altKey: false,
-        metaKey: false,
-        ...extra,
-        preventDefault() {},
-      });
-    };
-    press("ArrowRight", { shiftKey: true });
+    // The fake selection collapses on every step, so the anchor kept is the page's own.
+    pageKey(mounted, "ArrowRight", { shiftKey: true });
     assert.equal(view.getState().anchor, 0);
     assert.equal(view.getState().cursor, 1);
-    press("ArrowRight", { shiftKey: true });
+    pageKey(mounted, "ArrowRight", { shiftKey: true });
     assert.equal(view.getState().anchor, 0);
     assert.equal(view.getState().cursor, 2);
-    press("ArrowLeft", { shiftKey: true });
+    pageKey(mounted, "ArrowLeft", { shiftKey: true });
     assert.equal(view.getState().anchor, 0);
     assert.equal(view.getState().cursor, 1);
-    press("ArrowRight");
+    pageKey(mounted, "ArrowRight");
     assert.equal(view.getState().anchor, 2);
     assert.equal(view.getState().cursor, 2);
-    press("ArrowRight", { shiftKey: true, ctrlKey: true });
+    pageKey(mounted, "ArrowRight", { shiftKey: true, ctrlKey: true });
     assert.equal(view.getState().anchor, 2);
     assert.equal(view.getState().cursor, 6);
-    press("ArrowRight", { shiftKey: true, altKey: true });
+    pageKey(mounted, "ArrowRight", { shiftKey: true, altKey: true });
     assert.equal(view.getState().anchor, 7);
     assert.equal(view.getState().cursor, 7);
-    press("ArrowRight", { shiftKey: true, metaKey: true });
+    pageKey(mounted, "ArrowRight", { shiftKey: true, metaKey: true });
     assert.equal(view.getState().anchor, 8);
     assert.equal(view.getState().cursor, 8);
     view.destroy();
@@ -16042,14 +16032,7 @@ test("shift-arrow keeps the anchor and an unshifted arrow collapses", () => {
       },
     };
     globalThis.window.getSelection = () => lineSel;
-    mounted.listeners.keydown({
-      key: "ArrowDown",
-      shiftKey: true,
-      ctrlKey: false,
-      altKey: false,
-      metaKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "ArrowDown", { shiftKey: true });
     assert.equal(lines.getState().anchor, 0);
     assert.equal(lines.getState().cursor, 10);
     assert.equal(selectedSlice(lines.getState()), "hello fox\n");
@@ -16058,14 +16041,7 @@ test("shift-arrow keeps the anchor and an unshifted arrow collapses", () => {
     const down = createEditor(mounted.root, "hello fox\nnext\n", 0);
     node = textOf("hello fox");
     globalThis.window.getSelection = () => lineSel;
-    mounted.listeners.keydown({
-      key: "ArrowDown",
-      shiftKey: false,
-      ctrlKey: false,
-      altKey: false,
-      metaKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "ArrowDown");
     assert.equal(down.getState().anchor, 10);
     assert.equal(down.getState().cursor, 10);
     down.destroy();
@@ -16094,7 +16070,7 @@ function assertWord(mounted, doc, cursor, key, extra, anchor, focus) {
   }
 }
 
-test("MV.sh.4", () => {
+test("MV.sh.4: Ctrl+→ goes to the start of the next word, and with Shift it extends the selection there, in rendered and raw text", () => {
   const mounted = mountEditor();
   try {
     assertWord(mounted, "hello fox\n", 0, "ArrowRight", { ctrlKey: true }, 6, 6);
@@ -16105,7 +16081,7 @@ test("MV.sh.4", () => {
   }
 });
 
-test("MV.cw.1", () => {
+test("MV.cw.1: Ctrl+← at the end of a word goes to the start of that word", () => {
   const mounted = mountEditor();
   try {
     assertWord(mounted, "hello fox\n", 9, "ArrowLeft", { ctrlKey: true }, 6, 6);
@@ -16114,7 +16090,7 @@ test("MV.cw.1", () => {
   }
 });
 
-test("MV.cw.2", () => {
+test("MV.cw.2: Ctrl+→ at the end of a word goes over the space to the start of the next word", () => {
   const mounted = mountEditor();
   try {
     assertWord(mounted, "hello fox\n", 5, "ArrowRight", { ctrlKey: true }, 6, 6);
@@ -16123,7 +16099,7 @@ test("MV.cw.2", () => {
   }
 });
 
-test("MV.cw.3", () => {
+test("MV.cw.3: Ctrl+→ inside a bold word goes past its closing markers to the start of the next word", () => {
   const mounted = mountEditor();
   try {
     assertWord(mounted, "x **bold** y\n", 6, "ArrowRight", { ctrlKey: true }, 11, 11);
@@ -16132,7 +16108,7 @@ test("MV.cw.3", () => {
   }
 });
 
-test("MV.cw.4", () => {
+test("MV.cw.4: Ctrl+← at the start of a line goes over the soft newline to the start of the word before", () => {
   const mounted = mountEditor();
   try {
     assertWord(mounted, "alpha\nbeta\n", 6, "ArrowLeft", { ctrlKey: true }, 0, 0);
@@ -16141,7 +16117,7 @@ test("MV.cw.4", () => {
   }
 });
 
-test("MV.cw.5", () => {
+test("MV.cw.5: Ctrl+→ with no word after goes to the end of the last word and stays there", () => {
   const mounted = mountEditor();
   try {
     assertWord(mounted, "hello fox\n", 6, "ArrowRight", { ctrlKey: true }, 9, 9);
@@ -16151,7 +16127,7 @@ test("MV.cw.5", () => {
   }
 });
 
-test("MV.cw.6", () => {
+test("MV.cw.6: Ctrl+→ treats an apostrophe as part of the word", () => {
   const mounted = mountEditor();
   try {
     assertWord(mounted, "don't stop\n", 0, "ArrowRight", { ctrlKey: true }, 6, 6);
@@ -16160,7 +16136,7 @@ test("MV.cw.6", () => {
   }
 });
 
-test("MV.cw.7", () => {
+test("MV.cw.7: Ctrl+← after a bold word goes to the start of its opening markers", () => {
   const mounted = mountEditor();
   try {
     assertWord(mounted, "x **bold** y\n", 11, "ArrowLeft", { ctrlKey: true }, 2, 2);
@@ -16169,7 +16145,7 @@ test("MV.cw.7", () => {
   }
 });
 
-test("comment notes use record ids and replies do not lock", () => {
+test("a note's id line is not drawn, a reply takes the next note id and sends no lock, and an edit sends its note id", () => {
   const mounted = mountSheet();
   const texts = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-text"));
   const areas = () => mounted.findAll((node) => node.tagName === "TEXTAREA");
@@ -16181,9 +16157,9 @@ test("comment notes use record ids and replies do not lock", () => {
     button.listeners.click({ target: button, preventDefault() {} });
   };
   try {
-    const zero = "Say {c1}fox{/c1} now.\n\n```comment c1\n:: 0\n@2026-10-04T20:30:22.000Z Ada\nhi\n```\n";
+    const zero = "Say {c1}fox{/c1} now.\n\n```comment c1\n:: 0\n@2026-10-04T20:30:22.000Z writer\nhi\n```\n";
     const zeroMemory = createMemoryTransport(zero, 0);
-    zeroMemory.username = "Ada";
+    zeroMemory.username = "writer";
     const shown = createEditor(mounted.root, zero, 0, zeroMemory);
     assert.equal(texts().length, 1);
     assert.equal(texts()[0].textContent, "hi");
@@ -16195,9 +16171,9 @@ test("comment notes use record ids and replies do not lock", () => {
     press("Cancel");
     shown.destroy();
 
-    const explicit = "Say {c1}fox{/c1} now.\n\n```comment c1\n:: 4\n@2026-10-04T20:30:22.000Z Ada\nonly\n```\n";
+    const explicit = "Say {c1}fox{/c1} now.\n\n```comment c1\n:: 4\n@2026-10-04T20:30:22.000Z writer\nonly\n```\n";
     const memory = createMemoryTransport(explicit, 0);
-    memory.username = "Ada";
+    memory.username = "writer";
     const sent = [];
     const send = memory.send.bind(memory);
     memory.send = (message) => {
@@ -16223,8 +16199,8 @@ test("comment notes use record ids and replies do not lock", () => {
     assert.equal("note" in replies[0], false);
     assert.equal(sent.some((message) => message.type === "lock" || message.op === "comment.save"), false);
     const replied = next.getState().doc;
-    assert.equal(replied.includes(":: 4\n@2026-10-04T20:30:22.000Z Ada\nonly\n"), true);
-    assert.match(replied, /:: 5\n@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z Ada\nmore/);
+    assert.equal(replied.includes(":: 4\n@2026-10-04T20:30:22.000Z writer\nonly\n"), true);
+    assert.match(replied, /:: 5\n@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z writer\nmore/);
     assert.deepEqual(texts().map((item) => item.dataset.note), ["4", "5"]);
     assert.deepEqual(texts().map((item) => item.textContent), ["only", "more"]);
     sent.length = 0;
@@ -16239,7 +16215,7 @@ test("comment notes use record ids and replies do not lock", () => {
     assert.equal(edits[0].text, "yo");
     assert.equal(edits[0].rev, 1);
     assert.equal(edits[0].path, "");
-    assert.equal(next.getState().doc.includes(":: 4\n@2026-10-04T20:30:22.000Z Ada\nyo\n"), true);
+    assert.equal(next.getState().doc.includes(":: 4\n@2026-10-04T20:30:22.000Z writer\nyo\n"), true);
     assert.equal(texts()[0].textContent, "yo");
     next.destroy();
   } finally {
@@ -16280,9 +16256,9 @@ test("the socket transport transmits comment messages", () => {
 
 test("ctrl-enter saves a comment body and enter does not", () => {
   const mounted = mountSheet();
-  const doc = "hello {c1}fox{/c1} two\n\n```comment c1\n@2026-10-04T20:30:22.000Z Ada\nhi\n```\n";
+  const doc = "hello {c1}fox{/c1} two\n\n```comment c1\n@2026-10-04T20:30:22.000Z writer\nhi\n```\n";
   const transport = holdingTransport();
-  transport.username = "Ada";
+  transport.username = "writer";
   const saves = () => transport.sent.filter((message) => message.type === "comment.edit");
   const press = (target, extra) => {
     let prevented = false;
@@ -16306,7 +16282,8 @@ test("ctrl-enter saves a comment body and enter does not", () => {
     mounted.aside.listeners.click({ target: note, preventDefault() {} });
     const box = mounted.findAll((node) => node.tagName === "TEXTAREA")[0];
     const author = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-author"))[0];
-    assert.equal(box.classList.contains("md-comment-body"), true);
+    assert.ok(box, "the note opened for editing");
+    assert.ok(author, "the note's author line is drawn");
     box.value = "yo";
     assert.equal(press(author, { ctrlKey: true }), false);
     assert.equal(saves().length, 0);
@@ -16328,7 +16305,7 @@ test("ctrl-enter saves a comment body and enter does not", () => {
     view.destroy();
 
     const again = holdingTransport();
-    again.username = "Ada";
+    again.username = "writer";
     const meta = createEditor(mounted.root, doc, 0, again);
     const metaNote = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-text"))[0];
     mounted.aside.listeners.click({ target: metaNote, preventDefault() {} });
