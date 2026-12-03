@@ -509,7 +509,8 @@ cell("VN.21: % jumps to the matching bracket, from a bracket or from the next br
     { label: "% mid", focus: 0, keys: ["%"], expect: "x (a‸) y\n" },
   ]);
   await runMoves(page, hub, "in.md", [
-    { label: "% in", focus: 1, keys: ["%"], expect: "(a‸) b\n" },
+    // Stock vim: from the a, % finds the ) after it on the line and jumps to its match.
+    { label: "% in", focus: 1, keys: ["%"], expect: "‸(a) b\n" },
   ]);
   await runMoves(page, hub, "word.md", [
     { label: "% word", focus: 0, keys: ["%"], expect: "‸alpha\n" },

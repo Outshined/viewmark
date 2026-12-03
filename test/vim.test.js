@@ -599,7 +599,10 @@ test("VN.8: W, E, and gE run to whitespace, so punctuation stays on the word", (
 test("VN.9: w leaves the line for the next word", () => {
   assert.equal(run("al‸pha\nbeta\n", ["w"]).show, "alpha\n‸beta\n");
   assert.equal(run("alpha be‸ta\n\ngamma\n", ["w"]).show, "alpha beta\n\n‸gamma\n");
-  assert.equal(run("alpha be‸ta\n", ["w"]).show, "alpha beta‸\n");
+  // Stock vim: from the last word of the file there is no next word, so w stops on its last letter.
+  assert.equal(run("alpha be‸ta\n", ["w"]).show, "alpha bet‸a\n");
+  assert.equal(run("alpha be‸ta\n", ["W"]).show, "alpha bet‸a\n");
+  assert.equal(run("alpha be‸ta\n", ["d", "w"]).doc, "alpha be\n");
 });
 
 test("VN.10: Ctrl-Backspace is B, Ctrl-Space is W, Shift-Space is w, and Shift-Backspace is b", () => {
@@ -891,14 +894,13 @@ test("the block covers the last glyph: $, l, j, and k stop on it, x deletes it, 
   const back = run("alp‸ha\n", ["X"]);
   assert.equal(back.doc, "alha\n");
   assert.equal(back.show, "al‸ha\n");
+  // A column past the line and w past the last word both stop on the last glyph, which x deletes.
   const bar = run("‸alpha\n", ["2", "0", "|", "x"]);
-  assert.equal(bar.doc, "alpha\n");
-  assert.equal(bar.show, "alpha‸\n");
-  assert.equal(last(bar).effect, null);
+  assert.equal(bar.doc, "alph\n");
+  assert.equal(bar.show, "alp‸h\n");
   const word = run("alpha be‸ta\n", ["w", "x"]);
-  assert.equal(word.doc, "alpha beta\n");
-  assert.equal(word.show, "alpha beta‸\n");
-  assert.equal(last(word).effect, null);
+  assert.equal(word.doc, "alpha bet\n");
+  assert.equal(word.show, "alpha be‸t\n");
 
   const endDelete = run("alph‸a\n", ["d", "$"]);
   assert.equal(endDelete.doc, "alph\n");
@@ -933,7 +935,9 @@ test("VN.14: + and _ land on the first non-blank of the next or counted line", (
 test("VN.15: a count before | picks a screen column, and a tab runs to the next multiple of four", () => {
   assert.equal(run("‸alpha beta\n", ["7", "|"]).show, "alpha ‸beta\n");
   assert.equal(run("\tab‸c\n", ["5", "|"]).show, "\t‸abc\n");
-  assert.equal(run("‸alpha\n", ["2", "0", "|"]).show, "alpha‸\n");
+  // Stock vim: a column past the line lands on its last character, and an operator stops before it.
+  assert.equal(run("‸alpha\n", ["2", "0", "|"]).show, "alph‸a\n");
+  assert.equal(run("‸alpha\n", ["d", "2", "0", "|"]).doc, "a\n");
 });
 
 test("VN.16: gg goes to the first line and G to the first non-blank of the last vim line", () => {
@@ -1118,13 +1122,18 @@ test("VN.24: Ctrl-F, PageDown, and Ctrl-D move by the rows on screen or half of 
   assert.equal(raw.doc.slice(raw.cursor, raw.cursor + 3), "L20");
 });
 
-test("VN.25: Enter moves to the first non-blank of the next vim line", () => {
+test("VN.25: Enter moves to the first non-blank of the next vim line, and with no line there it stays", () => {
   assert.equal(run("al‸pha\n  beta\n", ["Enter"], { raw: true }).show, "alpha\n  ‸beta\n");
   assert.equal(run("al‸pha\n\n  beta\n", ["Enter"]).show, "alpha\n\n  ‸beta\n");
-  const joined = run("al‸pha\n  beta\n", ["Enter"]);
-  assert.equal(joined.doc, "alpha\n  beta\n");
-  assert.equal(joined.show.includes("beta"), true);
-  assert.equal(joined.cursor < joined.doc.indexOf("beta"), true);
+  assert.equal(run("al‸pha\n\n  beta\n", ["3", "Enter"]).show, "alpha\n\n  ‸beta\n");
+  // Stock vim: with no line below, Enter and + fail and the caret stays, and with no line above
+  // - does. An operator waiting on the motion is dropped and writes nothing.
+  assert.equal(run("al‸pha\n  beta\n", ["Enter"]).show, "al‸pha\n  beta\n");
+  assert.equal(run("al‸pha\n", ["+"]).show, "al‸pha\n");
+  assert.equal(run("al‸pha\n", ["-"]).show, "al‸pha\n");
+  const cut = run("al‸pha\n", ["d", "Enter"]);
+  assert.equal(cut.doc, "alpha\n");
+  assert.equal(cut.vim.input.operator, null);
 });
 
 test("VN.26: zz, zt, and zb scroll the line, and z., z-, and z Enter also go to the first non-blank", () => {
@@ -2047,16 +2056,16 @@ test("visual-line j and k select whole lines", () => {
   const mid = doc.indexOf("dddd");
   const down = run(`${doc.slice(0, mid)}‸${doc.slice(mid)}`, ["V", "j", "j", "j"]);
   assert.equal(down.vim.mode, "visual-line");
-  assert.equal(down.vim.column, 4);
+  assert.equal(down.vim.column, 0);
   assert.equal(span(down), doc.slice(mid, doc.indexOf("ggggggg") + "ggggggg".length));
   const back = run(down.show, ["k", "k", "k"], { vim: down.vim });
   assert.equal(span(back), "dddd");
   assert.equal(back.anchor, mid);
   assert.equal(back.cursor, mid + "dddd".length);
-  assert.equal(back.vim.column, 4);
+  assert.equal(back.vim.column, 0);
   const up = run(back.show, ["k", "k", "k"], { vim: back.vim });
   assert.equal(span(up), doc.slice(0, mid + "dddd".length));
-  assert.equal(up.vim.column, 4);
+  assert.equal(up.vim.column, 0);
 
   const heads = "# A\n\n## B\n\n### C\n\nbody\n";
   const first = run("#‸ A\n\n## B\n\n### C\n\nbody\n", ["V", "j"]);
@@ -2121,7 +2130,8 @@ test("VW.12: v then j selects through the next paragraph and not onto the blank"
   const out = run("al‸pha\n\nbeta\n", ["v", "j"]);
   assert.equal(out.vim.mode, "visual");
   assert.equal(out.anchor, 2);
-  assert.equal(out.show, "al«pha\n\nbeta‸\n");
+  // Stock vim: j keeps the Visual cursor's column, 2, so the highlight runs through the t of beta.
+  assert.equal(out.show, "al«pha\n\nbet‸a\n");
   assert.notEqual(out.cursor, out.doc.indexOf("\n\n") + 1);
   assert.equal(out.doc, "alpha\n\nbeta\n");
 });
@@ -2142,8 +2152,8 @@ test("visual selection includes the glyph under the caret", () => {
   assert.equal(last(noted).effect.type, "comment-add");
 
   const down = run("al‸pha\n\nbeta\n", ["v", "j", "d"]);
-  assert.equal(down.doc, "al\n");
-  assert.equal(down.show, "al‸\n");
+  assert.equal(down.doc, "ala\n");
+  assert.equal(down.show, "al‸a\n");
   const found = run("‸one two\n", ["v", "f", "w", "d"]);
   assert.equal(found.doc, "o\n");
   assert.equal(found.show, "‸o\n");
@@ -2153,9 +2163,10 @@ test("visual selection includes the glyph under the caret", () => {
   const on = visualBlockOffset(column.doc, column.anchor, column.cursor, column.vim.mode);
   assert.equal(column.doc[on], "o");
   assert.ok(on >= column.anchor && on < column.cursor);
+  // Stock vim: j keeps the Visual cursor's column, 0 here.
   const again = run("‸abcdef\n\nghijkl\n\nmnopqr\n", ["v", "j", "j"]);
-  assert.equal(again.vim.column, 1);
-  assert.equal(again.doc[visualBlockOffset(again.doc, again.anchor, again.cursor, again.vim.mode)], "n");
+  assert.equal(again.vim.column, 0);
+  assert.equal(again.doc[visualBlockOffset(again.doc, again.anchor, again.cursor, again.vim.mode)], "m");
 });
 
 // The vim keys list every command. A key that is not listed changes nothing.
@@ -2475,7 +2486,7 @@ test("insert mode does not take a printable key or an arrow", () => {
   assert.equal(arrow.steps[0].effect, null);
 });
 
-test("Escape from insert backs onto the previous character", () => {
+test("Escape from insert backs onto the previous character, and Escape from Visual leaves the caret on the Visual cursor", () => {
   const insert = (extra = {}) => ({
     mode: "insert",
     input: { prefixRepeat: "", operator: null, motionRepeat: "", motion: null, keyBuffer: "" },
@@ -2536,12 +2547,18 @@ test("Escape from insert backs onto the previous character", () => {
   assert.equal(once.vim.mode, "insert");
   assert.equal(once.vim.once, false);
 
+  // Stock vim: Escape from Visual leaves the caret on the Visual cursor, and V does not move it.
   const visual = run("al«p‸ha\n", ["Escape"], { mode: "visual" });
-  assert.equal(visual.show, "alp‸ha\n");
+  assert.equal(visual.show, "al‸pha\n");
   assert.equal(visual.vim.mode, "normal");
+  assert.equal(run("‸alpha beta\n", ["v", "e", "Escape"]).show, "alph‸a beta\n");
+  assert.equal(run("alpha be‸ta\n", ["v", "b", "Escape"]).show, "alpha ‸beta\n");
+  assert.equal(run("al‸pha beta\n", ["v", "v"]).show, "al‸pha beta\n");
   const line = run("al‸pha\n", ["V", "Escape"]);
-  assert.equal(line.show, "alpha‸\n");
+  assert.equal(line.show, "al‸pha\n");
   assert.equal(line.vim.mode, "normal");
+  assert.equal(run("al‸pha\n", ["V", "V"]).show, "al‸pha\n");
+  assert.equal(run("alpha beta gam‸ma\nxy\n", ["V", "j", "Escape"], { raw: true, layout: false }).show, "alpha beta gamma\nx‸y\n");
 
   const pending = run("al‸pha\n", ["d", "Escape"]);
   assert.equal(pending.show, "al‸pha\n");
@@ -2598,7 +2615,8 @@ test("VB.4: ciw changes the word, and yiw yanks it for P", () => {
   assert.equal(yank.vim.register.text, "beta");
   assert.equal(yank.vim.register.linewise, false);
   assert.equal(yanked.doc, "betaalpha beta gamma\n");
-  assert.equal(yanked.show, "‸betaalpha beta gamma\n");
+  // Stock vim: P of characters leaves the caret on the last character put.
+  assert.equal(yanked.show, "bet‸aalpha beta gamma\n");
   assert.equal(yanked.vim.mode, "normal");
 });
 
@@ -2932,14 +2950,17 @@ test("VJ.2: J adds no space after a trailing space", () => {
   assert.equal(effect.yank, null);
 });
 
-test("VJ.3: J across a paragraph gap joins without a space", () => {
+// R119: J joins with a space. R112: in the formatted view a vim line is a paragraph, and the
+// blank between paragraphs is not a line.
+test("VJ.3: J on a paragraph joins the next paragraph with a space and rests the caret on that space", () => {
   const out = run("on‸e\n\ntwo\n", ["J"]);
-  assert.equal(out.show, "one‸two\n");
-  assert.equal(out.doc, "onetwo\n");
+  assert.equal(out.show, "one‸ two\n");
+  assert.equal(out.doc, "one two\n");
   assert.equal(out.vim.mode, "normal");
   const effect = oneSplice(out);
-  assert.equal(effect.text, "");
+  assert.equal(effect.text, " ");
   assert.equal(effect.yank, null);
+  assert.equal(run("on‸e\n\ntwo\n", ["g", "J"]).show, "one‸two\n");
 });
 
 test("VJ.4: gJ joins without a space", () => {
@@ -2954,7 +2975,7 @@ test("VJ.4: gJ joins without a space", () => {
   assert.equal(effect.yank, null);
 });
 
-test("VJ.5: a count before J joins that many lines", () => {
+test("VJ.5: a count before J joins that many vim lines with a space between each, source lines in the raw view and paragraphs in the formatted view", () => {
   const raw = run("‸a\nb\nc\nd\n", ["3", "J"], { raw: true });
   assert.equal(raw.show, "a b‸ c\nd\n");
   assert.equal(raw.doc, "a b c\nd\n");
@@ -2964,12 +2985,12 @@ test("VJ.5: a count before J joins that many lines", () => {
   assert.equal(rawEffect.caret, 3);
   assert.equal(rawEffect.yank, null);
   const rendered = run("‸a\n\nb\n\nc\n\nd\n", ["3", "J"]);
-  assert.equal(rendered.show, "ab‸c\n\nd\n");
-  assert.equal(rendered.doc, "abc\n\nd\n");
+  assert.equal(rendered.show, "a b‸ c\n\nd\n");
+  assert.equal(rendered.doc, "a b c\n\nd\n");
   assert.equal(rendered.vim.mode, "normal");
   const renderedEffect = oneSplice(rendered);
-  assert.equal(renderedEffect.text, "b");
-  assert.equal(renderedEffect.caret, 2);
+  assert.equal(renderedEffect.text, " b ");
+  assert.equal(renderedEffect.caret, 3);
   assert.equal(renderedEffect.yank, null);
 });
 
@@ -3391,7 +3412,7 @@ test("VS.5: search is literal and case-sensitive, and * and # find the word unde
   assert.equal(operator.vim.input.operator, null);
 });
 
-test("VS.11: gn and gN select the next or previous hit, and an operator does not take them", () => {
+test("VS.11: gn and gN select the next or previous hit, and an operator before them acts on that hit", () => {
   const searched = submit("‸one two one\n", { line: "two", kind: "search", forward: true });
   assert.equal(searched.show, "one ‸two one\n");
   const zeroed = run(searched.show, ["0"], { vim: searched.vim });
@@ -3404,15 +3425,22 @@ test("VS.11: gn and gN select the next or previous hit, and an operator does not
   assert.equal(gn.cursor, 7);
   assert.equal(gn.steps.filter((step) => step.effect && step.effect.type === "splice").length, 0);
 
+  // Stock vim: an operator before gn acts on the hit gn would select, and with no hit writes nothing.
   const dgn = run(zeroed.show, ["d", "g", "n"], { vim: zeroed.vim });
-  assert.equal(dgn.steps[2].match, "none");
-  assert.equal(dgn.steps[2].consumed, true);
-  assert.equal(dgn.steps[2].effect, null);
-  assert.equal(dgn.show, "‸one two one\n");
-  assert.equal(dgn.doc, "one two one\n");
+  assert.equal(dgn.show, "one ‸ one\n");
   assert.equal(dgn.vim.mode, "normal");
   assert.equal(dgn.vim.input.operator, null);
-  assert.equal(dgn.steps.filter((step) => step.effect && step.effect.type === "splice").length, 0);
+  assert.deepEqual(dgn.vim.register, { text: "two", linewise: false });
+  assert.equal(dgn.steps.filter((step) => step.effect && step.effect.type === "splice").length, 1);
+  const cgn = run(zeroed.show, ["c", "g", "n"], { vim: zeroed.vim });
+  assert.equal(cgn.show, "one ‸ one\n");
+  assert.equal(cgn.vim.mode, "insert");
+  const ygn = run(zeroed.show, ["y", "g", "n"], { vim: zeroed.vim });
+  assert.equal(ygn.show, "one ‸two one\n");
+  assert.deepEqual(ygn.vim.register, { text: "two", linewise: false });
+  const dgnMissed = run("‸one two one\n", ["d", "g", "n"], { vim: { ...zeroed.vim, search: { pattern: "zeta", forward: true, whole: false } } });
+  assert.equal(dgnMissed.show, "‸one two one\n");
+  assert.equal(dgnMissed.vim.input.operator, null);
 
   const missed = submit("‸one two one\n", { line: "zeta", kind: "search", forward: true });
   const stay = run(missed.show, ["g", "n"], { vim: missed.vim });
@@ -3734,7 +3762,7 @@ test("VV.4: v and V toggle off, or switch between the two visual modes", () => {
   const collapse = run("al‸pha\n", ["v", "v"]);
   assert.equal(collapse.vim.mode, "normal");
   assert.equal(collapse.anchor, collapse.cursor);
-  assert.equal(collapse.show, "alp‸ha\n");
+  assert.equal(collapse.show, "al‸pha\n");
   assert.equal(collapse.doc, "alpha\n");
   const lineOff = run("al‸pha\n", ["V", "V"]);
   assert.equal(lineOff.vim.mode, "normal");
@@ -4780,10 +4808,10 @@ test("character visual dot uses the same character span", () => {
   assert.equal(line.vim.change.visual.chars, 3);
   const across = run("‸aa bb\n\ncc dd\n\nee ff\n", ["v", "j", "d"]);
   assert.equal(across.vim.change.visual.lines, 2);
-  assert.equal(across.vim.change.visual.lastChars, 2);
-  assert.equal(across.doc, " dd\n\nee ff\n");
+  assert.equal(across.vim.change.visual.lastChars, 1);
+  assert.equal(across.doc, "c dd\n\nee ff\n");
   const repeated = run("‸qq rr\n\nss tt\n\n", ["."], { vim: across.vim });
-  assert.equal(repeated.doc, " tt\n\n");
+  assert.equal(repeated.doc, "s tt\n\n");
 });
 
 test("dot puts the register as it is now, and ]p reindents in one splice", () => {
@@ -4872,7 +4900,7 @@ test("v then b keeps the glyph the selection started on", () => {
   assert.equal(spanOf(forward), "one");
   const down = run("al‸pha\n\nbeta\n", ["v", "j"]);
   assert.equal(down.anchor, 2);
-  assert.equal(down.show, "al«pha\n\nbeta‸\n");
+  assert.equal(down.show, "al«pha\n\nbet‸a\n");
 });
 
 test("h after v includes the starting glyph and the letter on its left", () => {

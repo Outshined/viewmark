@@ -104,11 +104,12 @@ test("VB.3: diw with the caret on a run of spaces deletes that run and leaves th
   await run(hub, page, "VB.3", "vb3.md", "alpha ‸ beta\n", ["d", "i", "w"], "alpha‸beta\n", 1, "N");
 });
 
-test("VB.4: ciw deletes the word and enters Insert, and yiw then 0P puts the yanked word at the line start", async (t) => {
+test("VB.4: ciw deletes the word and enters Insert, and yiw then 0P puts the yanked word at the line start with the caret on its last letter", async (t) => {
   const { hub, page } = await setup(t);
   const start = "alpha b‸eta gamma\n";
   await run(hub, page, "VB.4", "vb4-c.md", start, ["c", "i", "w"], "alpha ‸ gamma\n", 1, "I");
-  await run(hub, page, "VB.4", "vb4-y.md", start, ["y", "i", "w", "0", "P"], "‸betaalpha beta gamma\n", 1, "N");
+  // Stock vim: P of characters leaves the caret on the last character put.
+  await run(hub, page, "VB.4", "vb4-y.md", start, ["y", "i", "w", "0", "P"], "bet‸aalpha beta gamma\n", 1, "N");
 });
 
 // R109: stock vim is the default. a" takes the white space after the closing quote too.

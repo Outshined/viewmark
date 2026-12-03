@@ -428,7 +428,8 @@ test("VV.14: a drag, a double-click, Shift+click, a triple-click, and Ctrl+A mak
   await expectMark(page, hub, "yank.md", "alpha ‸beta\n", "N", rev);
   await page.key("P");
   await page.quiet();
-  await expectMark(page, hub, "yank.md", "alpha ‸betabeta\n", "N", rev + 1);
+  // Stock vim: P of characters leaves the caret on the last character put.
+  await expectMark(page, hub, "yank.md", "alpha bet‸abeta\n", "N", rev + 1);
 
   rev = await begin(page, hub, "line.md", "alpha\n\nbe‸ta\n\ngamma\n");
   const beta = await point(page, "alpha\n\nbe".length);

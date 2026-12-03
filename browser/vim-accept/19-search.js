@@ -320,7 +320,9 @@ cell("VS.10", "* and # search the word under the caret as a whole word, and g* a
   await at(page, 0);
   const commaRev = (await hub.show(comma)).rev;
   await press(page, "*");
-  await expectState(hub, page, comma, "alpha, alpha ‸alpha,\n", "N", commaRev);
+  // Stock vim: * searches the word w moves by, so the comma is not part of it and the next
+  // whole word alpha is the hit.
+  await expectState(hub, page, comma, "alpha, ‸alpha alpha,\n", "N", commaRev);
 });
 
 // R109: stock vim is the default. dgn deletes the next hit, as one edit.

@@ -415,55 +415,60 @@ test("VL.7: a motion sends only the lock frames an arrow sends, x sends one edit
   assert.equal(leaks(A), "", leaks(A));
 });
 
-test("VX.1: keys with no command here change nothing and keep the mode, in Normal and in Visual", async (t) => {
+// R109: stock vim is the default. q, @, m, ', and ` take the key after them as a register or a
+// mark name, and there are no macros or marks here, so the pair changes nothing.
+test("VX.1: keys with no command here change nothing and keep the mode, in Normal and in Visual, and q, @, m, ', and ` take the next key as their name", async (t) => {
   const body = "alpha\n";
   const keys = [
-    ["Q"],
-    ["K"],
-    ["q"],
-    ["@"],
-    ["m"],
-    ["'"],
-    ["`"],
-    ["("],
-    [")"],
-    ["R"],
-    ["&"],
-    ["e", ["Ctrl"]],
-    ["o", ["Ctrl"]],
-    ["q", ["Ctrl"]],
-    ["k", ["Ctrl"]],
-    ["Insert"],
+    [["Q"]],
+    [["K"]],
+    [["q"], ["a"]],
+    [["@"], ["a"]],
+    [["m"], ["a"]],
+    [["'"], ["a"]],
+    [["`"], ["a"]],
+    [["("]],
+    [[")"]],
+    [["R"]],
+    [["&"]],
+    [["e", ["Ctrl"]]],
+    [["o", ["Ctrl"]]],
+    [["q", ["Ctrl"]]],
+    [["k", ["Ctrl"]]],
+    [["Insert"]],
   ];
+  const label = (taps) => taps.map(([name, modifiers]) => (modifiers ? `${modifiers.join("+")}+${name}` : name)).join(" ");
   const { hub, A } = await setup(t);
   await hub.create(FILE, body);
   await A.open(FILE);
   const rev0 = await revOf(hub);
-  for (const [name, modifiers] of keys) {
+  for (const taps of keys) {
     await placeCaret(A, 0);
-    await tap(A, name, modifiers || []);
+    for (const [name, modifiers] of taps) await tap(A, name, modifiers || []);
     const seen = await view(A, hub);
-    assert.equal(seen.show, "‸alpha\n", `VX.1 ${name} ${got("VX.1", seen)}`);
+    assert.equal(seen.show, "‸alpha\n", `VX.1 ${label(taps)} ${got("VX.1", seen)}`);
     assert.equal(seen.bytes, body);
-    assert.equal(await status(A), "N", `VX.1 ${name} status ${JSON.stringify(await status(A))}`);
+    assert.equal(await status(A), "N", `VX.1 ${label(taps)} status ${JSON.stringify(await status(A))}`);
   }
   await placeCaret(A, 0);
   await tap(A, "v");
   const selected = await view(A, hub);
   assert.notEqual(selected.anchor, selected.focus, `VX.1 v got ${JSON.stringify(selected.show)}`);
   assert.equal(await status(A), "V");
-  for (const [name, modifiers] of keys) {
-    await tap(A, name, modifiers || []);
+  for (const taps of keys) {
+    for (const [name, modifiers] of taps) await tap(A, name, modifiers || []);
     const seen = await view(A, hub);
-    assert.equal(seen.show, selected.show, `VX.1 visual ${name} ${got("VX.1", seen)}`);
+    assert.equal(seen.show, selected.show, `VX.1 visual ${label(taps)} ${got("VX.1", seen)}`);
     assert.equal(seen.bytes, body);
-    assert.equal(await status(A), "V", `VX.1 visual ${name} status ${JSON.stringify(await status(A))}`);
+    assert.equal(await status(A), "V", `VX.1 visual ${label(taps)} status ${JSON.stringify(await status(A))}`);
   }
   assert.equal(await revOf(hub), rev0);
   assert.equal(leaks(A), "");
 });
 
-test("VX.2: q starts no recording, so the x after it deletes one character", async (t) => {
+// R109: in stock vim q x starts recording into register x. There are no macros here, so q x
+// writes nothing, and the next x deletes one character.
+test("VX.2: q takes the next key as its register and starts no recording, so q x writes nothing and the x after it deletes one character", async (t) => {
   const body = marked("‸alpha\n").doc;
   const { hub, A } = await setup(t);
   await hub.create(FILE, body);
@@ -471,8 +476,10 @@ test("VX.2: q starts no recording, so the x after it deletes one character", asy
   await placeCaret(A, 0);
   const rev0 = await revOf(hub);
   await tap(A, "q");
+  await tap(A, "x");
   assert.equal((await view(A, hub)).show, "‸alpha\n");
   assert.equal(await revOf(hub), rev0);
+  assert.equal(await status(A), "N");
   await tap(A, "x");
   const seen = await view(A, hub);
   assert.equal(seen.show, "‸lpha\n", got("VX.2", seen));

@@ -838,7 +838,8 @@ function screenColumn(doc, line, column) {
     col += width;
     index += 1;
   }
-  return limit;
+  // Stock vim: a column past the line lands on its last character, under an operator too.
+  return glyphOnLine(doc, limit, line);
 }
 
 function markerChar(doc, index) {
@@ -1069,16 +1070,22 @@ function runMotion(id, spec) {
     if (layout) return { kind: "view", command: id, repeat: count, column: keep };
     const size = id === "ctrl-f" || id === "ctrl-b" ? PAGE : HALF;
     const delta = id === "ctrl-f" || id === "ctrl-d" ? 1 : -1;
-    const moved = moveVertical(doc, cursor, delta, size * count, raw, keep, visualMode(spec.vim));
+    const from = visualBlockOffset(doc, anchor, cursor, spec.vim && spec.vim.mode);
+    const moved = moveVertical(doc, from, delta, size * count, raw, keep, visualMode(spec.vim));
     return { kind: "caret", ...moved, inclusive: false, past: false, word: false };
   }
   if (id === "j" || id === "k") {
-    const moved = moveVertical(doc, cursor, id === "j" ? 1 : -1, count, raw, keep, visualMode(spec.vim));
+    // In character Visual the column is the glyph under the block, not the stored exclusive end.
+    const from = visualBlockOffset(doc, anchor, cursor, spec.vim && spec.vim.mode);
+    const moved = moveVertical(doc, from, id === "j" ? 1 : -1, count, raw, keep, visualMode(spec.vim));
     return { kind: "caret", ...moved, inclusive: false, past: false, word: false };
   }
   if (id === "+" || id === "-" || id === "enter") {
     const delta = id === "-" ? -1 : 1;
     const moved = moveVertical(doc, cursor, delta, count, raw, keep);
+    // Stock vim: with no line in that direction the motion fails, so the caret stays and an
+    // operator is dropped.
+    if (moved.cursor === cursor) return { kind: "stay" };
     const line = lineBounds(doc, moved.cursor, raw);
     const at = moved.cursor >= doc.length && line.start === doc.length
       ? doc.length
@@ -1144,7 +1151,10 @@ function runMotion(id, spec) {
     const forward = id === "w" || id === "W";
     const editing = Boolean(spec.vim && spec.vim.input && spec.vim.input.operator);
     const big = id === "W" || id === "B";
-    const at = legal(doc, moveWord(doc, cursor, count, forward, editing, big), forward ? 1 : -1, raw);
+    let at = legal(doc, moveWord(doc, cursor, count, forward, editing, big), forward ? 1 : -1, raw);
+    // Stock vim: past the last word of the file there is no word to go to, so w and W in
+    // Normal stop on its last letter. An operator and Visual keep the end past it.
+    if (forward && !editing && !visualMode(spec.vim)) at = glyphOnLine(doc, at, lineBounds(doc, at, raw));
     return { kind: "caret", cursor: at, column: null, linewise: false, inclusive: false, past: false, word: true };
   }
   if (id === "e" || id === "E" || id === "ge" || id === "gE") {
@@ -1868,7 +1878,9 @@ function finishMotion(vim, doc, anchor, cursor, raw, motion, operator) {
       landed = motion.end;
     } else if (glyph && motion.word && at > cursor) {
       landed = at + unitLen(doc, at);
-    } else if (glyph && !motion.word && at !== cursor && at > anchor) {
+    } else if (glyph && !motion.word && at !== cursor && (at > anchor || (at === anchor && cursor > anchor))) {
+      // A forward highlight whose cursor comes back to the anchor's glyph is that glyph alone,
+      // stored forward as v stores it.
       landed = at + unitLen(doc, at);
       // j and k keep this column. The exclusive end is one unit later, and that
       // unit is not the column the motion stopped on.
@@ -2246,7 +2258,8 @@ function putRegister(vim, doc, anchor, cursor, raw, after, adjust) {
   }
   let at = cursor;
   if (after && at < doc.length) at += unitLen(doc, at);
-  const caret = after ? at + Math.max(0, reg.text.length - unitLen(reg.text, Math.max(0, reg.text.length - 1))) : at;
+  // Stock vim: p and P of characters leave the caret on the last character put.
+  const caret = at + stepBack(reg.text, reg.text.length);
   return pack("full", true, next, { type: "splice", from: at, to: at, text: reg.text, caret, yank: null });
 }
 
@@ -2259,15 +2272,6 @@ function joinContentEnd(doc, line) {
 
 function joinSpaceAt(doc, index) {
   return index >= 0 && index < doc.length && (doc[index] === " " || doc[index] === "\t");
-}
-
-// Two breaks mean a blank line sits between the units. That pad is not a line.
-function joinPad(doc, from, to) {
-  let breaks = 0;
-  for (let i = from; i < to && breaks < 2; i += 1) {
-    if (doc[i] === "\n") breaks += 1;
-  }
-  return breaks >= 2;
 }
 
 function dropPhantom(doc, lines) {
@@ -2355,10 +2359,10 @@ function buildJoin(doc, lines, glue) {
     const cur = lines[i];
     const prevEnd = joinContentEnd(doc, prev);
     const curEnd = joinContentEnd(doc, cur);
-    const pad = joinPad(doc, prevEnd, cur.start);
+    // A blank between two paragraphs is not a vim line, so J joins the paragraphs with a space.
     const left = prevEnd > prev.start && joinSpaceAt(doc, prevEnd - 1);
     const right = cur.start < curEnd && joinSpaceAt(doc, cur.start);
-    const space = glue && !pad && !left && !right;
+    const space = glue && !left && !right;
     if (i === lines.length - 1) {
       caretAt = text.length;
       if (space) text += " ";
@@ -2938,18 +2942,20 @@ function runAction(vim, doc, anchor, cursor, raw, layout, id) {
     let mode = line ? "visual-line" : "visual";
     let nextAnchor = anchor;
     let nextCursor = cursor;
-    if (vim.mode === "visual" && !line) {
+    if ((vim.mode === "visual" && !line) || (vim.mode === "visual-line" && line)) {
       mode = "normal";
-      nextAnchor = cursor;
-    } else if (vim.mode === "visual-line" && line) {
-      mode = "normal";
-      nextAnchor = cursor;
-    } else if (vim.mode === "visual" && line) mode = "visual-line";
-    else if (vim.mode === "visual-line" && !line) mode = "visual";
+      nextCursor = visualCaret(vim, doc, anchor, cursor, raw);
+      nextAnchor = nextCursor;
+    } else if (vim.mode === "visual" && line) {
+      mode = "visual-line";
+      next.column = columnOf(doc, visualCaret(vim, doc, anchor, cursor, raw), raw);
+    } else if (vim.mode === "visual-line" && !line) mode = "visual";
     else if (line) {
       const bounds = lineBounds(doc, cursor, raw);
       nextAnchor = bounds.start;
       nextCursor = bounds.end;
+      // The highlight covers whole lines, so the column V was pressed at is kept for Escape.
+      next.column = vim.column != null ? vim.column : columnOf(doc, cursor, raw);
     } else {
       nextAnchor = cursor;
       nextCursor = charAfter(doc, cursor, raw);
@@ -3169,7 +3175,7 @@ function commandFromKey(key) {
 }
 
 function finishFind(vim, doc, anchor, cursor, raw, layout, key) {
-  if (isEscape(key)) return doEscape(vim, doc, anchor, cursor);
+  if (isEscape(key)) return doEscape(vim, doc, anchor, cursor, raw);
   if (key.ctrl || key.meta || key.key.length < 1 || key.key.length > 2) return pack("none", true, clearInput(vim), null);
   const which = vim.input.keyBuffer;
   const ready = { ...vim, input: { ...vim.input, keyBuffer: "" } };
@@ -3221,11 +3227,19 @@ function commentHoldingRange(doc, anchor, cursor) {
 }
 
 function finishG(vim, doc, anchor, cursor, raw, layout, key) {
-  if (isEscape(key)) return doEscape(vim, doc, anchor, cursor);
+  if (isEscape(key)) return doEscape(vim, doc, anchor, cursor, raw);
   if (!key.ctrl && !key.meta && !key.alt && (key.key === "n" || key.key === "N" || key.key === "*" || key.key === "#")) {
-    // An operator is not a search motion. dgn writes nothing.
-    if (vim.input.operator) return pack("none", true, clearInput(vim), null);
     const ready = { ...vim, input: { ...vim.input, keyBuffer: "" } };
+    if (vim.input.operator) {
+      // Stock vim: an operator before gn or gN acts on the hit they would select. With no
+      // hit it writes nothing. Before g* or g# there is no such object.
+      if (key.key !== "n" && key.key !== "N") return pack("none", true, clearInput(vim), null);
+      const picked = selectSearch(ready, doc, cursor, key.key === "N");
+      const hit = picked.effect;
+      if (!hit || hit.type !== "caret") return pack("none", true, clearInput(vim), null);
+      const visual = { ...clearInput(vim), mode: "visual", search: picked.vim.search };
+      return operateVisual(visual, doc, Math.min(hit.anchor, hit.cursor), Math.max(hit.anchor, hit.cursor), raw, vim.input.operator);
+    }
     if (key.key === "n" || key.key === "N") return selectSearch(ready, doc, cursor, key.key === "N");
     return starSearch(ready, doc, cursor, key.key === "*", false);
   }
@@ -3296,7 +3310,7 @@ function finishG(vim, doc, anchor, cursor, raw, layout, key) {
 }
 
 function finishZ(vim, doc, anchor, cursor, raw, layout, key) {
-  if (isEscape(key)) return doEscape(vim, doc, anchor, cursor);
+  if (isEscape(key)) return doEscape(vim, doc, anchor, cursor, raw);
   let id = null;
   let also = false;
   if (key.key === "z") id = "zz";
@@ -3322,7 +3336,7 @@ function finishZ(vim, doc, anchor, cursor, raw, layout, key) {
 
 // ]p is linewise p and [p is linewise P. The indent shift is the same splice.
 function finishBracket(vim, doc, anchor, cursor, raw, key) {
-  if (isEscape(key)) return doEscape(vim, doc, anchor, cursor);
+  if (isEscape(key)) return doEscape(vim, doc, anchor, cursor, raw);
   const which = vim.input.keyBuffer;
   if (key.ctrl || key.meta || key.alt || key.key !== "p" || vim.input.operator) {
     return pack("none", true, clearInput(vim), null);
@@ -3516,7 +3530,22 @@ function insertStop(doc, cursor) {
   return prev;
 }
 
-function doEscape(vim, doc, anchor, cursor) {
+// Leaving Visual leaves the caret where the Visual cursor was, as stock vim does.
+// A forward character highlight stores its cursor as the exclusive end, so the
+// Visual cursor is the glyph before it. Visual Line stores whole lines and keeps
+// the column V was pressed at, which goes on the line the cursor end is on.
+function visualCaret(vim, doc, anchor, cursor, raw) {
+  const text = typeof doc === "string" ? doc : "";
+  if (vim.mode === "visual-line") {
+    const line = lineBounds(text, cursor, raw);
+    if (vim.column == null) return glyphOnLine(text, cursor, line);
+    return placeColumn(text, line, vim.column, raw, 1, false);
+  }
+  if (cursor > anchor) return stepBack(text, cursor);
+  return cursor;
+}
+
+function doEscape(vim, doc, anchor, cursor, raw = false) {
   const next = clearInput(vim);
   next.find = vim.find;
   next.search = vim.search;
@@ -3529,7 +3558,8 @@ function doEscape(vim, doc, anchor, cursor) {
   }
   if (vim.mode === "visual" || vim.mode === "visual-line") {
     next.mode = "normal";
-    return pack("full", true, next, { type: "caret", anchor: cursor, cursor });
+    const at = visualCaret(vim, doc, anchor, cursor, raw);
+    return pack("full", true, next, { type: "caret", anchor: at, cursor: at });
   }
   let at = cursor;
   if (vim.mode === "insert") {
@@ -3687,7 +3717,7 @@ function vimKeyRun(input) {
   if (key.key === "Tab") return pack("none", false, vim, null);
   if (vim.mode === "insert" && !vim.once) return insertKey(vim, doc, cursor, key);
   if (pageChord(key)) return pack("none", false, vim, null);
-  if (isEscape(key)) return doEscape(vim, doc, anchor, cursor);
+  if (isEscape(key)) return doEscape(vim, doc, anchor, cursor, raw);
   // Firefox sends this keydown before the key it changes. It is not a command.
   if (key.key === "Shift" || key.key === "Control" || key.key === "Alt" || key.key === "Meta") {
     return pack("none", false, vim, null);

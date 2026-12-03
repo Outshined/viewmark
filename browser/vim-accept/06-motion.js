@@ -358,7 +358,8 @@ test("VN.9: w crosses a single newline and the blank between paragraphs to the n
 });
 
 // From the last word of the file, w and W stop on its last letter in Normal (R109), and the
-// Visual highlight runs through that letter.
+// Visual highlight runs through that letter. Going back, the highlight keeps the t it started
+// on, as stock vim's vby yanks "bet".
 test("VN.10: Shift+Backspace moves as b, Shift+Space as w, Ctrl+Backspace as B, and Ctrl+Space as W, in Normal and Visual", async (t) => {
   const { hub, page } = await setup(t, "alpha beta\n");
   const rev = (await hub.show(FILE)).rev;
@@ -371,13 +372,13 @@ test("VN.10: Shift+Backspace moves as b, Shift+Space as w, Ctrl+Backspace as B, 
   await runMove(page, hub, FILE, "alpha be‸ta\n", [SHIFT_SPACE], "alpha bet‸a\n", rev);
   await runMove(page, hub, FILE, "alpha be‸ta\n", ["w"], "alpha bet‸a\n", rev);
   await page.open(FILE);
-  await runMove(page, hub, FILE, "alpha be‸ta\n", ["v", CTRL_BACKSPACE], "alpha ‸be«ta\n", rev, "V");
+  await runMove(page, hub, FILE, "alpha be‸ta\n", ["v", CTRL_BACKSPACE], "alpha ‸bet«a\n", rev, "V");
   await page.open(FILE);
-  await runMove(page, hub, FILE, "alpha be‸ta\n", ["v", "B"], "alpha ‸be«ta\n", rev, "V");
+  await runMove(page, hub, FILE, "alpha be‸ta\n", ["v", "B"], "alpha ‸bet«a\n", rev, "V");
   await page.open(FILE);
-  await runMove(page, hub, FILE, "alpha be‸ta\n", ["v", SHIFT_BACKSPACE], "alpha ‸be«ta\n", rev, "V");
+  await runMove(page, hub, FILE, "alpha be‸ta\n", ["v", SHIFT_BACKSPACE], "alpha ‸bet«a\n", rev, "V");
   await page.open(FILE);
-  await runMove(page, hub, FILE, "alpha be‸ta\n", ["v", "b"], "alpha ‸be«ta\n", rev, "V");
+  await runMove(page, hub, FILE, "alpha be‸ta\n", ["v", "b"], "alpha ‸bet«a\n", rev, "V");
   await page.open(FILE);
   await runMove(page, hub, FILE, "alpha be‸ta\n", ["v", CTRL_SPACE], "alpha be«ta‸\n", rev, "V");
   await page.open(FILE);
@@ -425,7 +426,8 @@ test("VN.13: Home goes where 0 goes and End where $ goes, in Normal and Visual, 
   // End is $, which stops on the line's last character (R109, qvqa6h7q).
   await runMove(page, hub, "b.md", shown(LONG, 5), ["End"], shown(LONG, LONG.length - 1), revB);
   await page.open(FILE);
-  await runMove(page, hub, FILE, "- al‸pha\n", ["v", "Home"], "‸- al«pha\n", revA, "V");
+  // Stock vim: the highlight keeps the p it started on, so its high end is after the p.
+  await runMove(page, hub, FILE, "- al‸pha\n", ["v", "Home"], "‸- alp«ha\n", revA, "V");
   await page.open("b.md");
   await runMove(page, hub, "b.md", shown(LONG, 5), ["v", "End"], shown(LONG, LONG.length, 5), revB, "V");
 
