@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser, Page, startHub } from "./harness.js";
 
-// Ticket swhggkdt. With vim keys on, in Normal, Shift+↓ and Shift+↑ page down and up, as Ctrl-F
+// With vim keys on, in Normal, Shift+↓ and Shift+↑ page down and up, as Ctrl-F
 // and Ctrl-B do in stock vim (editing.md, R109). Stock vim's help lists <S-Down> and <PageDown>
 // with CTRL-F, and <S-Up> and <PageUp> with CTRL-B. With vim keys off, they extend the selection
 // (R70).
@@ -45,7 +45,7 @@ async function press(page, key, mods = []) {
   return page.caret();
 }
 
-test("swhggkdt: with vim keys on, in Normal, Shift+↓ goes where Ctrl-F does, more than one line, and Shift+↑ where Ctrl-B does, with the caret collapsed and nothing written", async (t) => {
+test("with vim keys on, in Normal, Shift+↓ goes where Ctrl-F does, more than one line, and Shift+↑ where Ctrl-B does, with the caret collapsed and nothing written", async (t) => {
   const { hub, page, file } = await setup(t, true);
   await fromStart(page, file, true);
   const byF = (await press(page, "f", ["Ctrl"])).focus;
@@ -65,7 +65,7 @@ test("swhggkdt: with vim keys on, in Normal, Shift+↓ goes where Ctrl-F does, m
   assert.equal(after.rev, before.rev, "an edit was written");
 });
 
-test("swhggkdt: with vim keys off, Shift+↓ and Shift+↑ extend the selection (R70)", async (t) => {
+test("with vim keys off, Shift+↓ and Shift+↑ extend the selection from the anchor (R70)", async (t) => {
   const { page, file } = await setup(t, false);
   await fromStart(page, file, false);
   let caret = await press(page, "↓", ["Shift"]);

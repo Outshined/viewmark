@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser, Page, startHub } from "./harness.js";
 
-// Ticket 4cypbkfe. In Normal, ^ lands on the marker. l from there moves one
+// In Normal, ^ lands on the marker. l from there moves one
 // source character, and another l moves one more. Neither lands at the end of
 // the line. x on the character after ^ l deletes that character.
 
@@ -42,7 +42,7 @@ const LINES = [
 ];
 
 for (const line of LINES) {
-  test(`4cypbkfe: with vim keys on, ^ then l on ${line.name} moves one character from the marker`, async (t) => {
+  test(`with vim keys on, ^ then l on ${line.name} moves one character from the marker`, async (t) => {
     const { page } = await setup(t, line.text);
     await normalAt(page, line.at);
     await page.key("^");
@@ -61,7 +61,7 @@ for (const line of LINES) {
   });
 }
 
-test("4cypbkfe: with vim keys on, ^ then l in a paragraph lands on the second character", async (t) => {
+test("with vim keys on, ^ then l in a paragraph lands on the second character", async (t) => {
   const text = "alpha\n";
   const { page } = await setup(t, text);
   await normalAt(page, 3);
@@ -75,7 +75,7 @@ test("4cypbkfe: with vim keys on, ^ then l in a paragraph lands on the second ch
   assert.equal(text[at], "l");
 });
 
-test("4cypbkfe: with vim keys on, x after ^ l on a list item deletes the space", async (t) => {
+test("with vim keys on, x after ^ l on a list item deletes the space after the marker", async (t) => {
   const { hub, page, file } = await setup(t, "- alpha\n");
   await normalAt(page, 4);
   await page.key("^");

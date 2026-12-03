@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser, Page, startHub } from "./harness.js";
 
-// Ticket sva8uk2r. A click on a drawn heading letter in a table cell opens the
+// A click on a drawn heading letter in a table cell opens the
 // table with the caret on that letter, not the first hash. A click on a drawn
 // letter of a list word, a quote word, a code word, or a plain word lands on
 // that letter. Vim keys are off.
@@ -59,7 +59,7 @@ function wordPoint(page, word, index) {
   return page.eval(`window.__qaWordPoint(${JSON.stringify(word)}, 1, ${index})`);
 }
 
-test("sva8uk2r: a click on a heading letter in a table cell opens on that letter", { timeout: 180000 }, async (t) => {
+test("a click on a heading letter in a table cell opens the cell with the caret on that letter", { timeout: 180000 }, async (t) => {
   const { page } = await setup(t);
   const kennel = TEXT.indexOf("Kennel");
   const hash = TEXT.indexOf(HEAD);

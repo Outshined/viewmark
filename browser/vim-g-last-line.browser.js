@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 import { launchBrowser, Page, startHub } from "./harness.js";
 
-// Ticket r5kwsdqr. With vim keys on, G goes to the last line of the file, as stock vim does. A
+// With vim keys on, G goes to the last line of the file, as stock vim does. A
 // final newline does not start another line, and a comment's fence at the end of the file is not
 // a line G lands on, so the caret is on the last line the page draws. In the raw view each source
 // line is a vim line, and G lands on the last one's first non-blank.
@@ -95,7 +95,7 @@ async function stored(hub, file, word) {
 const ITEM = { "list.md": LIST.indexOf("- item"), "fenced.md": FENCED.indexOf("- item") };
 
 for (const file of ["list.md", "fenced.md"]) {
-  test(`r5kwsdqr: with vim keys on, G in ${file} lands on the first non-blank of - item, the last line the page draws`, async (t) => {
+  test(`with vim keys on, G in ${file} lands on the first non-blank of the last line the page draws, a list item before comment fences`, async (t) => {
     const { page } = await setup(t, { "list.md": LIST, "fenced.md": FENCED });
     const at = ITEM[file];
     const caret = await pressG(page, file);
@@ -105,7 +105,7 @@ for (const file of ["list.md", "fenced.md"]) {
   });
 }
 
-test("r5kwsdqr: with vim keys on, G lands on - item when more than one comment fence follows it", async (t) => {
+test("with vim keys on, G lands on the last drawn line when more than one comment fence follows it", async (t) => {
   const { page } = await setup(t, { "stacked.md": STACKED });
   const at = STACKED.indexOf("- item");
   const caret = await pressG(page, "stacked.md");
@@ -114,7 +114,7 @@ test("r5kwsdqr: with vim keys on, G lands on - item when more than one comment f
   await drawnOn(page, caret, at + 2, "stacked.md G");
 });
 
-test("r5kwsdqr: with vim keys on, G and then o write the new line under - item, before a comment's fence at the end of the file", async (t) => {
+test("with vim keys on, G and then o write the new line under the last drawn line, before a comment's fence at the end of the file", async (t) => {
   const { hub, page } = await setup(t, { "fenced.md": FENCED });
   await pressG(page, "fenced.md");
   for (const key of ["o", "n", "e", "x", "t"]) await page.key(key);
@@ -128,7 +128,7 @@ test("r5kwsdqr: with vim keys on, G and then o write the new line under - item, 
   await drawnOn(page, await page.caret(), word, "o next");
 });
 
-test("r5kwsdqr: with vim keys on, in the raw view G lands on the first non-blank of the last source line", async (t) => {
+test("with vim keys on, in the raw view G lands on the first non-blank of the last source line", async (t) => {
   const { page } = await setup(t, { "list.md": LIST, "indented.md": INDENTED });
   let caret = await pressG(page, "list.md", true);
   assert.equal(caret.focus, LIST.indexOf("- item"), `list.md: G put the caret at ${caret.focus}`);

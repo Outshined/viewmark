@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser, Page, startHub } from "./harness.js";
 
-// Ticket r84sx9dx. With vim keys on, a click selects a standalone picture and
+// With vim keys on, a click selects a standalone picture and
 // ArrowLeft leaves the caret on the newline after it. That newline is a
 // paragraph gap. Home stays on the picture line, at its start, for a picture
 // near the top, one in the middle, and one near the bottom. The document is
@@ -53,7 +53,7 @@ function picturePoint(page, start) {
   })()`);
 }
 
-test("r84sx9dx: with vim keys on, Home from the newline after a picture stays on that picture", { timeout: 120000 }, async (t) => {
+test("with vim keys on, Home from the newline after a picture stays on that picture", { timeout: 120000 }, async (t) => {
   const { text, pictures, last } = documentText();
   const { page } = await setup(t, text);
   const tall = await page.eval("document.documentElement.scrollHeight > innerHeight + 200");

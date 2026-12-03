@@ -4,7 +4,7 @@ import zlib from "node:zlib";
 import { setTimeout as sleep } from "node:timers/promises";
 import { launchBrowser, Page, startHub, supports } from "./harness.js";
 
-// Ticket rqeaewqz. h and l land on a character. The block caret covers that
+// h and l land on a character. The block caret covers that
 // character, and x deletes it instead of the one beside it.
 
 const FILE = "a.md";
@@ -169,7 +169,7 @@ async function stop(page, key, offset) {
   assert.equal(await page.eval(`document.querySelector(".md-vim-status").textContent`), "N", where);
 }
 
-test("x deletes the character under the block caret (ticket rqeaewqz)", async (t) => {
+test("with vim keys on, x deletes the character under the block caret", async (t) => {
   const hub = await startHub();
   let browser;
   t.after(async () => {

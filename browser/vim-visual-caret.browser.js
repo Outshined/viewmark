@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser, Page, startHub } from "./harness.js";
 
-// Ticket 7ntztqb4. The block in character visual covers the last glyph of the
+// The block in character visual covers the last glyph of the
 // selection. Delete and comment take that glyph and leave the one after it.
 
 const TEXT = "one two three\n";
@@ -75,21 +75,21 @@ async function twoWords(page, keys) {
   assert.equal(TEXT[covered[0]], "o");
 }
 
-test("7ntztqb4: vee puts the block on the last letter, and d includes it", { timeout: 180000 }, async (t) => {
+test("with vim keys on, vee puts the Visual block on the last letter of the word, and d deletes through it", { timeout: 180000 }, async (t) => {
   const { hub, page, file } = await setup(t);
   await twoWords(page, ["v", "e", "e"]);
   await press(page, ["d"]);
   assert.equal((await hub.show(file)).text, " three\n");
 });
 
-test("7ntztqb4: vee puts the block on the last letter, and gc includes it", { timeout: 180000 }, async (t) => {
+test("with vim keys on, vee puts the Visual block on the last letter of the word, and gc comments through it", { timeout: 180000 }, async (t) => {
   const { hub, page, file } = await setup(t);
   await twoWords(page, ["v", "e", "e"]);
   await press(page, ["g", "c"]);
   assert.equal((await hub.show(file)).text, "{c1}one two{/c1} three\n\n```comment c1\n\n```\n");
 });
 
-test("7ntztqb4: l puts the block on the last letter, and d includes it", { timeout: 180000 }, async (t) => {
+test("with vim keys on, v and six l put the Visual block on the last letter of the second word, and d deletes through it", { timeout: 180000 }, async (t) => {
   const { hub, page, file } = await setup(t);
   await twoWords(page, ["v", "l", "l", "l", "l", "l", "l"]);
   await press(page, ["d"]);

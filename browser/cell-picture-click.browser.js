@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser, Page, startHub } from "./harness.js";
 
-// Ticket 6bqczuz7. A click in the center of a picture inside a table cell opens
+// A click in the center of a picture inside a table cell opens
 // the table with the caret in that picture's syntax, not on the !. A click on
 // a standalone picture still selects that line and leaves the picture drawn.
 
@@ -39,7 +39,7 @@ function pictureBox(page, where) {
   })()`);
 }
 
-test("6bqczuz7: a click in the center of a cell picture opens the table on that picture", { timeout: 180000 }, async (t) => {
+test("a click in the center of a picture in a table cell opens the table with the caret on that picture", { timeout: 180000 }, async (t) => {
   const { page } = await setup(t);
   const start = TEXT.indexOf(SYNTAX);
   const solo = TEXT.indexOf(SOLO);

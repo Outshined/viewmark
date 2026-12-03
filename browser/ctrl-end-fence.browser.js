@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser, Page, startHub } from "./harness.js";
 
-// Ticket 2q8vxkb8. With vim keys off, Ctrl+End in a document whose end is a
+// With vim keys off, Ctrl+End in a document whose end is a
 // comment fence lands on the last line the page draws, not on the zero-height
 // blank before that fence. Ctrl+Shift+End selects to that same place. In the
 // raw view the key still goes to the end of the document. A document with no
@@ -126,7 +126,7 @@ async function showRaw(page) {
   assert.equal(await page.eval(`document.getElementById("editor").classList.contains("md-source")`), true, "the raw view did not open");
 }
 
-test("2q8vxkb8: Ctrl+End before a trailing comment fence lands on the last drawn line", async (t) => {
+test("Ctrl+End before a trailing comment fence lands on the last drawn line", async (t) => {
   const { hub, page, files } = await setup(t, { "fence.md": DOC });
   await page.open(files["fence.md"]);
   await place(page, 1);
@@ -136,7 +136,7 @@ test("2q8vxkb8: Ctrl+End before a trailing comment fence lands on the last drawn
   assert.equal((await hub.show(files["fence.md"])).text, DOC);
 });
 
-test("2q8vxkb8: Ctrl+Shift+End selects to the last drawn line before a trailing comment fence", async (t) => {
+test("Ctrl+Shift+End selects to the last drawn line before a trailing comment fence", async (t) => {
   const { hub, page, files } = await setup(t, { "fence.md": DOC });
   await page.open(files["fence.md"]);
   await place(page, 1);
@@ -146,7 +146,7 @@ test("2q8vxkb8: Ctrl+Shift+End selects to the last drawn line before a trailing 
   assert.equal((await hub.show(files["fence.md"])).text, DOC);
 });
 
-test("2q8vxkb8: in raw mode Ctrl+End still goes to the end of the document", async (t) => {
+test("in raw mode Ctrl+End goes to the end of the document, through a trailing comment fence", async (t) => {
   const { hub, page, files } = await setup(t, { "fence.md": DOC });
   await page.open(files["fence.md"]);
   await place(page, 1);
@@ -169,7 +169,7 @@ test("2q8vxkb8: in raw mode Ctrl+End still goes to the end of the document", asy
   assert.equal((await hub.show(files["fence.md"])).text, DOC);
 });
 
-test("2q8vxkb8: Ctrl+End in a document with no trailing comment fence lands on the last drawn line", async (t) => {
+test("Ctrl+End in a document with no trailing comment fence lands on the last drawn line", async (t) => {
   const { hub, page, files } = await setup(t, { "plain.md": PLAIN });
   await page.open(files["plain.md"]);
   await place(page, 1);
