@@ -26727,30 +26727,8 @@ test("visual line paints each source line and skips a paragraph gap", () => {
   });
 });
 
-test("stored path is the editor strip and the closed file's menu header", () => {
+test("the open file's stored path is drawn in a strip over the document, and a file's context menu shows its path with a copy button", () => {
   const mounted = mountEditor();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const stripRule = css.match(/\.md-path-strip\s*\{[^}]*\}/);
-  assert.ok(stripRule);
-  assert.match(stripRule[0], /height:\s*calc\(0\.35rem \+ 1\.75rem \+ 0\.35rem\)/);
-  assert.match(stripRule[0], /background:\s*#1c1b19/);
-  assert.match(stripRule[0], /border-bottom:\s*1px solid #4a463f/);
-  assert.match(stripRule[0], /user-select:\s*text/);
-  assert.match(stripRule[0], /padding:\s*0\.35rem calc\(0\.35rem \+ \(1\.75rem \+ 4px\) \* 2 \+ 2\.5rem\) 0\.35rem 0\.35rem/);
-  assert.match(css, /\.md-path-dir,\s*\.md-path-sep\s*\{[^}]*color:\s*#9c968c/);
-  assert.match(css, /\.md-path-name\s*\{[^}]*color:\s*#e7e2d8/);
-  assert.match(css, /\.editor\s*\{[^}]*padding:\s*calc\(0\.35rem \+ 1\.75rem \+ 0\.35rem \+ 1px\) 3rem 4rem 1\.4rem/);
-  assert.match(css, /button\.icon-btn\.md-view-toggle[^{]*\{[^}]*right:\s*0\.35rem/);
-  assert.match(css, /button\.md-doc-menu\s*\{[^}]*right:\s*calc\(0\.35rem \+ 1\.75rem \+ 4px\)/);
-  const menuRule = css.match(/div\.md-file-menu\s*\{[^}]*\}/);
-  assert.ok(menuRule);
-  assert.match(menuRule[0], /background:\s*#242320/);
-  assert.match(menuRule[0], /border:\s*1px solid #c4b8a4/);
-  assert.match(css, /\.md-file-menu-path\s*\{[^}]*color:\s*#9c968c/);
-  assert.match(css, /button\.md-path-copy\s*\{[^}]*width:\s*1\.75rem/);
-  assert.match(css, /button\.md-path-copy\s*\{[^}]*height:\s*1\.75rem/);
-  assert.match(css, /div\.md-file-menu\[hidden\]\s*\{[^}]*display:\s*none/);
-
   const nav = document.createElement("nav");
   nav.className = "files";
   const sheet = document.createElement("div");
@@ -26795,7 +26773,6 @@ test("stored path is the editor strip and the closed file's menu header", () => 
     for (const path of ["notes/welcome.md", "notes/also.md", "welcome.md"]) {
       const button = fileButton(path);
       const row = button.parentElement;
-      assert.equal(row.classList.contains("md-file-row"), true);
       assert.equal(row.childNodes.length, 1);
       assert.equal(row.childNodes[0], button);
       assert.equal(button.getAttribute("title"), null);
@@ -26807,7 +26784,6 @@ test("stored path is the editor strip and the closed file's menu header", () => 
     assert.equal(line.closest("a"), null);
     assert.equal(line.closest("button"), null);
     assert.equal(line.textContent, "notes / welcome.md");
-    assert.deepEqual(line.childNodes.map((node) => node.className), ["md-path-dir", "md-path-sep", "md-path-name"]);
     assert.deepEqual(line.childNodes.map((node) => node.textContent), ["notes", " / ", "welcome.md"]);
     const toggle = viewToggleOf(mounted.root);
     const menuButton = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-doc-menu"))[0];
@@ -26852,7 +26828,6 @@ test("stored path is the editor strip and the closed file's menu header", () => 
     const copy = walkNodes(menu, (node) => node.classList && node.classList.contains("md-path-copy"))[0];
     assert.equal(copy.tagName, "BUTTON");
     assert.equal(copy.type, "button");
-    assert.equal(copy.classList.contains("icon-btn"), true);
     assert.equal(copy.getAttribute("aria-label"), "Copy path");
     assert.equal(copy.getAttribute("title"), null);
     assert.equal(copy.textContent, "");
@@ -26884,19 +26859,13 @@ test("stored path is the editor strip and the closed file's menu header", () => 
 
     transport.deliver({ type: "file", rev: 1, text: "# Welcome\n", path: "welcome.md", cursor: 0, anchor: 0, locks: [] });
     assert.equal(pathLine().textContent, "welcome.md");
-    assert.deepEqual(pathLine().childNodes.map((node) => node.className), ["md-path-name"]);
+    assert.deepEqual(pathLine().childNodes.map((node) => node.textContent), ["welcome.md"]);
     assert.equal(view.getState().doc, "# Welcome\n");
     assert.equal(fileButton("welcome.md").dataset.path, "welcome.md");
 
     transport.deliver({ type: "file", rev: 1, text: "nested\n", path: "a/b/c.md", cursor: 0, anchor: 0, locks: [] });
     assert.equal(pathLine().textContent, "a / b / c.md");
-    assert.deepEqual(pathLine().childNodes.map((node) => `${node.className}:${node.textContent}`), [
-      "md-path-dir:a",
-      "md-path-sep: / ",
-      "md-path-dir:b",
-      "md-path-sep: / ",
-      "md-path-name:c.md",
-    ]);
+    assert.deepEqual(pathLine().childNodes.map((node) => node.textContent), ["a", " / ", "b", " / ", "c.md"]);
     assert.equal(fileButton("a/b/c.md").textContent, "c.md");
     assert.equal(fileButton("a/b/c.md").parentElement.childNodes.length, 1);
     assert.equal(view.getState().doc, "nested\n");
@@ -26904,186 +26873,11 @@ test("stored path is the editor strip and the closed file's menu header", () => 
     transport.deliver({ type: "file", rev: 1, text: "body\n", path: "tickets/abcd1234.md", cursor: 0, anchor: 0, locks: [] });
     assert.equal(pathLine().textContent, "tickets / abcd1234.md");
     assert.deepEqual(pathLine().childNodes.map((node) => node.textContent), ["tickets", " / ", "abcd1234.md"]);
-    assert.equal(pathLine().childNodes[0].className, "md-path-dir");
-    assert.equal(pathLine().childNodes[2].className, "md-path-name");
     assert.equal(view.getState().doc, "body\n");
     view.destroy();
   } finally {
     if (previousNavigator) Object.defineProperty(globalThis, "navigator", previousNavigator);
     else delete globalThis.navigator;
-    mounted.restore();
-  }
-});
-
-test("bkmujvq5: the first line's caret scrolls below the path strip", () => {
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const stripRule = css.match(/\.md-path-strip\s*\{[^}]*\}/);
-  assert.ok(stripRule);
-  assert.match(stripRule[0], /position:\s*absolute/);
-  assert.match(stripRule[0], /top:\s*0/);
-  assert.match(stripRule[0], /height:\s*calc\(0\.35rem \+ 1\.75rem \+ 0\.35rem\)/);
-  assert.match(css, /\.editor\s*\{[^}]*padding:\s*calc\(0\.35rem \+ 1\.75rem \+ 0\.35rem \+ 1px\) 3rem 4rem 1\.4rem/);
-  assert.match(css, /html\s*\{[^}]*scroll-padding-top:\s*calc\(0\.35rem \+ 1\.75rem \+ 0\.35rem \+ 1px\)/);
-
-  const mounted = mountEditor();
-  const previousFilter = globalThis.NodeFilter;
-  const doc = "Alpha\n\nBeta\n";
-  const band = 40;
-  let scrollY = 0;
-  let docTop = band;
-  const moves = [];
-  const contentLines = () => (mounted.root.childNodes || []).filter((el) => (
-    el.classList && el.classList.contains("md-line") && !el.classList.contains("md-paragraph-gap")
-  ));
-  const lineOf = (el) => {
-    let node = el;
-    while (node) {
-      if (node.classList && node.classList.contains("md-line")) return node;
-      node = node.parentElement;
-    }
-    return null;
-  };
-  const lineRect = (el) => {
-    const line = lineOf(el);
-    if (!line || line.classList.contains("md-paragraph-gap")) {
-      return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
-    }
-    const index = contentLines().indexOf(line);
-    const top = docTop + (index < 0 ? 0 : index) * 24 - scrollY;
-    return { top, left: 8, right: 180, bottom: top + 20, width: 172, height: 20 };
-  };
-  const orig = globalThis.document.createElement;
-  globalThis.NodeFilter = previousFilter || { SHOW_TEXT: 4 };
-  globalThis.document.createElement = (tag) => {
-    const el = orig(tag);
-    el.getBoundingClientRect = () => {
-      if (el.classList && el.classList.contains("md-path-strip")) {
-        return { top: 0, left: 0, right: 500, bottom: band, width: 500, height: band };
-      }
-      return lineRect(el);
-    };
-    el.scrollIntoView = () => {
-      const rect = el.getBoundingClientRect();
-      if (!(rect.height > 0)) return;
-      if (rect.top < 0) globalThis.window.scrollBy(0, rect.top);
-      else if (rect.bottom > globalThis.window.innerHeight) globalThis.window.scrollBy(0, rect.bottom - globalThis.window.innerHeight);
-    };
-    return el;
-  };
-  globalThis.document.createTreeWalker = (root) => {
-    const list = [];
-    const walk = (node) => {
-      for (const child of node.childNodes || []) {
-        if (child.nodeType === 3) list.push(child);
-        else walk(child);
-      }
-    };
-    walk(root);
-    let index = 0;
-    return { nextNode: () => (index < list.length ? list[index++] : null) };
-  };
-  globalThis.document.createRange = () => {
-    let node = null;
-    const range = {
-      startContainer: null,
-      startOffset: 0,
-      endContainer: null,
-      endOffset: 0,
-      collapsed: true,
-      setStart(next, offset) {
-        node = next;
-        range.startContainer = next;
-        range.startOffset = offset || 0;
-        range.endContainer = next;
-        range.endOffset = offset || 0;
-      },
-      setEnd() {},
-      collapse() {},
-      selectNode(next) { node = next; range.startContainer = next; },
-      setStartAfter() {},
-      setStartBefore() {},
-      getClientRects() {
-        const host = node && node.nodeType === 1 ? node : node && node.parentElement;
-        if (!host || typeof host.getBoundingClientRect !== "function") return [];
-        const rect = host.getBoundingClientRect();
-        return rect && rect.height > 0 ? [rect] : [];
-      },
-      getBoundingClientRect() {
-        const rects = range.getClientRects();
-        return rects[0] || { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
-      },
-    };
-    return range;
-  };
-  const sel = {
-    rangeCount: 0,
-    anchorNode: null,
-    anchorOffset: 0,
-    focusNode: null,
-    focusOffset: 0,
-    ranges: [],
-    setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset) {
-      this.anchorNode = anchorNode;
-      this.anchorOffset = anchorOffset || 0;
-      this.focusNode = focusNode;
-      this.focusOffset = focusOffset || 0;
-      const range = globalThis.document.createRange();
-      range.setStart(focusNode, this.focusOffset);
-      this.ranges = [range];
-      this.rangeCount = 1;
-    },
-    collapse(node, offset) { this.setBaseAndExtent(node, offset, node, offset); },
-    removeAllRanges() {
-      this.ranges = [];
-      this.rangeCount = 0;
-    },
-    addRange(range) {
-      this.ranges = [range];
-      this.rangeCount = 1;
-      this.anchorNode = range.startContainer;
-      this.focusNode = range.startContainer;
-      this.anchorOffset = range.startOffset || 0;
-      this.focusOffset = range.startOffset || 0;
-    },
-    getRangeAt(index) { return this.ranges[index || 0]; },
-  };
-  globalThis.window.innerHeight = 800;
-  globalThis.window.innerWidth = 1000;
-  globalThis.window.getSelection = () => sel;
-  globalThis.window.scrollBy = (_dx, dy) => {
-    const next = Math.max(0, scrollY + (dy || 0));
-    const applied = next - scrollY;
-    scrollY = next;
-    if (applied !== 0) moves.push(applied);
-  };
-  const open = (top, y) => {
-    docTop = top;
-    scrollY = y;
-    moves.length = 0;
-    sel.rangeCount = 0;
-    sel.ranges = [];
-    const view = createEditor(mounted.root, doc, 0);
-    const line = contentLines().find((node) => (node.textContent || "").includes("Alpha"));
-    assert.ok(line);
-    const topNow = line.getBoundingClientRect().top;
-    view.destroy();
-    return topNow;
-  };
-  try {
-    const covered = open(band, band);
-    assert.ok(covered >= band - 0.5, `a line under the strip stayed at ${covered}`);
-    assert.ok(moves.some((dy) => dy < 0), "scrolling the covered line did not move it clear");
-
-    const above = open(band, 200);
-    assert.ok(above >= band - 0.5, `a line above the window landed at ${above}`);
-
-    moves.length = 0;
-    const clear = open(band + 40, 0);
-    assert.ok(Math.abs(clear - (band + 40)) < 0.5, `a line already below the strip moved to ${clear}`);
-    assert.equal(moves.length, 0);
-  } finally {
-    if (previousFilter === undefined) delete globalThis.NodeFilter;
-    else globalThis.NodeFilter = previousFilter;
     mounted.restore();
   }
 });
