@@ -57,7 +57,7 @@ function ticket(overrides = {}) {
   };
 }
 
-test("T-ticket-roundtrip", () => {
+test("a ticket file parses into its fields and composes back to the same bytes, and a header that does not parse is rejected", () => {
   const parsed = parseTicket(ID, SIMPLE);
   assert.deepEqual(parsed, ticket());
   assert.deepEqual(Object.keys(parsed), [
@@ -74,8 +74,6 @@ test("T-ticket-roundtrip", () => {
     "body",
   ]);
   assert.equal(composeTicket(parsed), SIMPLE);
-  assert.equal(SIMPLE.slice(0, SIMPLE.indexOf("\n\n")).includes("id:"), false);
-  assert.equal(SIMPLE.includes(ID), false);
 
   const rich = parseTicket(ID, RICH);
   assert.equal(rich.title, "Fix the login redirect");
@@ -174,7 +172,7 @@ test("T-ticket-roundtrip", () => {
   assert.equal(parseTicket(ID, SIMPLE.replace("reporter: indexer", "reporter: indexer:bot")).reporter, "indexer:bot");
 });
 
-test("T-ticket-title", () => {
+test("a title is 1 to 200 characters with no tab or line break, and its ends are trimmed", () => {
   assert.equal(parseTicket(ID, SIMPLE.replace("title: Fix the login redirect", "title: x")).title, "x");
   const twoHundred = "x".repeat(200);
   const maxText = SIMPLE.replace("title: Fix the login redirect", `title: ${twoHundred}`);
@@ -202,7 +200,7 @@ test("T-ticket-title", () => {
   assert.equal(composeTicket(parseTicket(ID, spaced)).startsWith("title: Fix  the login\n"), true);
 });
 
-test("T-ticket-state", () => {
+test("the states are backlog, new, triaged, in progress, blocked, pending review, reviewed, and closed, spelled exactly", () => {
   assert.deepEqual(TICKET_STATES, ["backlog", "new", "triaged", "in progress", "blocked", "pending review", "reviewed", "closed"]);
   for (const state of TICKET_STATES) {
     const text = SIMPLE.replace("state: new", `state: ${state}`);
@@ -222,7 +220,7 @@ test("T-ticket-state", () => {
   assert.equal(composeTicket(ticket({ state: "  closed  " })).includes("state: closed\n"), true);
 });
 
-test("T-ticket-type", () => {
+test("the types are bug, enhancement, and task, spelled exactly", () => {
   assert.deepEqual(TICKET_TYPES, ["bug", "enhancement", "task"]);
   assert.equal(Object.isFrozen(TICKET_TYPES), true);
   assert.throws(() => TICKET_TYPES.push("feature"));
@@ -246,7 +244,7 @@ test("T-ticket-type", () => {
   assert.equal(composeTicket(ticket({ type: "  task  " })).includes("type: task\n"), true);
 });
 
-test("T-ticket-priority", () => {
+test("the priorities are low, medium, and high, spelled exactly, on the line after the type", () => {
   assert.deepEqual(TICKET_PRIORITIES, ["low", "medium", "high"]);
   assert.equal(Object.isFrozen(TICKET_PRIORITIES), true);
   assert.throws(() => TICKET_PRIORITIES.push("urgent"));
@@ -257,17 +255,12 @@ test("T-ticket-priority", () => {
     assert.equal(Object.keys(parsed).indexOf("priority"), Object.keys(parsed).indexOf("type") + 1);
     assert.equal(composeTicket(parsed), text);
     assert.equal(composeTicket(ticket({ priority })), text);
-    const header = text.slice(0, text.indexOf("\n\n")).split("\n");
-    assert.equal(header[2], `type: ${parsed.type}`);
-    assert.equal(header[3], `priority: ${priority}`);
   }
 
   const highText = SIMPLE.replace("priority: medium", "priority: high");
   const high = parseTicket(ID, highText);
   assert.equal(high.priority, "high");
   assert.equal(composeTicket(high), highText);
-  assert.equal(highText.split("\n")[2], "type: task");
-  assert.equal(highText.split("\n")[3], "priority: high");
 
   assert.equal(parseTicket(ID, SIMPLE.replace("priority: medium", "priority: urgent")), null);
   assert.equal(parseTicket(ID, SIMPLE.replace("priority: medium\n", "")), null);
@@ -283,7 +276,7 @@ test("T-ticket-priority", () => {
   assert.equal(composeTicket(ticket({ priority: "  high  " })).includes("priority: high\n"), true);
 });
 
-test("T-ticket-self", () => {
+test("a parent or depends link to the ticket itself is rejected as self", () => {
   const tickets = [entry(A, "", []), entry(B, "", [])];
   const before = JSON.stringify(tickets);
 
@@ -303,7 +296,7 @@ test("T-ticket-self", () => {
   assert.equal(JSON.stringify(tickets), before);
 });
 
-test("T-ticket-cycle", () => {
+test("a parent or depends link that closes a cycle is rejected, and a link to a missing ticket is rejected as missing", () => {
   assert.equal(rejectLink([entry(A, B), entry(B, A)], A, B, []), "cycle");
   assert.equal(rejectLink([entry(A), entry(B, C), entry(C, A)], A, B, []), "cycle");
   assert.equal(rejectLink([entry(B, C), entry(C, N)], N, B, []), "cycle");
@@ -364,7 +357,7 @@ test("T-ticket-cycle", () => {
   assert.equal(JSON.stringify(stored), snapshot);
 });
 
-test("T-ticket-id", () => {
+test("an id is eight characters from 23456789abcdefghjkmnpqrstuvwxyz, and a parent or depends token holds an id", () => {
   assert.equal(TICKET_ALPHABET, "23456789abcdefghjkmnpqrstuvwxyz");
   for (const ch of "01iloILO") assert.equal(TICKET_ALPHABET.includes(ch), false);
 
@@ -437,7 +430,6 @@ test("assignee is optional and stays off the file until it is set", () => {
   const absent = parseTicket(ID, SIMPLE);
   assert.equal(absent.assignee, "");
   assert.equal(composeTicket(absent), SIMPLE);
-  assert.equal(SIMPLE.includes("assignee:"), false);
   assert.equal(Object.keys(absent).indexOf("assignee"), Object.keys(absent).indexOf("priority") + 1);
 
   const named = SIMPLE.replace("priority: medium\n", "priority: medium\nassignee: writer\n");
@@ -469,12 +461,10 @@ function node(repo, id, parent = "", depends = []) {
   return { repo, id, parent, depends };
 }
 
-test("T-ticket-cross-repo", () => {
+test("a link may name a ticket in another repository, a missing ticket in a registered repository is rejected, and an unregistered repository name stays", () => {
   const K = "k2n4p7qa";
   const repo64 = `r${"a".repeat(63)}`;
   const repo65 = `r${"a".repeat(64)}`;
-  assert.equal(repo64.length, 64);
-  assert.equal(repo65.length, 65);
 
   const parent = `other:${B}`;
   const depends = [A, `my_repo-2:${C}`, parent];
