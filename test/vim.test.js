@@ -943,9 +943,6 @@ test("VN.16: gg goes to the first line and G to the first non-blank of the last 
   assert.equal(run("alpha\nbe‸ta\n", ["G"]).cursor, 0);
   assert.equal(run("alpha\nbe‸ta\n", ["G"], { raw: true }).show, "alpha\n‸beta\n");
   assert.equal(run("alpha\nbe‸ta", ["G"]).show, "‸alpha\nbeta");
-});
-
-test("G lands on the first non-blank of the last drawn line", () => {
   const doc = ["row 00 stays", "row 01 stays", "row 02 stays"].join("\n\n") + "\n";
   const out = run(`‸${doc}`, ["G"]);
   const start = doc.lastIndexOf("row 02 stays");
@@ -1703,27 +1700,7 @@ test("a linewise delete that holds a whole table is one edit", () => {
   assert.equal(partial.steps.some((step) => step.effect && step.effect.type === "splice"), false);
 });
 
-test("j and k skip the blank after a heading", () => {
-  const down = run("‸# H\n\nnext\n", ["j"]);
-  assert.equal(lineAtCaret(down), "next");
-  assert.notEqual(down.cursor, down.doc.indexOf("\n\n") + 1);
-  const up = run("# H\n\n‸next\n", ["k"]);
-  assert.equal(lineAtCaret(up), "# H");
-  const fromPara = run("a‸\n\n# H\n\nb\n", ["j"]);
-  assert.equal(lineAtCaret(fromPara), "# H");
-  const fromBelow = run("a\n\n# H\n\n‸b\n", ["k"]);
-  assert.equal(lineAtCaret(fromBelow), "# H");
-  const back = press(fromBelow, "j");
-  assert.equal(lineAtCaret(back), "b");
-  const doubled = run("‸# H\n\n\nnext\n", ["j"]);
-  assert.equal(lineAtCaret(doubled), "");
-  assert.equal(doubled.cursor, doubled.doc.indexOf("\n\n") + 1);
-  const fromNext = run("# H\n\n\n‸next\n", ["k"]);
-  assert.equal(lineAtCaret(fromNext), "");
-  assert.equal(fromNext.cursor, fromNext.doc.indexOf("next") - 1);
-});
-
-test("j and k skip the blank under a rule, an image, or a diagram", () => {
+test("j and k skip the blank under a heading, a rule, an image, or a diagram", () => {
   const cases = [
     ["---\n\nAfter.\n", "---"],
     ["![x](y)\n\nAfter.\n", "![x](y)"],
@@ -1747,13 +1724,32 @@ test("j and k skip the blank under a rule, an image, or a diagram", () => {
   const onSecond = run(doubled.replace("After.", "‸After."), ["k"]);
   assert.equal(lineAtCaret(onSecond), "");
   assert.equal(lineAtCaret(press(onSecond, "j")), "After.");
+
+  // A heading.
+  const down = run("‸# H\n\nnext\n", ["j"]);
+  assert.equal(lineAtCaret(down), "next");
+  assert.notEqual(down.cursor, down.doc.indexOf("\n\n") + 1);
+  const up = run("# H\n\n‸next\n", ["k"]);
+  assert.equal(lineAtCaret(up), "# H");
+  const fromPara = run("a‸\n\n# H\n\nb\n", ["j"]);
+  assert.equal(lineAtCaret(fromPara), "# H");
+  const fromBelow = run("a\n\n# H\n\n‸b\n", ["k"]);
+  assert.equal(lineAtCaret(fromBelow), "# H");
+  const back = press(fromBelow, "j");
+  assert.equal(lineAtCaret(back), "b");
+  const doubledHeading = run("‸# H\n\n\nnext\n", ["j"]);
+  assert.equal(lineAtCaret(doubledHeading), "");
+  assert.equal(doubledHeading.cursor, doubledHeading.doc.indexOf("\n\n") + 1);
+  const fromNext = run("# H\n\n\n‸next\n", ["k"]);
+  assert.equal(lineAtCaret(fromNext), "");
+  assert.equal(fromNext.cursor, fromNext.doc.indexOf("next") - 1);
 });
 
 function caretAt(doc, offset) {
   return doc.slice(0, offset) + "‸" + doc.slice(offset);
 }
 
-test("j off a mermaid closer lands on the following prose", () => {
+test("j off a mermaid closer or the gap under it lands on the prose, and k from there lands on the opener", () => {
   const doc = "Above.\n\n```mermaid\nA-->B\n```\n\nAfter.\n";
   const opener = doc.indexOf("```mermaid");
   const body = doc.indexOf("A-->B");
@@ -1794,6 +1790,17 @@ test("j off a mermaid closer lands on the following prose", () => {
   assert.equal(out.cursor, opener);
   assert.equal(lineAtCaret(out), "```mermaid");
 
+  // A long document after the gap gives the same stops.
+  let long = doc;
+  for (let i = 0; i < 80; i += 1) long += `\nLine ${String(i).padStart(2, "0")} is below the diagram and not the opener.\n`;
+  assert.ok(long.length - blank > 1000);
+  assert.equal(run(caretAt(long, blank), ["k"]).cursor, opener);
+  assert.equal(run(caretAt(long, blank), ["j"]).cursor, prose);
+  const longDown = run(caretAt(long, closer), ["j"]);
+  assert.equal(longDown.cursor, prose);
+  assert.equal(lineAtCaret(press(longDown, "j")), "Line 00 is below the diagram and not the opener.");
+  assert.equal(lineAtCaret(press(run(caretAt(long, prose), ["k"]), "j")), "A-->B");
+
   const fromColumn = run(caretAt(doc, 3), ["j"]);
   assert.equal(fromColumn.cursor, opener + 3);
   assert.equal(lineAtCaret(fromColumn), "```mermaid");
@@ -1821,37 +1828,6 @@ test("j off a mermaid closer lands on the following prose", () => {
   assert.notEqual(fromCode.cursor, code.indexOf("```\n\n") + "```\n".length);
   const codeCloser = code.lastIndexOf("```");
   assert.equal(run(caretAt(code, codeCloser), ["j"]).cursor, code.indexOf("After."));
-});
-
-test("k from the gap under a mermaid fence lands on the opener", () => {
-  let doc = "Above.\n\n```mermaid\nA-->B\n```\n\nAfter.\n";
-  for (let i = 0; i < 80; i += 1) doc += `\nLine ${String(i).padStart(2, "0")} is below the diagram and not the opener.\n`;
-  const opener = doc.indexOf("```mermaid");
-  const closer = doc.indexOf("\n```\n", opener) + 1;
-  const blank = closer + "```\n".length;
-  const prose = doc.indexOf("After.");
-  assert.equal(doc[blank], "\n");
-  assert.ok(doc.length - blank > 1000, "the gap is near the end");
-  assert.ok(prose - blank === 1);
-
-  const down = run(caretAt(doc, closer), ["j"]);
-  assert.equal(down.cursor, prose);
-  assert.equal(lineAtCaret(down), "After.");
-  const next = press(down, "j");
-  assert.equal(lineAtCaret(next), "Line 00 is below the diagram and not the opener.");
-  assert.notEqual(next.cursor, blank);
-
-  const up = run(caretAt(doc, blank), ["k"]);
-  assert.equal(up.cursor, opener);
-  assert.equal(lineAtCaret(up), "```mermaid");
-  assert.ok(up.cursor < prose);
-  const forward = run(caretAt(doc, blank), ["j"]);
-  assert.equal(forward.cursor, prose);
-  assert.equal(lineAtCaret(forward), "After.");
-
-  const fromProse = run(caretAt(doc, prose), ["k"]);
-  assert.equal(fromProse.cursor, opener);
-  assert.equal(lineAtCaret(press(fromProse, "j")), "A-->B");
 });
 
 test("h, l, 0, $, w, and b on a mermaid opener, closer, and the prose under it", () => {
