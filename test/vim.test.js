@@ -1309,6 +1309,7 @@ test("a colon count moves like G, and a change that cuts into a fence or a table
   };
   const gone = run(at(lines, "one"), ["2", "G"]);
   const asked = ex(at(lines, "one"), "2");
+  assert.equal(gone.show, "one\n\n‸two\n\nthree\n");
   assert.equal(asked.show, gone.show);
   assert.equal(asked.cursor, gone.cursor);
   assert.equal(asked.vim.column, gone.vim.column);
@@ -1320,9 +1321,11 @@ test("a colon count moves like G, and a change that cuts into a fence or a table
   assert.equal(midEx.cursor, mid.cursor);
   assert.equal(midEx.vim.column, mid.vim.column);
   const fromThree = at(lines, "three");
-  assert.equal(ex(fromThree, "0").show, run(fromThree, ["1", "G"]).show);
-  assert.equal(ex(fromThree, "1").show, run(fromThree, ["1", "G"]).show);
-  assert.equal(ex(at(lines, "one"), "9").show, run(at(lines, "one"), ["9", "G"]).show);
+  assert.equal(ex(fromThree, "0").show, "‸one\n\ntwo\n\nthree\n");
+  assert.equal(ex(fromThree, "1").show, "‸one\n\ntwo\n\nthree\n");
+  assert.equal(run(fromThree, ["1", "G"]).show, "‸one\n\ntwo\n\nthree\n");
+  assert.equal(ex(at(lines, "one"), "9").show, "one\n\ntwo\n\n‸three\n");
+  assert.equal(run(at(lines, "one"), ["9", "G"]).show, "one\n\ntwo\n\n‸three\n");
   assert.equal(ex(at(lines, "one"), "02").show, gone.show);
   for (const line of ["3d", ".,$", ".,$d", "1,2d"]) {
     const refused = ex(at(lines, "one"), line);
