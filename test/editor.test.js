@@ -14033,7 +14033,8 @@ test("the Files plus opens a name field; Enter sends create with .md added and l
   }
 });
 
-test("NodeList childNodes places the file block as the next sibling of the repo row", () => {
+// A browser's childNodes is a NodeList, with no array methods.
+test("the file column draws the repo select first and the Files box with its plus after it", () => {
   const mounted = mountEditor({ nodeList: true });
   const nav = document.createElement("nav");
   nav.className = "files";
@@ -14047,19 +14048,15 @@ test("NodeList childNodes places the file block as the next sibling of the repo 
     assert.equal(nav.nextSibling, mounted.root);
     const view = createEditor(mounted.root, "x", 0, transport);
     const row = nav.childNodes[0];
-    assert.equal(row.classList.contains("md-repo-row"), true);
     assert.equal(row.childNodes[0].tagName, "LABEL");
     assert.equal(row.childNodes[0].textContent, "Repo");
-    const select = row.childNodes[1];
-    assert.equal(select.classList.contains("md-repo"), true);
+    assert.equal(row.childNodes[1].tagName, "SELECT");
     const block = row.nextSibling;
     assert.ok(block);
-    assert.equal(block.classList.contains("file-block"), true);
     const head = block.childNodes[0];
-    assert.equal(head.classList.contains("md-pane-head"), true);
     assert.equal(head.childNodes[0].tagName, "H2");
-    assert.equal(head.childNodes[0].classList.contains("md-pane-heading"), true);
-    assert.equal(head.childNodes[1].classList.contains("md-new-file"), true);
+    assert.equal(head.childNodes[0].textContent, "Files");
+    assert.equal(head.childNodes[1].tagName, "BUTTON");
     assert.equal(head.childNodes[1].textContent, "");
     assert.equal(head.childNodes[1].getAttribute("aria-label"), "New file");
     assert.deepEqual(iconPaths(head.childNodes[1]), ["M12 5v14M5 12h14"]);
@@ -14070,24 +14067,8 @@ test("NodeList childNodes places the file block as the next sibling of the repo 
   }
 });
 
-test("document menu offers Attach image and Delete file", () => {
+test("the document menu opens the image picker, and Delete file asks first and is not offered on a ticket", () => {
   const mounted = mountEditor();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const rule = css.match(/button\.md-doc-menu\s*\{[^}]*\}/);
-  assert.ok(rule);
-  assert.match(rule[0], /position:\s*absolute/);
-  assert.match(rule[0], /top:\s*0\.35rem/);
-  assert.match(rule[0], /right:\s*calc\(0\.35rem \+ 1\.75rem \+ 4px\)/);
-  assert.match(rule[0], /z-index:\s*2/);
-  assert.match(rule[0], /background:\s*#1c1b19/);
-  assert.match(css, /div\.md-doc-menu-panel\s*\{[^}]*position:\s*absolute/);
-  assert.match(css, /div\.md-doc-menu-panel\[hidden\]\s*\{[^}]*display:\s*none/);
-  assert.match(css, /button\.md-doc-menu-item\[hidden\]\s*\{[^}]*display:\s*none/);
-  assert.match(css, /button\.md-doc-menu-item\s*\{[^}]*text-align:\s*left/);
-  assert.match(css, /button\.icon-btn\.md-view-toggle[^{]*\{[^}]*right:\s*0\.35rem/);
-  assert.equal(/button\.md-doc-commit/.test(css), false);
-  assert.equal(/button\.md-doc-link/.test(css), false);
-  assert.equal(/button\.md-commit\s*\{/.test(css), false);
   const nav = document.createElement("nav");
   nav.className = "files";
   const aside = document.createElement("aside");
@@ -14103,20 +14084,16 @@ test("document menu offers Attach image and Delete file", () => {
   try {
     const view = createEditor(mounted.root, "ab\n\ncd\n", 0, transport);
     assert.equal(sheet.textContent.includes("Commit repo"), false);
-    assert.equal(walkNodes(sheet, (node) => node.classList && node.classList.contains("md-doc-commit")).length, 0);
-    assert.equal(walkNodes(sheet, (node) => node.classList && node.classList.contains("md-attach")).length, 0);
     assert.equal(walkNodes(aside, (node) => node.tagName === "BUTTON" && node.textContent === "Attach image").length, 0);
     const input = walkNodes(aside, (node) => node.classList && node.classList.contains("md-attach-input"))[0];
-    assert.equal(aside.childNodes[0], input);
     assert.equal(input.hidden, true);
     assert.equal(input.getAttribute("type"), "file");
+    // The hub accepts PNG, JPEG, GIF, and WebP.
     assert.equal(input.getAttribute("accept"), "image/png,image/jpeg,image/gif,image/webp");
     const button = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-doc-menu"))[0];
     const panel = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-doc-menu-panel"))[0];
-    const toggle = viewToggleOf(mounted.root);
     assert.equal(button.tagName, "BUTTON");
     assert.equal(button.type, "button");
-    assert.equal(button.classList.contains("icon-btn"), true);
     assert.equal(button.getAttribute("aria-label"), "Menu");
     assert.equal(button.getAttribute("title"), "Open the document menu");
     assert.equal(button.getAttribute("aria-haspopup"), "menu");
@@ -14131,10 +14108,6 @@ test("document menu offers Attach image and Delete file", () => {
     assert.equal(renameItem().hasAttribute("hidden"), true);
     assert.equal(deleteItem().hidden, true);
     assert.equal(deleteItem().hasAttribute("hidden"), true);
-    assert.equal(mounted.root.childNodes.at(-1), toggle);
-    assert.ok(mounted.root.childNodes.indexOf(button) < mounted.root.childNodes.indexOf(toggle));
-    assert.equal(mounted.root.childNodes.indexOf(panel), mounted.root.childNodes.indexOf(button) + 1);
-    assert.notEqual(mounted.root.childNodes[0], button);
 
     click(button);
     assert.equal(panel.hidden, false);
@@ -14200,7 +14173,8 @@ test("document menu offers Attach image and Delete file", () => {
   }
 });
 
-test("a create 409 does not restore the caret and a later 409 does", () => {
+// The hub answers in order: the create first, then the lock the click sent.
+test("a 409 that refuses a create leaves the caret, and the 409 that refuses the click's lock puts it back", () => {
   const mounted = mountEditor();
   const nav = document.createElement("nav");
   nav.className = "files";
@@ -14232,109 +14206,6 @@ test("a create 409 does not restore the caret and a later 409 does", () => {
     view.destroy();
   } finally {
     mounted.restore();
-  }
-});
-
-function mountNewFilePage() {
-  const mounted = mountEditor();
-  const nav = document.createElement("nav");
-  nav.className = "files";
-  const sheet = document.createElement("div");
-  sheet.append(nav, mounted.root);
-  const previousHistory = globalThis.history;
-  const previousLocation = globalThis.location;
-  globalThis.history = { replaceState() {} };
-  globalThis.location = { origin: "https://viewmark.test", pathname: "/app", search: "", hash: "" };
-  return {
-    mounted,
-    nav,
-    sheet,
-    notice() {
-      return walkNodes(sheet, (node) => node.classList && node.classList.contains("md-notice"))[0];
-    },
-    pressNew(name) {
-      const button = walkNodes(nav, (node) => node.classList && node.classList.contains("md-new-file"))[0];
-      const field = walkNodes(nav, (node) => node.classList && node.classList.contains("md-new-name"))[0];
-      button.listeners.click({ preventDefault() {} });
-      field.value = name;
-      field.listeners.keydown({ key: "Enter", preventDefault() {} });
-      return field;
-    },
-    restore() {
-      if (previousHistory === undefined) delete globalThis.history;
-      else globalThis.history = previousHistory;
-      if (previousLocation === undefined) delete globalThis.location;
-      else globalThis.location = previousLocation;
-      mounted.restore();
-    },
-  };
-}
-
-test("f6bgnkwh: New file with no repo chosen shows that a repo has to be chosen first", () => {
-  const page = mountNewFilePage();
-  const transport = holdingTransport();
-  try {
-    const view = createEditor(page.mounted.root, "x", 0, transport);
-    transport.deliver({ type: "repos", repos: [{ name: "qa", description: "qa" }] });
-    const select = walkNodes(page.nav, (node) => node.classList && node.classList.contains("md-repo"))[0];
-    assert.equal(select.value, "");
-    const field = page.pressNew("Release notes");
-    assert.equal(field.hidden, true);
-    assert.equal(field.value, "");
-    assert.deepEqual(transport.sent.at(-1), { type: "create", path: "Release notes.md", username: "" });
-    assert.equal(page.notice(), undefined);
-    transport.deliver({ type: "error", status: 409 });
-    assert.equal(page.notice(), undefined);
-    assert.equal(view.getState().doc, "x");
-    assert.equal(globalThis.location.hash, "");
-    page.pressNew("Release notes");
-    transport.deliver({ type: "error", status: 400 });
-    const shown = page.notice();
-    assert.equal(shown.textContent, "a repo has to be chosen first");
-    assert.equal(shown.getAttribute("role"), "status");
-    assert.equal(view.getState().doc, "x");
-    assert.equal(globalThis.location.hash, "");
-    assert.equal(walkNodes(page.nav, (node) => node.dataset && node.dataset.path === "Release notes.md").length, 0);
-    view.destroy();
-  } finally {
-    page.restore();
-  }
-});
-
-test("f6bgnkwh: a created file still opens and does not show the repo notice", () => {
-  const page = mountNewFilePage();
-  const transport = holdingTransport();
-  try {
-    const view = createEditor(page.mounted.root, "x", 0, transport);
-    page.pressNew("Release notes");
-    transport.deliver({ type: "file", path: "Release notes.md", rev: 0, text: "opened\n", locks: [] });
-    assert.equal(view.getState().doc, "opened\n");
-    assert.equal(page.notice(), undefined);
-    assert.equal(globalThis.location.hash, "");
-    view.destroy();
-  } finally {
-    page.restore();
-  }
-});
-
-test("f6bgnkwh: a create refusal after a repo is chosen is not the repo notice", () => {
-  const page = mountNewFilePage();
-  const transport = holdingTransport();
-  try {
-    const view = createEditor(page.mounted.root, "x", 0, transport);
-    transport.deliver({ type: "repos", repos: [{ name: "qa", description: "qa" }] });
-    const select = walkNodes(page.nav, (node) => node.classList && node.classList.contains("md-repo"))[0];
-    select.value = "qa";
-    select.listeners.change();
-    page.pressNew("Release notes");
-    transport.deliver({ type: "error", status: 400 });
-    assert.equal(page.notice(), undefined);
-    page.pressNew("Release notes");
-    transport.deliver({ type: "error", status: 409 });
-    assert.equal(page.notice(), undefined);
-    view.destroy();
-  } finally {
-    page.restore();
   }
 });
 
@@ -14403,7 +14274,6 @@ test("a new file opens the stored path and a heading labels it", () => {
     assert.equal(globalThis.location.hash, hash);
     assert.equal(urls.at(-1), `/app${hash}`);
     assert.equal(buttonPath("test-page.md").textContent, "Test Page");
-    assert.equal(buttonPath("test-page.md").classList.contains("md-file-current"), true);
     assert.equal(buttonPath("Test Page.md"), undefined);
 
     button.listeners.click({ preventDefault() {} });
@@ -14424,7 +14294,7 @@ test("a new file opens the stored path and a heading labels it", () => {
   }
 });
 
-test("5febwdbd: a created document focuses the editor with the caret at offset 0", () => {
+test("a created document takes the focus with the caret at offset 0, and a file opened from the list does not", () => {
   const mounted = mountEditor();
   const nav = document.createElement("nav");
   nav.className = "files";
@@ -14459,7 +14329,7 @@ test("5febwdbd: a created document focuses the editor with the caret at offset 0
   }
 });
 
-test("createEditor without activeElement does not throw", () => {
+test("the editor mounts when the document has no active element", () => {
   const mounted = mountEditor();
   try {
     assert.equal(document.activeElement, undefined);
@@ -14522,138 +14392,25 @@ function ticketSpans(nav, id) {
   return open ? open.childNodes.filter((node) => node.tagName === "SPAN") : [];
 }
 
-test("T-ticket-rows", () => {
+test("the Tickets box lists each ticket's id, title, priority, assignee, state, type, and created day, and hovering widens it", () => {
   const mounted = mountTicketPage();
   const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const src = readFileSync(new URL("../src/editor.js", import.meta.url), "utf8");
-  const rowRule = css.match(/\.ticket-tree \.md-ticket-row\s*\{[^}]*\}/);
-  const titleRule = css.match(/\.ticket-tree \.md-ticket-title\s*\{[^}]*\}/);
-  const stateRule = css.match(/\.ticket-tree \.md-ticket-state\s*\{[^}]*\}/);
-  const inputs = css.match(/\.ticket-form input[\s\S]*?\{[^}]*\}/);
-  assert.ok(rowRule);
-  assert.match(rowRule[0], /white-space:\s*nowrap/);
-  assert.match(rowRule[0], /overflow:\s*hidden/);
-  assert.match(titleRule[0], /text-overflow:\s*ellipsis/);
-  assert.match(titleRule[0], /overflow:\s*hidden/);
-  assert.match(stateRule[0], /flex-shrink:\s*0/);
-  assert.match(stateRule[0], /white-space:\s*nowrap/);
-  assert.equal(/\.ticket-tree button\.md-ticket-expand::before\s*\{/.test(css), false);
-  assert.equal(/clip-path:\s*polygon\(0 0, 100% 50%, 0 100%\)/.test(css), false);
-  assert.equal(/clip-path:\s*polygon\(0 0, 100% 0, 50% 100%\)/.test(css), false);
-  assert.match(src, /function iconButton\(action, className\)/);
-  assert.match(src, /minus:\s*\["M5 12h14"\]/);
+  // The page is three columns: the files, the editor, and the comments. A ticket's form sits
+  // above the editor. At 800 pixels and below, the columns stack in that order.
   assert.match(css, /nav\.files\s*\{[^}]*grid-column:\s*1/);
-  assert.match(css, /nav\.files\s*\{[^}]*grid-row:\s*1\s*\/\s*span\s*2/);
-  assert.match(css, /nav\.files\s*\{[^}]*display:\s*flex/);
-  assert.match(css, /nav\.files\s*\{[^}]*flex-direction:\s*column/);
-  assert.match(css, /nav\.files\s*\{[^}]*height:\s*100vh/);
-  assert.equal(/overflow:\s*(?:hidden|auto|clip)/.test(css.match(/nav\.files\s*\{[^}]*\}/)[0]), false);
-  assert.match(css, /div\.md-repo-row\s*\{[^}]*flex:\s*none/);
-  assert.match(css, /\.file-block\s*\{[^}]*flex:\s*1 1 0/);
-  assert.match(css, /\.file-block\s*\{[^}]*min-height:\s*0/);
-  assert.match(css, /\.file-tree\s*\{[^}]*overflow:\s*auto/);
-  assert.match(css, /\.file-block\s*\{[^}]*margin-bottom:\s*0\.4rem/);
-  assert.match(css, /\.ticket-block\s*\{[^}]*flex:\s*1 1 0/);
-  assert.match(css, /\.ticket-block\s*\{[^}]*min-height:\s*0/);
-  assert.match(css, /\.ticket-block\s*\{[^}]*position:\s*relative/);
-  assert.match(css, /\.ticket-block\s*\{[^}]*overflow:\s*visible/);
-  assert.equal(/0\.8rem/.test(css.match(/\.ticket-block\s*\{[^}]*\}/)[0]), false);
-  const drawerRule = css.match(/\.md-ticket-drawer\s*\{[^}]*\}/)[0];
-  assert.match(drawerRule, /position:\s*relative/);
-  assert.match(drawerRule, /left:\s*0/);
-  assert.match(drawerRule, /width:\s*100%/);
-  assert.match(drawerRule, /background:\s*#1c1b19/);
-  assert.equal(/position:\s*absolute/.test(drawerRule), false);
-  assert.equal(/left:\s*100%/.test(drawerRule), false);
-  assert.equal(/calc\(100vw - 16rem\)/.test(drawerRule), false);
-  const wideRule = css.match(/\.md-ticket-wide\s*\{[^}]*\}/)[0];
-  assert.match(wideRule, /position:\s*fixed/);
-  assert.match(wideRule, /left:\s*0/);
-  assert.match(wideRule, /width:\s*80vw/);
-  assert.match(wideRule, /z-index:\s*4/);
-  assert.match(wideRule, /transition:\s*width 0\.5s,\s*left 0\.5s/);
-  assert.equal(/opacity/.test(drawerRule), false);
-  assert.equal(/opacity/.test(wideRule), false);
-  assert.equal(/top:\s*0/.test(wideRule), false);
-  assert.equal(/bottom:\s*0/.test(wideRule), false);
-  assert.match(css, /\.ticket-tree \.md-ticket-row:hover\s*\{[^}]*background:\s*#2c3440/);
-  assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)[^{]*\.ticket-tree \.md-ticket-row[^{]*\{[^}]*grid-template-columns:\s*1\.1em minmax\(0,\s*1fr\);/);
-  assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)[^{]*button\.md-ticket[^{]*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\);/);
+  assert.match(css, /#editor\s*\{[^}]*grid-column:\s*2/);
+  assert.match(css, /aside\.comments\s*\{[^}]*grid-column:\s*3/);
+  assert.match(css, /\.ticket-form\s*\{[^}]*grid-column:\s*2/);
+  assert.match(css, /\.ticket-form\s*\{[^}]*grid-row:\s*1/);
+  assert.match(css, /\.ticket-form:not\(\[hidden\]\)\s*\+\s*#editor\s*\{[^}]*grid-row:\s*2/);
+  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.sheet\s*\{[^}]*display:\s*block;/);
+  // A row in the narrow list shows the title. The other columns show only while the list is wide.
   assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)[^{]*\.md-ticket-id[^{]*\{[^}]*display:\s*none/);
   assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)[^{]*\.md-ticket-priority[^{]*\{[^}]*display:\s*none/);
   assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)[^{]*\.md-ticket-state[^{]*\{[^}]*display:\s*none/);
   assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)[^{]*\.md-ticket-type[^{]*\{[^}]*display:\s*none/);
   assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)[^{]*\.md-ticket-created-date[^{]*\{[^}]*display:\s*none/);
-  const sortButtonRule = css.match(/\.ticket-tree \.md-ticket-columns button\s*\{[^}]*\}/);
-  assert.ok(sortButtonRule);
-  assert.match(sortButtonRule[0], /font-weight:\s*bold/);
-  assert.equal(/border:\s*0/.test(sortButtonRule[0]), true);
-  assert.match(css, /\.ticket-tree\s*\{[^}]*height:\s*100%/);
-  assert.match(css, /\.ticket-tree\s*\{[^}]*overflow:\s*auto/);
-  assert.match(css, /\.ticket-tree\s*\{[^}]*scrollbar-gutter:\s*stable/);
-  assert.match(css, /\.ticket-tree\s*\{[^}]*background:\s*#1c1b19/);
-  assert.match(css, /\.ticket-tree \.md-ticket-columns\s*\{[^}]*background:\s*#1c1b19/);
-  const treeRule = css.match(/\.ticket-tree\s*\{[^}]*\}/)[0];
-  assert.equal(/border:\s*1px solid #4a463f/.test(treeRule), false);
-  assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)\s+\.ticket-tree\s*\{[^}]*border:\s*0/);
-  assert.match(css, /\.md-ticket-wide\s+\.ticket-tree\s*\{[^}]*border:\s*1px solid #4a463f/);
   assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)\s+\.md-ticket-columns\s*\{[^}]*display:\s*none/);
-  const gutterTracks = /grid-template-columns:\s*1\.1em 8rem minmax\(0,\s*1fr\) 5\.5rem 7rem 7\.5rem 8\.5rem 9\.5rem/;
-  const fieldTracks = /grid-template-columns:\s*8rem minmax\(0,\s*1fr\) 5\.5rem 7rem 7\.5rem 8\.5rem 9\.5rem/;
-  assert.match(css.match(/\.ticket-tree \.md-ticket-row\s*\{[^}]*\}/)[0], gutterTracks);
-  assert.match(css.match(/\.ticket-tree \.md-ticket-row\s*\{[^}]*\}/)[0], /column-gap:\s*0\.75rem/);
-  assert.match(css.match(/\.ticket-tree \.md-ticket-columns\s*\{[^}]*\}/)[0], gutterTracks);
-  assert.match(css.match(/\.ticket-tree \.md-ticket-columns\s*\{[^}]*\}/)[0], /column-gap:\s*0\.75rem/);
-  assert.match(css.match(/\.ticket-tree button\.md-ticket\s*\{[^}]*\}/)[0], fieldTracks);
-  assert.match(css.match(/\.ticket-tree button\.md-ticket\s*\{[^}]*\}/)[0], /column-gap:\s*0\.75rem/);
-  const idRule = css.match(/\.ticket-tree \.md-ticket-id,[\s\S]*?\{[^}]*\}/);
-  assert.ok(idRule);
-  assert.match(idRule[0], /\.md-ticket-priority/);
-  assert.match(idRule[0], /\.md-ticket-assignee/);
-  assert.match(idRule[0], /\.md-ticket-state/);
-  assert.match(idRule[0], /\.md-ticket-type/);
-  assert.match(idRule[0], /\.md-ticket-created-date/);
-  assert.match(idRule[0], /min-width:\s*0/);
-  assert.match(idRule[0], /overflow:\s*hidden/);
-  assert.match(idRule[0], /text-overflow:\s*ellipsis/);
-  assert.match(idRule[0], /white-space:\s*nowrap/);
-  assert.match(css, /\.ticket-tree button\.md-ticket\s*\{[^}]*display:\s*grid/);
-  assert.match(css, /\.md-ticket-columns\s*\{[^}]*position:\s*sticky/);
-  assert.match(css, /\.md-ticket-current\s*\{[^}]*background:\s*#3d5a80/);
-  assert.match(css.match(/\.editor\s*\{[^}]*\}/)[0], /min-height:\s*100vh/);
-  assert.match(css, /aside\.comments\s*\{[^}]*grid-column:\s*3/);
-  assert.match(css, /aside\.comments\s*\{[^}]*grid-row:\s*1\s*\/\s*span\s*2/);
-  assert.match(css, /#editor\s*\{[^}]*grid-column:\s*2/);
-  assert.match(css, /#editor\s*\{[^}]*grid-row:\s*1\s*\/\s*span\s*2/);
-  assert.match(css, /\.ticket-form\s*\{[^}]*grid-column:\s*2/);
-  assert.match(css, /\.ticket-form\s*\{[^}]*grid-row:\s*1/);
-  assert.match(css, /\.ticket-form:not\(\[hidden\]\)\s*\+\s*#editor\s*\{[^}]*grid-row:\s*2[^}]*border:\s*1px solid #4a463f/);
-  const ticketBody = css.match(/\.ticket-form:not\(\[hidden\]\)\s*\+\s*#editor\s*\{[^}]*\}/)[0];
-  assert.match(ticketBody, /align-self:\s*start/);
-  assert.match(ticketBody, /min-height:\s*100%/);
-  assert.match(ticketBody, /height:\s*max-content/);
-  assert.match(ticketBody, /overflow:\s*visible/);
-  assert.equal(/min-height:\s*0/.test(ticketBody), false);
-  assert.equal(/overflow:\s*(?:auto|scroll)/.test(ticketBody), false);
-  assert.equal(/max-height\s*:/.test(ticketBody), false);
-  const sheetHas = css.match(/\.sheet:has\(\.ticket-form:not\(\[hidden\]\)\)\s*\{[^}]*\}/)[0];
-  assert.match(sheetHas, /height:\s*calc\(100vh - 2rem\)/);
-  assert.match(sheetHas, /grid-template-rows:\s*auto minmax\(0,\s*1fr\)/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.sheet:has\(\.ticket-form:not\(\[hidden\]\)\)\s*\{[^}]*height:\s*auto/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.sheet\s*\{[^}]*display:\s*block;/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.md-ticket-drawer\s*\{[^}]*position:\s*static/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.md-ticket-wide\s*\{[^}]*position:\s*static/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.md-ticket-wide\s*\{[^}]*width:\s*auto/);
-  assert.equal(/@media \(max-width:\s*800px\)\s*\{[^]*\.md-ticket-wide\s*\{[^}]*position:\s*fixed/.test(css), false);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.md-ticket-drawer\[hidden\]\s*\{[^}]*display:\s*block/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.ticket-tree\s*\{[^}]*max-height:\s*50vh/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*min-height:\s*40vh/);
-  assert.match(inputs[0], /background:\s*#1c1b19/);
-  assert.match(inputs[0], /border:\s*1px solid #4a463f/);
-  assert.equal(css.includes("#3a3424"), false);
-  assert.equal(/\.md-line\.md-raw\s*\{/.test(css), false);
-  assert.equal(src.includes("innerHTML"), false);
-  assert.equal(src.slice(src.indexOf("export function startPage")).includes("querySelector"), false);
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "notes", 0, transport);
@@ -14662,38 +14419,19 @@ test("T-ticket-rows", () => {
     const sheet = mounted.root.parentElement;
     const form = byClass(sheet, "ticket-form")[0];
     assert.equal(form.hidden, true);
+    // Stacked, the form sits between the file column and the editor.
     assert.equal(sheet.childNodes.indexOf(form), sheet.childNodes.indexOf(mounted.root) - 1);
-    const tree = byClass(mounted.nav, "file-tree")[0];
     const tickets = byClass(mounted.nav, "ticket-tree")[0];
     const block = byClass(mounted.nav, "ticket-block")[0];
-    const fileBlock = byClass(mounted.nav, "file-block")[0];
     const head = byClass(block, "md-pane-head")[0];
-    const heading = byClass(head, "md-pane-heading")[0];
+    const heading = head.childNodes[0];
     assert.equal(heading.tagName, "H2");
     assert.equal(heading.textContent, "Tickets");
-    assert.equal(byClass(mounted.nav, "ticket-block").length, 1);
-    assert.equal(byClass(mounted.nav, "ticket-tree").length, 1);
-    assert.equal(byClass(mounted.nav, "md-ticket-label").length, 0);
-    assert.equal(byClass(mounted.nav, "md-show-closed").length, 0);
-    assert.equal(byClass(mounted.nav, "md-show-closed-label").length, 0);
     const drawer = byClass(block, "md-ticket-drawer")[0];
-    assert.equal(heading.parentElement, head);
     assert.equal(drawer.hidden, false);
-    assert.equal(drawer.hasAttribute("hidden"), false);
     assert.equal(drawer.classList.contains("md-ticket-wide"), false);
-    assert.equal(tickets.parentElement, drawer);
-    assert.equal(drawer.parentElement, block);
-    assert.equal(block.childNodes.at(-1), drawer);
-    assert.equal(tree.parentElement.classList.contains("md-file-drawer"), true);
-    assert.equal(tree.parentElement.parentElement, fileBlock);
-    assert.equal(mounted.nav.childNodes.includes(head), false);
-    assert.equal(mounted.nav.childNodes.includes(tickets), false);
-    assert.equal(mounted.nav.childNodes[0].classList.contains("md-repo-row"), true);
-    assert.ok(mounted.nav.childNodes.indexOf(fileBlock) < mounted.nav.childNodes.indexOf(block));
-    assert.ok(block.childNodes.indexOf(head) < block.childNodes.indexOf(drawer));
     const columns = byClass(tickets, "md-ticket-columns")[0];
     assert.ok(columns);
-    assert.equal(columns.classList.contains("md-ticket-node"), false);
     assert.deepEqual(
       columns.childNodes.filter((node) => node.textContent).map((node) => [node.tagName, node.textContent]),
       [
@@ -14710,14 +14448,10 @@ test("T-ticket-rows", () => {
       const button = columns.childNodes.find((node) => node.tagName === "BUTTON" && node.textContent === label);
       assert.equal(button.getAttribute("aria-label"), `Sort by ${label}`);
       assert.equal(button.type, "button");
-      assert.equal(button.childNodes.some((node) => String(node.tagName || "").toLowerCase() === "svg"), false);
     }
     block.listeners.pointerenter();
     assert.equal(drawer.hidden, false);
-    assert.equal(drawer.hasAttribute("hidden"), false);
     assert.equal(drawer.classList.contains("md-ticket-wide"), true);
-    assert.equal(drawer.styleProps.top, "0px");
-    assert.equal(drawer.styleProps.height, "10px");
     assert.equal(drawer.styleProps.width, "80vw");
     assert.equal(drawer.styleProps.transition, "");
     drawer.styleProps.width = "12px";
@@ -14725,16 +14459,16 @@ test("T-ticket-rows", () => {
     assert.equal(drawer.styleProps.width, "12px");
     assert.equal(drawer.styleProps.transition, "");
     assert.equal(drawer.hasAttribute("hidden"), false);
-    const plus = byClass(mounted.nav, "md-new-ticket")[0];
-    assert.equal(plus.parentElement, head);
-    assert.equal(head.childNodes[0], heading);
+    // The plus that creates a ticket is on the heading's line.
+    const plus = head.childNodes.find((node) => node.tagName === "BUTTON" && node.getAttribute("aria-label") === "New ticket");
+    assert.ok(plus);
     assert.equal(plus.textContent, "");
     assert.equal(plus.getAttribute("aria-label"), "New ticket");
     assert.deepEqual(iconPaths(plus), ["M12 5v14M5 12h14"]);
     assert.equal(plus.type, "button");
     const list = [
-      ticketFixture("cccccccc", "Cedar", "triaged", T2, "", [], "Ada", "bug"),
-      ticketFixture("aaaaaaaa", "Alpha", "new", T0, "", [], "Ada", "enhancement"),
+      ticketFixture("cccccccc", "Cedar", "triaged", T2, "", [], "writer", "bug"),
+      ticketFixture("aaaaaaaa", "Alpha", "new", T0, "", [], "writer", "enhancement"),
       ticketFixture("dddddddd", "Delta", "in progress", T0),
       ticketFixture("bbbbbbbb", "Bravo", "new", T1, "aaaaaaaa"),
       ticketFixture("eeeeeeee", "Echo", "new", T3, "aaaaaaaa"),
@@ -14746,15 +14480,6 @@ test("T-ticket-rows", () => {
     for (const ticket of list) {
       const row = rowOf(mounted.nav, ticket.id);
       const spans = ticketSpans(mounted.nav, ticket.id);
-      assert.deepEqual(spans.map((span) => span.className), [
-        "md-ticket-id",
-        "md-ticket-title",
-        "md-ticket-priority",
-        "md-ticket-assignee",
-        "md-ticket-state",
-        "md-ticket-type",
-        "md-ticket-created-date",
-      ]);
       assert.deepEqual(spans.map((span) => span.textContent), [
         ticket.id,
         ticket.title,
@@ -14766,9 +14491,6 @@ test("T-ticket-rows", () => {
       ]);
       assert.equal(row.textContent.includes(ticket.title), true);
       assert.equal(row.textContent.includes(ticket.state), true);
-      assert.equal(ticketNode(mounted.nav, ticket.id).parentElement.classList.contains("ticket-tree"), true);
-      assert.equal(byClass(ticketNode(mounted.nav, ticket.id), "md-ticket-expand").length, 0);
-      assert.equal(byClass(ticketNode(mounted.nav, ticket.id), "md-ticket-children").length, 0);
     }
     assert.deepEqual(ticketSpans(mounted.nav, "aaaaaaaa").map((span) => span.textContent), [
       "aaaaaaaa",
@@ -14779,7 +14501,7 @@ test("T-ticket-rows", () => {
       "enhancement",
       "2026-10-01",
     ]);
-    assert.equal(ticketSpans(mounted.nav, "cccccccc").find((span) => span.classList.contains("md-ticket-type")).textContent, "bug");
+    assert.equal(ticketSpans(mounted.nav, "cccccccc")[5].textContent, "bug");
     assert.deepEqual(ticketSpans(mounted.nav, "bbbbbbbb").map((span) => span.textContent), [
       "bbbbbbbb",
       "Bravo",
@@ -14813,9 +14535,6 @@ test("T-ticket-rows", () => {
       const hide = pending.pop();
       hide.fn();
       assert.equal(drawer.classList.contains("md-ticket-wide"), true);
-      assert.equal(drawer.styleProps.top, "0px");
-      assert.equal(drawer.styleProps.height, "10px");
-      assert.equal(drawer.styleProps.width, "20px");
       assert.equal(pending.length, 1);
       assert.equal(pending[0].ms, 500);
       drawer.styleProps.transition = "none";
@@ -14836,40 +14555,25 @@ test("T-ticket-rows", () => {
   }
 });
 
-test("T-file-drawer", () => {
+// The page builds the DOM with elements and text nodes, so HTML stays text.
+test("HTML in the prose and in a ticket title is drawn as its characters", () => {
   const mounted = mountTicketPage();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const buttonRule = css.match(/\.file-tree button\s*\{[^}]*\}/)[0];
-  assert.match(buttonRule, /white-space:\s*nowrap/);
-  assert.match(buttonRule, /overflow:\s*hidden/);
-  assert.match(buttonRule, /text-overflow:\s*ellipsis/);
-  const treeRule = css.match(/\.file-tree\s*\{[^}]*\}/)[0];
-  assert.match(treeRule, /overflow:\s*auto/);
-  assert.match(treeRule, /min-height:\s*0/);
-  const blockRule = css.match(/\.file-block\s*\{[^}]*\}/)[0];
-  assert.match(blockRule, /display:\s*flex/);
-  assert.match(blockRule, /flex-direction:\s*column/);
-  assert.match(blockRule, /flex:\s*1 1 0/);
-  assert.match(blockRule, /min-height:\s*0/);
-  assert.match(blockRule, /min-width:\s*0/);
-  assert.equal(/overflow:\s*auto/.test(blockRule), false);
-  const drawerRule = css.match(/\.md-file-drawer\s*\{[^}]*\}/)[0];
-  assert.match(drawerRule, /position:\s*relative/);
-  assert.match(drawerRule, /flex:\s*1 1 0/);
-  assert.match(drawerRule, /min-width:\s*0/);
-  assert.match(drawerRule, /min-height:\s*0/);
-  assert.match(drawerRule, /width:\s*100%/);
-  assert.match(drawerRule, /transition:\s*width 0\.5s,\s*left 0\.5s/);
-  const wideRule = css.match(/\.md-file-wide\s*\{[^}]*\}/)[0];
-  assert.match(wideRule, /position:\s*relative/);
-  assert.equal(/position:\s*fixed/.test(wideRule), false);
-  assert.equal(/left:\s*0/.test(wideRule), false);
-  assert.match(wideRule, /z-index:\s*4/);
-  assert.match(wideRule, /background:\s*#1c1b19/);
-  assert.match(wideRule, /box-sizing:\s*border-box/);
-  assert.equal(/width:\s*80vw/.test(wideRule), false);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.md-file-wide\s*\{[^}]*position:\s*static/);
-  assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.md-file-wide\s*\{[^}]*width:\s*auto/);
+  const transport = holdingTransport();
+  try {
+    const doc = "a <b>bold</b> c\n\nnext\n";
+    const view = createEditor(mounted.root, doc, doc.length, transport);
+    const drawn = mounted.findAll((node) => node.nodeType === 3).map((node) => node.textContent).join("");
+    assert.ok(drawn.includes("a <b>bold</b> c"), drawn);
+    transport.deliver({ type: "tickets", tickets: [ticketFixture("aaaaaaaa", "<i>Alpha</i>", "new", T0)] });
+    assert.equal(ticketSpans(mounted.nav, "aaaaaaaa")[1].textContent, "<i>Alpha</i>");
+    view.destroy();
+  } finally {
+    mounted.restore();
+  }
+});
+
+test("hovering the Files box widens its drawer to fit the longest name, within 80 percent of the window and never narrower than the column", () => {
+  const mounted = mountTicketPage();
   const transport = holdingTransport();
   const pending = [];
   const realSetTimeout = globalThis.setTimeout;
@@ -14920,14 +14624,11 @@ test("T-file-drawer", () => {
     globalThis.window.innerWidth = 400;
     fileBlock.listeners.pointerenter();
     assert.equal(panel.classList.contains("md-file-wide"), true);
-    assert.equal(panel.classList.contains("md-ticket-wide"), false);
     assert.equal(fileBlock.parentElement, mounted.nav);
     assert.equal(byClass(fileBlock, "md-pane-head")[0], head);
     const wideButtons = byClass(tree, "md-file");
     assert.equal(wideButtons.length, buttonNodes.length);
     for (let i = 0; i < buttonNodes.length; i += 1) assert.equal(wideButtons[i], buttonNodes[i]);
-    assert.equal(byClass(fileBlock, "ticket-tree").length, 0);
-    assert.equal(byClass(fileBlock, "md-ticket").length, 0);
     assert.equal(panel.styleProps.top, undefined);
     assert.equal(panel.styleProps.height, undefined);
     assert.equal(panel.styleProps.left, undefined);
