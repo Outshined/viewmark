@@ -42,7 +42,7 @@ const APPENDED = [
   "",
 ].join("\n");
 
-test("T-comment-parse", () => {
+test("notes split on :: lines, a reply gets the next note id and its author line, and only the author of a note with an author line may revise it", () => {
   const plain = parseCommentNotes("hi\n::\nmore");
   assert.deepEqual(plain.map((note) => note.id), [0, 1]);
   assert.equal(formatCommentNotes(plain), ":: 0\nhi\n:: 1\nmore");
@@ -1004,10 +1004,10 @@ function roundTrip(before, after) {
   assert.equal(undoChanges(after.doc, after.changes), before);
 }
 
-// Ticket jhd65qg4. The marked text and both markers are gone, so the thread
+// The marked text and both markers are gone, so the thread
 // goes the way comment delete does, including the blank line in front of the
 // fence. Lifting only the markers leaves the words, and that thread stays.
-test("jhd65qg4 removing a comment's text and markers deletes the thread", () => {
+test("removing a comment's text and markers deletes the thread", () => {
   const fence = "\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Writer\nNote.\n```\n";
   const doc = `See {c1}this{/c1} now.${fence}`;
   const open = doc.indexOf("{c1}");
