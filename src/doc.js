@@ -391,7 +391,7 @@ function continuedHead(text, line) {
 
 // Shift+Enter writes a backslash and a newline. The newline already between
 // two lines of one block stays; only the backslash is added. A new quote line
-// that would otherwise be empty starts with "> ", or the quote would end.
+// starts with "> ".
 function shiftInsert(text, at) {
   // A caret on the LF of a CRLF writes in front of the pair.
   let point = at;
@@ -403,8 +403,7 @@ function shiftInsert(text, at) {
     const nlLen = text[point] === "\r" ? 2 : 1;
     return { text: "\\", caret: point + 1 + nlLen + continuedHead(text, line), ...moved };
   }
-  const contentEnd = line.newline && line.end > line.start && text[line.end - 1] === "\r" ? line.end - 1 : line.end;
-  const prefix = inQuoteLine(text, line) && text.slice(point, contentEnd) === "" ? "> " : "";
+  const prefix = inQuoteLine(text, line) ? "> " : "";
   return { text: `\\\n${prefix}`, ...moved };
 }
 

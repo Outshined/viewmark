@@ -6984,7 +6984,7 @@ test("shift enter rests after a continuation marker", () => {
     ["> alpha\nbeta‸\n> gamma\n", "> alpha\nbeta\\\n> ‸gamma\n"],
     ["- alpha\n  beta‸\n  gamma\n", "- alpha\n  beta\\\n  ‸gamma\n"],
     ["- alpha‸\n    beta\n", "- alpha\\\n  ‸  beta\n"],
-    ["> al‸pha\n> beta\n", "> al\\\n‸pha\n> beta\n"],
+    ["> al‸pha\n> beta\n", "> al\\\n> ‸pha\n> beta\n"],
     ["- al‸pha\n  beta\n", "- al\\\n‸pha\n  beta\n"],
     ["> alpha‸\n> beta\n> gamma\n", "> alpha\\\n> ‸beta\n> gamma\n"],
   ];
