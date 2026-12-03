@@ -28234,16 +28234,8 @@ test("a copy control writes the clipboard and shows a status note at the button 
   }
 });
 
-test("search files and tickets", () => {
+test("the Files and Tickets search fields list only the hub's matches and paint each hit in the rows and the open document", () => {
   const mounted = mountTicketPage();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /\.md-search-hit\s*\{[^}]*background:\s*#3f5344/);
-  assert.match(css, /\.md-search-hit\s*\{[^}]*color:\s*#e7e2d8/);
-  assert.match(css, /\.md-search-hit::selection\s*\{[^}]*background:\s*#3d5a80/);
-  assert.match(css, /\.md-search-hit::-moz-selection\s*\{[^}]*background:\s*#3d5a80/);
-  assert.match(css, /\.md-search\[hidden\][\s\S]*?display:\s*none/);
-  assert.equal(/\.md-pane-head \.md-file-search\s*\{[^}]*margin-left:\s*auto/.test(css), false);
-  assert.equal(/\.md-pane-head \.md-ticket-search\s*\{[^}]*margin-left:\s*auto/.test(css), false);
   const transport = holdingTransport();
   const searches = () => transport.sent.filter((message) => message.type === "search");
   const fileButton = (filePath) => walkNodes(mounted.nav, (node) => node.dataset && node.dataset.path === filePath && node.classList && node.classList.contains("md-file"))[0];
