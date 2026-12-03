@@ -259,13 +259,7 @@ test("spaces typed into a hard-break tail stay drawn up to the caret", () => {
 test("typing a space into a hard-break tail draws that space and leaves the caret after it", () => {
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   const mounted = mountEditor();
-  const press = (data) => {
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data,
-      preventDefault() {},
-    });
-  };
+  const press = (data) => input(mounted, "insertText", data);
   const textOf = (needle) => mounted.findAll((node) => node.nodeType === 3 && typeof node.textContent === "string" && node.textContent.includes(needle)).map((node) => node.textContent);
   try {
     const doc = "# Notes\n\nalpha beta  \n";
@@ -296,12 +290,12 @@ test("typing a space into a hard-break tail draws that space and leaves the care
     press(" ");
     press(" ");
     press("w");
-    mounted.listeners.beforeinput({ inputType: "deleteContentBackward", preventDefault() {} });
+    input(mounted, "deleteContentBackward");
     const kept = typed.getState();
     assert.equal(kept.doc, "Before.\n\nhello.  \n\nAfter.\n");
     assert.equal(kept.cursor, "Before.\n\nhello.  ".length);
     assert.deepEqual(textOf("hello"), ["hello.  "]);
-    mounted.listeners.beforeinput({ inputType: "deleteContentBackward", preventDefault() {} });
+    input(mounted, "deleteContentBackward");
     assert.equal(typed.getState().doc, "Before.\n\nhello. \n\nAfter.\n");
     assert.equal(typed.getState().cursor, "Before.\n\nhello. ".length);
     assert.deepEqual(textOf("hello"), ["hello. "]);
@@ -335,13 +329,7 @@ test("wrapped paragraph maps the joining space and edits at that newline", () =>
       },
     });
   };
-  const press = (inputType, data) => {
-    mounted.listeners.beforeinput({
-      inputType,
-      data,
-      preventDefault() {},
-    });
-  };
+  const press = (inputType, data) => input(mounted, inputType, data);
   try {
     for (const cursor of [0, 5, 6]) {
       const view = createEditor(mounted.root, doc, cursor);
@@ -1204,13 +1192,7 @@ test("quoted paragraph maps the joining space and keeps the source", () => {
       },
     });
   };
-  const press = (inputType, data) => {
-    mounted.listeners.beforeinput({
-      inputType,
-      data,
-      preventDefault() {},
-    });
-  };
+  const press = (inputType, data) => input(mounted, inputType, data);
   try {
     for (const cursor of [0, 4, 5]) {
       const view = createEditor(mounted.root, doc, cursor);
@@ -1704,13 +1686,7 @@ test("list item maps the joining space and keeps the source", () => {
       },
     });
   };
-  const press = (inputType, data) => {
-    mounted.listeners.beforeinput({
-      inputType,
-      data,
-      preventDefault() {},
-    });
-  };
+  const press = (inputType, data) => input(mounted, inputType, data);
   try {
     for (const cursor of [0, 7, 8]) {
       const view = createEditor(mounted.root, doc, cursor);
@@ -3598,7 +3574,7 @@ test("CK.hr.1", () => {
     const glyph = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "---")[0];
     assert.ok(glyph);
     assert.equal(mapOffset(glyph, 0), 3);
-    mounted.listeners.beforeinput({ inputType: "insertText", data: "Q", preventDefault() {} });
+    input(mounted, "insertText", "Q");
     assert.equal(view.getState().doc, "x\n\nQ---\n");
     view.destroy();
 
@@ -3625,7 +3601,7 @@ test("TY.hr.1", () => {
     const glyph = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "---")[0];
     assert.ok(glyph);
     assert.equal(mapOffset(glyph, 0), 5);
-    mounted.listeners.beforeinput({ inputType: "insertText", data: "x", preventDefault() {} });
+    input(mounted, "insertText", "x");
     assert.equal(view.getState().doc, "one\n\nx---\n");
     view.destroy();
   } finally {
@@ -3723,7 +3699,7 @@ test("BG.p-end", () => {
     assert.equal(gap.getState().cursor, blank);
     assert.equal(gap.getState().anchor, blank);
     assert.equal(editorLines(mounted).some((node) => node.classList.contains("md-caret-row")), false);
-    mounted.listeners.beforeinput({ inputType: "deleteContentBackward", preventDefault() {} });
+    input(mounted, "deleteContentBackward");
     assert.equal(gap.getState().doc, "one\n");
     assert.equal(gap.getState().cursor, 3);
     gap.destroy();
@@ -3743,7 +3719,7 @@ test("BG.p-end", () => {
     assert.equal(pastEdge.getState().cursor, blank);
     assert.equal(pastEdge.getState().anchor, blank);
     assert.equal(editorLines(mounted).some((node) => node.classList.contains("md-caret-row")), false);
-    mounted.listeners.beforeinput({ inputType: "deleteContentBackward", preventDefault() {} });
+    input(mounted, "deleteContentBackward");
     assert.equal(pastEdge.getState().doc, "one\n");
     assert.equal(pastEdge.getState().cursor, 3);
     pastEdge.destroy();
@@ -3800,7 +3776,7 @@ test("EN.tb.2 UR.9", () => {
     assert.equal(gap.getState().cursor, blank);
     assert.equal(gap.getState().anchor, blank);
     assert.equal(editorLines(mounted).some((node) => node.dataset && node.dataset.start === String(doc.length)), false);
-    mounted.listeners.beforeinput({ inputType: "insertText", data: "|", preventDefault() {} });
+    input(mounted, "insertText", "|");
     assert.equal(gap.getState().doc, "| a |\n| --- |\n| 1 |\n|\n");
     gap.destroy();
 
@@ -3808,7 +3784,7 @@ test("EN.tb.2 UR.9", () => {
     assert.equal(pastEdge.getState().cursor, blank);
     assert.equal(pastEdge.getState().anchor, blank);
     assert.equal(editorLines(mounted).some((node) => node.dataset && node.dataset.start === String(doc.length)), false);
-    mounted.listeners.beforeinput({ inputType: "insertText", data: "|", preventDefault() {} });
+    input(mounted, "insertText", "|");
     assert.equal(pastEdge.getState().doc, "| a |\n| --- |\n| 1 |\n|\n");
     pastEdge.destroy();
 
@@ -6097,12 +6073,7 @@ function mountEditor(options = {}) {
 test("backspace at the visual start of a line joins it upward", () => {
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-  const press = () => {
-    mounted.listeners.beforeinput({
-      inputType: "deleteContentBackward",
-      preventDefault() {},
-    });
-  };
+  const press = () => input(mounted, "deleteContentBackward");
   const caret = (node, offset) => {
     globalThis.window.getSelection = () => ({
       rangeCount: 1,
@@ -6195,12 +6166,7 @@ test("backspace at the visual start of a line joins it upward", () => {
 test("backspace at the visual start of a rendered list or quote removes the marker", () => {
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-  const press = () => {
-    mounted.listeners.beforeinput({
-      inputType: "deleteContentBackward",
-      preventDefault() {},
-    });
-  };
+  const press = () => input(mounted, "deleteContentBackward");
   const caret = (node, offset) => {
     globalThis.window.getSelection = () => ({
       rangeCount: 1,
@@ -6309,13 +6275,7 @@ test("a click on a list or quote marker lands after it", () => {
 
 test("enter on a list item continues that item", () => {
   const mounted = mountEditor();
-  const press = (inputType, data) => {
-    mounted.listeners.beforeinput({
-      inputType,
-      data,
-      preventDefault() {},
-    });
-  };
+  const press = (inputType, data) => input(mounted, inputType, data);
   const enter = (doc, cursor, inputType = "insertParagraph") => {
     const view = createEditor(mounted.root, doc, cursor);
     press(inputType);
@@ -6409,12 +6369,7 @@ test("enter on a list item continues that item", () => {
 
 test("enter on an empty list item leaves the list", () => {
   const mounted = mountEditor();
-  const press = (inputType = "insertParagraph") => {
-    mounted.listeners.beforeinput({
-      inputType,
-      preventDefault() {},
-    });
-  };
+  const press = (inputType = "insertParagraph") => input(mounted, inputType);
   const show = (state) => state.doc.slice(0, state.cursor) + "‸" + state.doc.slice(state.cursor);
   const enter = (marked, inputType) => {
     const at = marked.indexOf("‸");
@@ -6460,13 +6415,7 @@ test("enter on an empty list item leaves the list", () => {
 
 test("unxhe3dc enter before a list marker", () => {
   const mounted = mountEditor();
-  const press = (inputType, data) => {
-    mounted.listeners.beforeinput({
-      inputType,
-      data,
-      preventDefault() {},
-    });
-  };
+  const press = (inputType, data) => input(mounted, inputType, data);
   const enter = (doc, cursor) => {
     const view = createEditor(mounted.root, doc, cursor);
     press("insertParagraph");
@@ -6591,12 +6540,7 @@ test("enter continues a quote, and an empty quote line leaves it", () => {
 
 test("enter at the end of a line inserts a blank line below the caret", () => {
   const mounted = mountEditor();
-  const press = (inputType) => {
-    mounted.listeners.beforeinput({
-      inputType,
-      preventDefault() {},
-    });
-  };
+  const press = (inputType) => input(mounted, inputType);
   const lockReaches = (sent, offset) => sent.some((message) => {
     if (message.type !== "lock") return false;
     const lo = Math.min(message.anchor, message.cursor);
@@ -6679,12 +6623,7 @@ test("enter at the end of a line inserts a blank line below the caret", () => {
 
 test("SE.p.1", () => {
   const mounted = mountEditor();
-  const press = () => {
-    mounted.listeners.beforeinput({
-      inputType: "insertLineBreak",
-      preventDefault() {},
-    });
-  };
+  const press = () => input(mounted, "insertLineBreak");
   const run = (marked) => {
     const at = marked.indexOf("‸");
     const doc = marked.replace("‸", "");
@@ -6717,12 +6656,7 @@ test("SE.p.1", () => {
 
 test("SE.li.1", () => {
   const mounted = mountEditor();
-  const press = () => {
-    mounted.listeners.beforeinput({
-      inputType: "insertLineBreak",
-      preventDefault() {},
-    });
-  };
+  const press = () => input(mounted, "insertLineBreak");
   try {
     const view = createEditor(mounted.root, "- alpha\n", 7);
     press();
@@ -6914,12 +6848,7 @@ test("EN.fu.1 the caret row sits on the fence", () => {
 
 test("SE.q.1", () => {
   const mounted = mountEditor();
-  const press = () => {
-    mounted.listeners.beforeinput({
-      inputType: "insertLineBreak",
-      preventDefault() {},
-    });
-  };
+  const press = () => input(mounted, "insertLineBreak");
   try {
     const view = createEditor(mounted.root, "> alpha\n", 7);
     press();
@@ -6938,10 +6867,7 @@ function shiftMarked(mounted, marked) {
   const at = marked.indexOf("‸");
   const doc = marked.replace("‸", "");
   const view = createEditor(mounted.root, doc, at);
-  mounted.listeners.beforeinput({
-    inputType: "insertLineBreak",
-    preventDefault() {},
-  });
+  input(mounted, "insertLineBreak");
   const state = view.getState();
   view.destroy();
   return {
@@ -7028,12 +6954,7 @@ test("shift enter rests after a continuation marker", () => {
 
 test("SE.h.1", () => {
   const mounted = mountEditor();
-  const press = () => {
-    mounted.listeners.beforeinput({
-      inputType: "insertLineBreak",
-      preventDefault() {},
-    });
-  };
+  const press = () => input(mounted, "insertLineBreak");
   try {
     const view = createEditor(mounted.root, "# Title\n", 7);
     press();
@@ -7048,12 +6969,7 @@ test("SE.h.1", () => {
 
 test("SE.fc.1", () => {
   const mounted = mountEditor();
-  const press = () => {
-    mounted.listeners.beforeinput({
-      inputType: "insertLineBreak",
-      preventDefault() {},
-    });
-  };
+  const press = () => input(mounted, "insertLineBreak");
   try {
     const doc = "```js\nlet x\n```\n";
     const view = createEditor(mounted.root, doc, "```js\nlet ".length);
