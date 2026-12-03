@@ -12332,7 +12332,7 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
       if (start === end) {
         // An empty line has no word, so this is Backspace or Delete. Taking the
         // neighboring word would delete different bytes.
-        if (type === "deleteWordForward" && state.cursor === 0) emitEdit({ op: "delete" });
+        if (type === "deleteWordForward") emitEdit({ op: "delete" });
         else emitEdit({ op: "backspace" });
         return;
       }

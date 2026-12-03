@@ -7700,11 +7700,13 @@ test("delete on an empty line removes that line", () => {
   }
 });
 
-test("word delete on an empty line removes that line", () => {
+// R50: on an empty line Ctrl+Backspace is Backspace, and Ctrl+Delete mirrors it,
+// so it is Delete (R40): the line goes and the caret stays before the next line.
+test("word delete on an empty line is Backspace backward and Delete forward", () => {
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   const press = (inputType) => {
-    mounted.listeners.beforeinput({ inputType, preventDefault() {} });
+    input(mounted, inputType);
   };
   const caret = (node, offset) => {
     globalThis.window.getSelection = () => ({
@@ -7752,7 +7754,8 @@ test("word delete on an empty line removes that line", () => {
     caret(emptyBr("4"), 0);
     press("deleteWordForward");
     const forwardEdit = forward.sent.find((message) => message.type === "edit");
-    assert.equal(forwardEdit.op, "backspace");
+    assert.equal(forwardEdit.op, "delete");
+    assert.equal(forwardEdit.anchor, 4);
     assert.equal(forwardEdit.cursor, 4);
     forwardHeld.destroy();
 
@@ -7767,7 +7770,7 @@ test("word delete on an empty line removes that line", () => {
     caret(emptyBr("4"), 0);
     press("deleteWordForward");
     assert.equal(appliedForward.getState().doc, "one\ntwo\n");
-    assert.equal(appliedForward.getState().cursor, 3);
+    assert.equal(appliedForward.getState().cursor, 4);
     appliedForward.destroy();
 
     const leading = holdingTransport();
