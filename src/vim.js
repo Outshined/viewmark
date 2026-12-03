@@ -953,12 +953,15 @@ function findChar(doc, cursor, ch, forward, till, count, repeat) {
   return land;
 }
 
+// % starts from the glyph the block covers, then the first bracket after it.
+// A caret on a line break or at the end covers the glyph before it.
 function matchBracket(doc, cursor) {
   const open = { "(": ")", "[": "]", "{": "}" };
   const close = { ")": "(", "]": "[", "}": "{" };
   let pos = null;
-  if (cursor > 0 && (open[doc[cursor - 1]] || close[doc[cursor - 1]])) pos = cursor - 1;
-  else if (cursor < doc.length && (open[doc[cursor]] || close[doc[cursor]])) pos = cursor;
+  const covered = cursor < doc.length && doc[cursor] !== "\n" && doc[cursor] !== "\r";
+  if (cursor < doc.length && (open[doc[cursor]] || close[doc[cursor]])) pos = cursor;
+  else if (!covered && cursor > 0 && (open[doc[cursor - 1]] || close[doc[cursor - 1]])) pos = cursor - 1;
   else {
     for (let i = cursor; i < doc.length; i += 1) {
       if (open[doc[i]] || close[doc[i]]) {
@@ -1152,7 +1155,7 @@ function runMotion(id, spec) {
     return { kind: "caret", cursor: at, column: null, linewise: false, inclusive: true, past: false, word: true };
   }
   if (id === "%" ) {
-    const found = matchBracket(doc, cursor);
+    const found = matchBracket(doc, visualMode(spec.vim) ? visualBlockOffset(doc, anchor, cursor, spec.vim.mode) : cursor);
     if (!found) return { kind: "caret", cursor, column: null, linewise: false, inclusive: true, past: false, word: false, moved: false };
     let at = found.offset;
     if (markerChar(doc, at)) at = hiddenEdge(doc, at, found.forward ? 1 : -1, raw);
@@ -1163,12 +1166,14 @@ function runMotion(id, spec) {
     const at = moveSection(doc, cursor, id === "}" ? 1 : -1, count, raw);
     return { kind: "caret", cursor: at, column: null, linewise: true, inclusive: false, past: false, word: false };
   }
+  // A find that runs forward is inclusive and one that runs backward is not,
+  // whichever of f, t, F, T, ;, or , moved it.
   if (id === ";" || id === ",") {
     if (!find) return { kind: "stay" };
     const forward = id === ";" ? find.forward : !find.forward;
     const at = findChar(doc, cursor, find.ch, forward, find.till, count, true);
     if (at == null) return { kind: "stay" };
-    return { kind: "caret", cursor: at, column: null, linewise: false, inclusive: !find.till, past: false, word: false, find, till: find.till === true };
+    return { kind: "caret", cursor: at, column: null, linewise: false, inclusive: forward, past: false, word: false, find, till: find.till === true };
   }
   if (id === "f" || id === "F" || id === "t" || id === "T") {
     const forward = id === "f" || id === "t";
@@ -1176,7 +1181,7 @@ function runMotion(id, spec) {
     const at = findChar(doc, cursor, spec.ch, forward, till, count, false);
     const found = { ch: spec.ch, forward, till };
     if (at == null) return { kind: "stay", find: found };
-    return { kind: "caret", cursor: at, column: null, linewise: false, inclusive: !till, past: false, word: false, find: found, till };
+    return { kind: "caret", cursor: at, column: null, linewise: false, inclusive: forward, past: false, word: false, find: found, till };
   }
   return { kind: "stay", anchor };
 }
@@ -1256,19 +1261,16 @@ function limitWord(doc, origin, motion, raw) {
   return { ...motion, cursor: limit };
 }
 
-// A forward inclusive motion takes the character the caret lands before.
-// t and T do not. Backward, that character is the low end.
+// An inclusive motion takes the character at its high end, in either
+// direction: forward that is where it lands, backward it is the caret's own
+// character. A t that finds its target next to the caret has not moved, and
+// still takes that character.
 function charRange(doc, origin, motion) {
   const forward = motion.cursor >= origin;
-  let from = forward ? origin : motion.cursor;
+  const from = forward ? origin : motion.cursor;
   let to = forward ? motion.cursor : origin;
-  if (forward && motion.inclusive && !motion.past && to < doc.length) {
-    if (motion.cursor > origin || motion.cover) to += unitLen(doc, to);
-  }
-  if (!forward && motion.till) {
-    const next = from + unitLen(doc, from);
-    if (next >= to) return { from: origin, to: origin };
-    from = next;
+  if (motion.inclusive && !motion.past && to < doc.length) {
+    if (motion.cursor !== origin || motion.cover || motion.till) to += unitLen(doc, to);
   }
   return { from, to };
 }
@@ -2047,8 +2049,9 @@ function dispatchResolved(vim, doc, anchor, cursor, raw, layout, id, extra) {
   return runAction(vim, doc, anchor, cursor, raw, layout, id);
 }
 
-function repeatedLine(vim, doc, cursor, raw, operator) {
-  const range = countedLines(doc, cursor, repeatOf(vim), indentOp(operator) ? true : raw);
+// source counts source lines in either view, as :delete and :yank do.
+function repeatedLine(vim, doc, cursor, raw, operator, source = false) {
+  const range = countedLines(doc, cursor, repeatOf(vim), indentOp(operator) || source ? true : raw);
   if (caseOp(operator)) return spliceCase(vim, doc, range.from, range.to, operator);
   if (indentOp(operator)) return applyIndent(vim, doc, range.from, range.to, operator);
   let to = range.to;
@@ -2441,22 +2444,32 @@ function joinLines(vim, doc, anchor, cursor, raw, glue) {
 const SEARCH_LIMIT = 1000;
 export const VIM_SEARCH_LIMIT = SEARCH_LIMIT;
 
-// Spaces separate the run, the same way wordStop does, so a comma stays on it.
+// The word under the caret is the word w moves by: a run of letters, digits,
+// and underscores, or a run of other characters that are not spaces. So a
+// comma after a word is not part of it.
+function sameRun(ch, kind) {
+  return ch !== undefined && !/\s/.test(ch) && keywordChar(ch) === kind;
+}
+
 function runUnder(doc, cursor) {
   if (cursor < 0 || cursor >= doc.length) return null;
   if (/\s/.test(doc[cursor])) return null;
+  const kind = keywordChar(doc[cursor]);
   let start = cursor;
-  while (start > 0 && !/\s/.test(doc[start - 1])) start -= 1;
+  while (start > 0 && sameRun(doc[start - 1], kind)) start -= 1;
   let end = cursor + 1;
-  while (end < doc.length && !/\s/.test(doc[end])) end += 1;
+  while (end < doc.length && sameRun(doc[end], kind)) end += 1;
   if (start >= end) return null;
   return { start, end, text: doc.slice(start, end) };
 }
 
+// A whole word is not part of a longer run of the same kind.
 function wholeRun(doc, at, length) {
-  if (at > 0 && !/\s/.test(doc[at - 1])) return false;
+  const first = doc[at];
+  const last = doc[at + length - 1];
+  if (at > 0 && sameRun(doc[at - 1], keywordChar(first))) return false;
   const after = at + length;
-  if (after < doc.length && !/\s/.test(doc[after])) return false;
+  if (after < doc.length && sameRun(doc[after], keywordChar(last))) return false;
   return true;
 }
 
@@ -2743,13 +2756,13 @@ function submitEx(vim, doc, cursor, raw, line) {
   if (matchesEx(name, "delete", "d") && rest === "") {
     if (range === "%") return deleteAll(vim, doc);
     if (range) return exIdle(vim);
-    return repeatedLine(clearInput(vim), doc, cursor, raw, "d");
+    return repeatedLine(clearInput(vim), doc, cursor, raw, "d", true);
   }
   if (matchesEx(name, "join", "j") && rest === "" && range === "") {
     return joinLines(clearInput(vim), doc, cursor, cursor, raw, true);
   }
   if (matchesEx(name, "yank", "y") && rest === "" && range === "") {
-    return repeatedLine(clearInput(vim), doc, cursor, raw, "y");
+    return repeatedLine(clearInput(vim), doc, cursor, raw, "y", true);
   }
   if (matchesEx(name, "undo", "u") && rest === "" && range === "") return exHistory(vim, "undo");
   if (matchesEx(name, "redo", "red") && rest === "" && range === "") return exHistory(vim, "redo");
@@ -2834,8 +2847,9 @@ function cutPlainGlyph(vim, prior, doc, cursor) {
 
 function runAction(vim, doc, anchor, cursor, raw, layout, id) {
   if (id === "D" || id === "C") {
+    // Stock vim: in either visual mode, D and C act on the highlighted lines.
     if (vim.mode === "visual" || vim.mode === "visual-line") {
-      return operateVisual(vim, doc, anchor, cursor, raw, id === "C" ? "c" : "d");
+      return operateVisual({ ...vim, mode: "visual-line" }, doc, anchor, cursor, raw, id === "C" ? "c" : "d");
     }
     const motion = runMotion("$", {
       doc,
@@ -3150,6 +3164,7 @@ function commandFromKey(key) {
   if (k === "g" || k === "z" || k === "f" || k === "F" || k === "t" || k === "T" || k === '"' || k === "]" || k === "[") {
     return { kind: "prefix", id: k };
   }
+  if (MACRO_MARK_KEYS.has(k)) return { kind: "prefix", id: k };
   return { kind: "none" };
 }
 
@@ -3168,6 +3183,15 @@ function finishQuote(vim, doc, anchor, cursor, key) {
     next.input = emptyInput();
     return pack("full", true, next, null);
   }
+  return pack("none", true, clearInput(vim), null);
+}
+
+// There are no macros and no marks. q, @, m, ', and ` still take the register
+// or mark name that follows, so that key is not a command of its own.
+const MACRO_MARK_KEYS = new Set(["q", "@", "m", "'", "`"]);
+
+function finishMacroMark(vim, doc, anchor, cursor, key) {
+  if (isEscape(key)) return doEscape(vim, doc, anchor, cursor);
   return pack("none", true, clearInput(vim), null);
 }
 
@@ -3308,7 +3332,19 @@ function finishBracket(vim, doc, anchor, cursor, raw, key) {
 
 // aw takes the spaces after the word. A word with none, as at the end of a line,
 // takes the spaces before it instead. The range starts at the word, not the caret.
+function isBlank(ch) {
+  return ch === " " || ch === "\t";
+}
+
+// On blanks, iw is that run of blanks, as in stock vim.
 function wordObject(doc, cursor, around) {
+  if (!around && isBlank(doc[cursor])) {
+    let from = cursor;
+    while (from > 0 && isBlank(doc[from - 1])) from -= 1;
+    let to = cursor;
+    while (to < doc.length && isBlank(doc[to])) to += 1;
+    return { from, to };
+  }
   const runs = editWords(doc);
   let word = null;
   for (const item of runs) {
@@ -3345,6 +3381,17 @@ function wordObject(doc, cursor, around) {
   return { from: lead, to };
 }
 
+// a", a', and a` also take the blanks after the closing mark, or the blanks
+// before the opening one when none follow, as stock vim does.
+function withBlanks(doc, line, from, to) {
+  let end = to;
+  while (end < line.end && (doc[end] === " " || doc[end] === "\t")) end += 1;
+  if (end > to) return { from, to: end };
+  let start = from;
+  while (start > line.start && (doc[start - 1] === " " || doc[start - 1] === "\t")) start -= 1;
+  return { from: start, to };
+}
+
 // A quote that does not close on this source line is not the object.
 function quoteObject(doc, cursor, quote, around) {
   const line = sourceLine(doc, cursor);
@@ -3356,7 +3403,7 @@ function quoteObject(doc, cursor, quote, around) {
       continue;
     }
     if (cursor >= open && cursor <= i) {
-      return around ? { from: open, to: i + 1 } : { from: open + 1, to: i };
+      return around ? withBlanks(doc, line, open, i + 1) : { from: open + 1, to: i };
     }
     open = -1;
   }
@@ -3368,7 +3415,7 @@ function codeObject(doc, cursor, around) {
   const span = codeSpanAt(line.text, cursor - line.start);
   if (!span) return null;
   const base = line.start;
-  if (around) return { from: base + span.open, to: base + span.close + 1 };
+  if (around) return withBlanks(doc, line, base + span.open, base + span.close + 1);
   return { from: base + span.start, to: base + span.end };
 }
 
@@ -3613,6 +3660,9 @@ function refuseCross(prior, doc, cursor, raw, result) {
 
 function startPrefix(vim, key) {
   if (key === '"' && vim.input.operator) return pack("none", true, clearInput(vim), null);
+  // Stock vim reads a register or a mark after q, @, and m only when no
+  // operator waits. ' and ` are motions, so they read their mark either way.
+  if ((key === "q" || key === "@" || key === "m") && vim.input.operator) return pack("none", true, clearInput(vim), null);
   if (key === "i" || key === "a") {
     if (vim.input.operator || vim.mode === "visual" || vim.mode === "visual-line") {
       const next = { ...vim, input: { ...vim.input, keyBuffer: key } };
@@ -3651,6 +3701,7 @@ function vimKeyRun(input) {
   }
   if (vim.input.keyBuffer === "r") return finishReplace(vim, doc, anchor, cursor, raw, key);
   if (vim.input.keyBuffer === '"') return finishQuote(vim, doc, anchor, cursor, key);
+  if (MACRO_MARK_KEYS.has(vim.input.keyBuffer)) return finishMacroMark(vim, doc, anchor, cursor, key);
   if (vim.input.keyBuffer === "g") return finishG(vim, doc, anchor, cursor, raw, layout, key);
   if (vim.input.keyBuffer === "z") return finishZ(vim, doc, anchor, cursor, raw, layout, key);
   if (vim.input.keyBuffer === "]" || vim.input.keyBuffer === "[") return finishBracket(vim, doc, anchor, cursor, raw, key);
