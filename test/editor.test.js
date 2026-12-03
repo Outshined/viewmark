@@ -3182,9 +3182,9 @@ test("BS.pad.2", () => {
   assert.equal(slash.cursor, 3);
   assert.equal(slash.anchor, 3);
   const kept = backspace(createState("red \n\nblue\n", 6));
-  assert.equal(kept.doc, "red blue\n");
-  assert.equal(kept.cursor, 4);
-  assert.equal(kept.anchor, 4);
+  assert.equal(kept.doc, "redblue\n");
+  assert.equal(kept.cursor, 3);
+  assert.equal(kept.anchor, 3);
   const onBlank = backspace(createState("red  \n\ntwo\n", 6));
   assert.equal(onBlank.doc, "red  \ntwo\n");
   assert.equal(onBlank.cursor, 3);
@@ -3247,9 +3247,9 @@ test("DL.pad.2", () => {
   assert.equal(slash.cursor, 3);
   assert.equal(slash.anchor, 3);
   const kept = deleteForward(createState("red \n\nblue\n", 4));
-  assert.equal(kept.doc, "red blue\n");
-  assert.equal(kept.cursor, 4);
-  assert.equal(kept.anchor, 4);
+  assert.equal(kept.doc, "redblue\n");
+  assert.equal(kept.cursor, 3);
+  assert.equal(kept.anchor, 3);
 });
 
 function enterAt(doc, cursor) {

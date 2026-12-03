@@ -6668,10 +6668,12 @@ function paragraphBeforeBlank(doc, offset) {
   return para;
 }
 
-// Where the paragraph's visible text ends. A hidden hard break is not text.
+// Where the paragraph's visible text ends. A hidden hard break is not text,
+// and neither is a space at the end of the paragraph.
 function joinFrom(doc, para) {
   const cr = para.end > para.start && doc[para.end - 1] === "\r" ? 1 : 0;
-  return para.end - cr - hardHideCount(para.text);
+  const hide = hardHideCount(para.text) || para.text.length - para.text.replace(/ +$/, "").length;
+  return para.end - cr - hide;
 }
 
 // One blank line is padding between two paragraphs. Backspace at the start of
