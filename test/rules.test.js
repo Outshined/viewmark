@@ -205,6 +205,7 @@ rule("A typed character goes in at the caret, and the caret follows it. A select
   ["he‸llo\n\n", { type: "X" }, "heX‸llo\n\n"],
   ["- a\n‸# Next\n", { type: "Q" }, "- a\nQ‸# Next\n"],
   ["```js\nlet x‸", { type: "y" }, "```js\nlet xy‸", "EN.fu.1"],
+  ["```js\nlet x‸", { type: "\n" }, "```js\nlet x\n‸", "EN.fu.1"],
 ]);
 
 rule("The first character typed on an empty line directly under a paragraph, an item, or a quote, or at the start of a rule or a fence directly under one, starts its own block: a character, or a paste that does not already start with a newline, writes one newline first (R11, D2)", [
@@ -375,6 +376,7 @@ rule("Enter with a selection deletes the selection first (R29)", [
 
 rule("On an empty line, Backspace removes the line, and the caret goes to the end of the line above, before its hidden trailing markers. At the start of the file it does nothing (R30, D16, D17)", [
   ["one\n‸\ntwo\n", "Backspace", "one‸\ntwo\n"],
+  ["one\n‸\ntwo", "Backspace", "one‸\ntwo"],
   ["Title\n‸\n", "Backspace", "Title‸\n"],
   ["‸\nBody", "Backspace", "‸\nBody"],
   ["red  \n‸\ntwo\n", "Backspace", "red‸  \ntwo\n", "BG.hbe-p"],
@@ -407,6 +409,7 @@ rule("Otherwise Backspace deletes the one character before the caret. A newline 
 rule("Backspace of the only character on a line that a newline joins leaves the newline as a space (R31)", [
   ["hello\nw‸\n", "Backspace", "hello ‸\n"],
   ["hello\nw‸\n", ["Backspace", { type: "x" }], "hello x‸\n"],
+  ["hello\nw‸", "Backspace", "hello ‸"],
   ["hello\nw‸", ["Backspace", { type: "x" }], "hello x‸"],
   ["alpha\nbeta\nw‸\n", "Backspace", "alpha\nbeta ‸\n"],
   ["hello\nw‸\n\nnext\n", "Backspace", "hello ‸\n\nnext\n"],
@@ -419,9 +422,21 @@ rule("Backspace of the only character on a line that a newline joins leaves the 
 
 rule("After spaces typed at the end of a line, the caret stays after them, and Backspace deletes one character at a time (R31, D17)", [
   ["Before.\n\nhello‸\n\nAfter.\n", [{ type: "." }, { type: " " }, { type: " " }, { type: "w" }, "Backspace"], "Before.\n\nhello.  ‸\n\nAfter.\n"],
+  ["Before.\n\nhello‸\n\nAfter.\n", [{ type: "." }, { type: " " }, { type: " " }, { type: "w" }, "Backspace", "Backspace"], "Before.\n\nhello. ‸\n\nAfter.\n"],
   ["Before.\n\nhello‸\n\nAfter.\n", [{ type: "." }, { type: " " }, { type: " " }, { type: "w" }, "Backspace", "Backspace", "Backspace"], "Before.\n\nhello.‸\n\nAfter.\n"],
   ["Before.\n\nhello‸\n\nAfter.\n", [{ type: " " }, { type: " " }, { type: " " }, "Backspace"], "Before.\n\nhello  ‸\n\nAfter.\n"],
   ["Before.\n\nhello‸\n\nAfter.\n", [{ type: " " }, { type: " " }, { type: " " }, "Backspace", "Backspace"], "Before.\n\nhello ‸\n\nAfter.\n"],
+]);
+
+rule("A line drawn empty, such as a line of spaces or a line holding a tab, is empty for Backspace and Delete, which remove the whole line (D16, R30, R40)", [
+  ["one\n\n‸ \n\ntwo\n", "Backspace", "one\n‸\n\ntwo\n", "BG.ws.1"],
+  ["one\n\n ‸\n\ntwo\n", "Backspace", "one\n‸\n\ntwo\n"],
+  ["one\n\n‸ \n\ntwo\n", "Delete", "one\n‸\n\ntwo\n"],
+  ["one\n\n ‸\n\ntwo\n", "Delete", "one\n‸\n\ntwo\n"],
+  ["one\n\n‸\t\n\ntwo\n", "Backspace", "one\n‸\n\ntwo\n", "BG.ws.2"],
+  ["one\n\n\t‸\n\ntwo\n", "Backspace", "one\n‸\n\ntwo\n"],
+  ["one\n\n‸\t\n\ntwo\n", "Delete", "one\n‸\n\ntwo\n"],
+  ["one\n\n\t‸\n\ntwo\n", "Delete", "one\n‸\n\ntwo\n"],
 ]);
 
 rule("A caret does not sit inside a hidden marker: an edit inside hard-break spaces leaves the caret before them (D17)", [
@@ -528,6 +543,8 @@ rule("A selection delete that takes one marker of a comment keeps the comment on
 
 rule("On an empty line, Delete removes that line, and the caret stays before the next line's text (R40, D31)", [
   ["‸\ntwo\n", "Delete", "‸two\n", "DL.bl.2"],
+  ["‸\nBody", "Delete", "‸Body"],
+  ["one\n‸\ntwo", "Delete", "one\n‸two"],
   ["- a\n‸\n# Next\n", "Delete", "- a\n‸# Next\n", "DL.bl.3"],
   ["# Title\n‸\n- a\n", "Delete", "# Title\n‸- a\n", "DL.bl.4"],
   ["one\n‸\ntwo\n", "Delete", "one\n‸two\n"],

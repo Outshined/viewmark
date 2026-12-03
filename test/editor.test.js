@@ -14,11 +14,7 @@ import {
   addComment,
   insert,
   backspace,
-  deleteForward,
-  undo,
-  redo,
   selectedSlice,
-  cut,
   sampleDocument,
   initialCursor,
   formatHash,
@@ -27,7 +23,7 @@ import {
   vimDrawsBlockCaret,
   vimStatusText,
 } from "../src/editor.js";
-import { splitCommentNote, lockSpans, lockIndexAt, blockSpan, commentRangeReason, skipHidden, lineCaret, enterInsert, enterBreak, shiftBreak, moveText, endBeforeTail, endBeforeTrailingCommentFence, ruleLineStop, gapCaretStops } from "../src/doc.js";
+import { splitCommentNote, lockSpans, lockIndexAt, blockSpan, commentRangeReason, skipHidden, lineCaret, enterInsert, shiftBreak, endBeforeTail, endBeforeTrailingCommentFence, ruleLineStop, gapCaretStops } from "../src/doc.js";
 import { createMemoryTransport, createSocketTransport, retryDelay } from "../src/session.js";
 import { gLines } from "../src/vim.js";
 
@@ -899,7 +895,7 @@ test("6a2t6dy5 the blank under a fence, a table, a diagram, an image, or a rule 
   }
 });
 
-test("a blank under an item or a quote is a gap and Delete leaves the paragraph", () => {
+test("a blank under an item or a quote is drawn as a gap, and the caret steps over it", () => {
   for (const doc of ["- a\n\nnext\n", "> a\n\nnext\n", "1. a\n\nnext\n", "> - a\n\nnext\n", "- a\nmore\n\nnext\n", "* a\n\nnext\n", "- [ ] a\n\nnext\n", "+ a\n\nnext\n"]) {
     const blocks = plan(doc, 0).blocks;
     const gap = blocks.find((block) => block.empty);
@@ -916,10 +912,6 @@ test("a blank under an item or a quote is a gap and Delete leaves the paragraph"
     assert.equal(skipHidden(doc, blank, "backward"), blank - 1, doc);
     assert.equal(placeMove(doc, blank - 1, blank, "forward", "line"), blank + 1, doc);
     assert.equal(placeMove(doc, blank + 1, blank, "backward", "line"), blank - 1, doc);
-    const kept = deleteForward(createState(doc, blank));
-    assert.equal(kept.doc, doc, doc);
-    assert.equal(kept.cursor, blank, doc);
-    assert.equal(kept.anchor, blank, doc);
   }
   const joined = plan("- a\nnext\n", 0).blocks;
   assert.equal(joined.length, 1);
@@ -935,21 +927,16 @@ test("a blank under an item or a quote is a gap and Delete leaves the paragraph"
   assert.ok(wideBlocks[1].classes.includes("md-paragraph-gap"));
   assert.equal(wideBlocks[2].classes.includes("md-paragraph-gap"), false);
   assert.equal(plan(wide, 4).blocks[1].classes.includes("md-paragraph-gap"), false);
-  const pulled = deleteForward(createState(wide, 4));
-  assert.equal(pulled.doc, "- a\n\nnext\n");
-  assert.equal(pulled.cursor, 4);
-  assert.equal(plan(pulled.doc, pulled.cursor).blocks.some((block) => block.empty && block.classes.includes("md-paragraph-gap")), true);
+  assert.equal(plan("- a\n\nnext\n", 4).blocks.some((block) => block.empty && block.classes.includes("md-paragraph-gap")), true);
 
   const headed = plan("- a\n\n# Next\n", 0).blocks;
   assert.ok(headed[1].classes.includes("md-paragraph-gap"));
   assert.equal(plan("- a\n\n# Next\n", 4).blocks[1].classes.includes("md-paragraph-gap"), false);
-  assert.equal(deleteForward(createState("- a\n\n# Next\n", 4)).doc, "- a\n# Next\n");
   const beforeList = plan("# Title\n\n- a\n", 0).blocks;
   assert.equal(beforeList.some((block) => block.classes.includes("md-paragraph-gap")), false);
   const items = plan("- a\n\n- b\n", 0).blocks;
   assert.ok(items[1].classes.includes("md-paragraph-gap"));
   assert.equal(plan("- a\n\n- b\n", 4).blocks[1].classes.includes("md-paragraph-gap"), false);
-  assert.equal(deleteForward(createState("# Title\n\n- a\n", 8)).doc, "# Title\n- a\n");
 
   // Enter on an empty item or quote leaves this blank, then the caret's line.
   // The blank is already padding, so a letter typed there does not jump up.
@@ -975,10 +962,6 @@ test("a blank under an item or a quote is a gap and Delete leaves the paragraph"
     assert.equal(plan(doc, end).blocks[1].classes.includes("md-quote"), false, doc);
   }
   assert.equal(plan("> a\n\n> b\n", 0).blocks.some((block) => block.classes.includes("md-paragraph-gap")), false);
-
-  const back = backspace(createState("- a\n\nnext\n", 4));
-  assert.equal(back.doc, "- a\nnext\n");
-  assert.equal(back.cursor, 3);
 });
 
 function imageBlock(block) {
@@ -2309,266 +2292,6 @@ test("T-map-offset", () => {
   assert.equal(mapOffset(parent, 1), 8);
 });
 
-test("T-insert-undo-redo", () => {
-  let s = createState("ab", 1);
-  s = insert(s, "X");
-  assert.equal(s.doc, "aXb");
-  assert.equal(s.cursor, 2);
-  assert.equal(s.anchor, 2);
-  s = undo(s);
-  assert.equal(s.doc, "ab");
-  assert.equal(s.cursor, 1);
-  s = redo(s);
-  assert.equal(s.doc, "aXb");
-  assert.equal(s.cursor, 2);
-
-  const again = redo(s);
-  assert.equal(again, s);
-
-  s = undo(s);
-  s = insert(s, "Y");
-  assert.equal(s.doc, "aYb");
-  assert.equal(s.cursor, 2);
-  assert.equal(s.redo.length, 0);
-  const stuck = redo(s);
-  assert.equal(stuck.doc, "aYb");
-});
-
-test("T-backspace", () => {
-  let s = createState("aXb", 2);
-  s = backspace(s);
-  assert.equal(s.doc, "ab");
-  assert.equal(s.cursor, 1);
-
-  const start = createState("ab", 0);
-  assert.equal(backspace(start), start);
-  assert.equal(start.undo.length, 0);
-});
-
-test("T-delete", () => {
-  let s = createState("aXb", 1);
-  s = deleteForward(s);
-  assert.equal(s.doc, "ab");
-  assert.equal(s.cursor, 1);
-
-  const end = createState("ab", 2);
-  assert.equal(deleteForward(end), end);
-  assert.equal(end.undo.length, 0);
-});
-
-test("backspace on the empty line Enter leaves under a paragraph restores it", () => {
-  const doc = "hello\n\n\n";
-  assert.equal(doc.length, 8);
-  assert.equal(enterInsert("hello\n", 5).text, "\n\n");
-  const next = backspace(createState(doc, 7));
-  assert.equal(next.doc, "hello\n");
-  assert.equal(next.cursor, 5);
-  assert.equal(next.anchor, 5);
-  const returned = backspace(createState(doc, 7));
-  assert.equal(returned.doc, "hello\n");
-  assert.equal(returned.cursor, 5);
-  assert.equal(backspace(createState("hello\n", 3)).doc, "helo\n");
-  assert.equal(backspace(createState("- ab\n", 4)).doc, "- a\n");
-  assert.equal(backspace(createState("> ab\n", 4)).doc, "> a\n");
-  const split = "hello\n\n world\n";
-  assert.equal(split[7], " ");
-  const inside = backspace(createState(split, 7));
-  assert.equal(inside.doc, "hello world\n");
-  assert.equal(inside.cursor, 5);
-});
-
-test("collapsed caret removes a blank line and keeps a joining newline", () => {
-  const between = "Title\n\nBody\n";
-  assert.equal(between[5], "\n");
-  assert.equal(between[6], "\n");
-  assert.equal(between[7], "B");
-  const backBetween = backspace(createState(between, 6));
-  assert.equal(backBetween.doc, "Title\nBody\n");
-  assert.equal(backBetween.cursor, 5);
-  assert.equal(backBetween.anchor, 5);
-  assert.equal(backBetween.doc[backBetween.cursor], "\n");
-  const delBetween = deleteForward(createState(between, 6));
-  assert.equal(delBetween.doc, "Title\nBody\n");
-  assert.equal(delBetween.cursor, 6);
-  assert.equal(delBetween.anchor, 6);
-  assert.equal(delBetween.doc[delBetween.cursor], "B");
-
-  const last = "Title\n\n";
-  assert.equal(last.length, 7);
-  const backLast = backspace(createState(last, 6));
-  assert.equal(backLast.doc, "Title\n");
-  assert.equal(backLast.cursor, 5);
-  assert.equal(backLast.doc[backLast.cursor], "\n");
-  const delLast = deleteForward(createState(last, 6));
-  assert.equal(delLast.doc, "Title\n");
-  assert.equal(delLast.cursor, 5);
-  assert.equal(delLast.anchor, 5);
-  assert.equal(delLast.doc[delLast.cursor], "\n");
-
-  const leading = createState("\nBody", 0);
-  assert.equal(backspace(leading), leading);
-  const delLead = deleteForward(leading);
-  assert.equal(delLead.doc, "Body");
-  assert.equal(delLead.cursor, 0);
-  assert.equal(delLead.anchor, 0);
-
-  const joined = "hello\nworld";
-  const backWord = backspace(createState(joined, 6));
-  assert.equal(backWord.doc, "helloworld");
-  assert.equal(backWord.cursor, 5);
-  const delWord = deleteForward(createState(joined, 6));
-  assert.equal(delWord.doc, "hello\norld");
-  assert.equal(delWord.cursor, 6);
-  assert.equal(delWord.doc[delWord.cursor], "o");
-
-  const backBreak = backspace(createState(joined, 5));
-  assert.equal(backBreak.doc, "hell\nworld");
-  assert.equal(backBreak.cursor, 4);
-  const delBreak = deleteForward(createState(joined, 5));
-  assert.equal(delBreak.doc, "helloworld");
-  assert.equal(delBreak.cursor, 5);
-});
-
-test("backspace of the last character on a joined line keeps the space", () => {
-  const kept = backspace(createState("hello\nw\n", 7));
-  assert.equal(kept.doc, "hello \n");
-  assert.equal(kept.cursor, 6);
-  assert.equal(insert(kept, "x").doc, "hello x\n");
-
-  const end = backspace(createState("hello\nw", 7));
-  assert.equal(end.doc, "hello ");
-  assert.equal(end.cursor, 6);
-  assert.equal(insert(end, "x").doc, "hello x");
-
-  const earlier = backspace(createState("hello\nwo\n", 8));
-  assert.equal(earlier.doc, "hello\nw\n");
-  assert.equal(earlier.cursor, 7);
-  const mid = backspace(createState("hello\nworld\n", 7));
-  assert.equal(mid.doc, "hello\norld\n");
-  assert.equal(mid.cursor, 6);
-  const before = backspace(createState("hello\nw\n", 6));
-  assert.equal(before.doc, "hellow\n");
-  assert.equal(before.cursor, 5);
-
-  const spaced = backspace(createState("hello w\n", 7));
-  assert.equal(spaced.doc, "hello \n");
-  assert.equal(spaced.cursor, 6);
-
-  const chain = backspace(createState("alpha\nbeta\nw\n", 12));
-  assert.equal(chain.doc, "alpha\nbeta \n");
-  assert.equal(chain.cursor, 11);
-  const apart = backspace(createState("hello\nw\n\nnext\n", 7));
-  assert.equal(apart.doc, "hello \n\nnext\n");
-  assert.equal(apart.cursor, 6);
-  const between = "Before.\n\nhello\nw\n\nAfter.\n";
-  const betweenAt = between.indexOf("\nw") + 2;
-  const keptBetween = backspace(createState(between, betweenAt));
-  assert.equal(keptBetween.doc, "Before.\n\nhello \n\nAfter.\n");
-  assert.equal(keptBetween.cursor, betweenAt - 1);
-  assert.equal(insert(keptBetween, "x").doc, "Before.\n\nhello x\n\nAfter.\n");
-  const onLetter = backspace(createState(between, betweenAt - 1));
-  assert.equal(onLetter.doc, "Before.\n\nhellow\n\nAfter.\n");
-  const gap = backspace(createState("hello\n\nw\n", 8));
-  assert.equal(gap.doc, "hello\n\n\n");
-  assert.equal(gap.cursor, 7);
-
-  assert.equal(backspace(createState("- hello\nw\n", 9)).doc, "- hello \n");
-  assert.equal(backspace(createState("> hello\nw\n", 9)).doc, "> hello \n");
-  assert.equal(backspace(createState("1. hello\nw\n", 10)).doc, "1. hello \n");
-  assert.equal(backspace(createState("- [ ] hello\nw\n", 13)).doc, "- [ ] hello \n");
-
-  assert.equal(backspace(createState("hello  \nw\n", 9)).doc, "hello  \n\n");
-  assert.equal(backspace(createState("hello\\\nw\n", 8)).doc, "hello\\\n\n");
-  assert.equal(backspace(createState("# hello\nw\n", 9)).doc, "# hello\n\n");
-  assert.equal(backspace(createState("    hello\n    w\n", 15)).doc, "    hello\n    \n");
-
-  const crlf = backspace(createState("hello\r\nw\r\n", 9));
-  assert.equal(crlf.doc, "hello \r\n");
-  assert.equal(crlf.cursor, 6);
-  const crlfOn = backspace(createState("hello\r\nw\r\n", 8));
-  assert.equal(crlfOn.doc, "hello \r\n");
-  assert.equal(crlfOn.cursor, 6);
-
-  const source = backspace(createState("hello\nw\n", 7), true);
-  assert.equal(source.doc, "hello\n\n");
-  assert.equal(source.cursor, 6);
-});
-
-test("T-backspace-atom", () => {
-  // The caret on the newline after the last row is inside the atom, so backspace
-  // deletes one source character.
-  let s = createState(D, 33);
-  s = backspace(s);
-  assert.equal(s.doc, "| a | b |\n| --- | --- |\n| 1 | 2 \n");
-  assert.equal(s.cursor, 32);
-
-  s = createState(D, 33, 0);
-  s = backspace(s);
-  assert.equal(s.doc, "\n");
-  assert.equal(s.cursor, 0);
-
-  s = createState(C, 8, 1);
-  s = backspace(s);
-  assert.equal(s.doc, "xy");
-  assert.equal(s.cursor, 1);
-});
-
-test("T-raw-image-backspace", () => {
-  const token = "![alt](sample.svg)";
-  assert.equal(token.length, 18);
-  let s = createState(token, 18);
-  s = backspace(s);
-  assert.equal(s.doc, "![alt](sample.svg");
-  assert.equal(s.cursor, 17);
-});
-
-const CM_FENCE = "\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nNote.\n```\n";
-const CM_DOC = `See {c1}this{/c1} now.${CM_FENCE}`;
-
-function bothMarkers(next) {
-  assert.ok(next);
-  assert.equal(next.doc.includes("{c1}"), true);
-  assert.equal(next.doc.includes("{/c1}"), true);
-  assert.equal(next.doc.includes("```comment c1"), true);
-  assert.equal(next.changes[0].removed.includes("{c1}"), false);
-  assert.equal(next.changes[0].removed.includes("{/c1}"), false);
-}
-
-test("BS.cm.2", () => {
-  const next = backspace(createState(CM_DOC, 8));
-  bothMarkers(next);
-  assert.equal(next.doc, `See{c1}this{/c1} now.${CM_FENCE}`);
-  assert.equal(next.cursor, 7);
-  assert.equal(next.anchor, 7);
-});
-
-test("BS.cm.4", () => {
-  const next = backspace(createState(CM_DOC, 17));
-  bothMarkers(next);
-  assert.equal(next.doc, `See {c1}thi{/c1} now.${CM_FENCE}`);
-  assert.equal(next.cursor, 16);
-  assert.equal(next.anchor, 16);
-});
-
-test("DL.cm.2", () => {
-  const next = deleteForward(createState(CM_DOC, 12));
-  bothMarkers(next);
-  assert.equal(next.doc, `See {c1}this{/c1}now.${CM_FENCE}`);
-  assert.equal(next.cursor, 12);
-  assert.equal(next.anchor, 12);
-});
-
-test("SX.10", () => {
-  const next = backspace(createState(CM_DOC, 10, 0));
-  assert.ok(next);
-  assert.equal(next.doc, `{c1}is{/c1} now.${CM_FENCE}`);
-  assert.equal(next.cursor, 0);
-  assert.equal(next.anchor, 0);
-  assert.equal(next.changes[0].inserted, "{c1}");
-  assert.equal(next.doc.includes("{/c1}"), true);
-  assert.equal(next.doc.includes("```comment c1"), true);
-});
-
 test("BG.ws.3", () => {
   const doc = "a  \n  \nb\n";
   assert.equal(doc[4], " ");
@@ -2608,18 +2331,10 @@ test("BG.ws.3", () => {
   }
 });
 
-test("BG.ws.space", () => {
+test("BG.ws.space a line of one space draws as one empty line, with one caret position at its start (D16, D17)", () => {
   const doc = "one\n\n \n\ntwo\n";
   assert.equal(doc[5], " ");
   assert.equal(doc[6], "\n");
-  for (const cursor of [5, 6]) {
-    for (const op of [backspace, deleteForward]) {
-      const next = op(createState(doc, cursor));
-      assert.equal(next.doc, "one\n\n\ntwo\n");
-      assert.equal(next.cursor, 4);
-      assert.equal(next.anchor, 4);
-    }
-  }
   const slot = plan(doc, 6).blocks.find((block) => block.slot === 5);
   assert.ok(slot);
   assert.ok(slot.parts.some((part) => part.type === "break" && part.start === 6));
@@ -2627,18 +2342,10 @@ test("BG.ws.space", () => {
   assert.equal(lineCaret(doc, 6), 5);
 });
 
-test("BG.ws.tab", () => {
+test("BG.ws.tab a line holding a tab has one caret position, at its start (D16, D17)", () => {
   const doc = "one\n\n\t\n\ntwo\n";
   assert.equal(doc[5], "\t");
   assert.equal(doc[6], "\n");
-  for (const cursor of [5, 6]) {
-    for (const op of [backspace, deleteForward]) {
-      const next = op(createState(doc, cursor));
-      assert.equal(next.doc, "one\n\n\ntwo\n");
-      assert.equal(next.cursor, 4);
-      assert.equal(next.anchor, 4);
-    }
-  }
   assert.equal(lineCaret(doc, 5), 5);
   assert.equal(lineCaret(doc, 6), 5);
 });
@@ -3103,438 +2810,46 @@ test("a press on the left half of a tab is the offset before it", () => {
   }
 });
 
-test("BG.hbe-p", () => {
-  const next = backspace(createState("red  \n\ntwo\n", 6));
-  assert.equal(next.doc, "red  \ntwo\n");
-  assert.equal(next.cursor, 3);
+test("EF.7 a character typed under a paragraph, an item, or a quote is drawn as a block of its own (R11)", () => {
+  const prose = (doc) => plan(doc, doc.length).blocks.filter((block) => !block.empty);
+  for (const [doc, above] of [["hello\n\nQ", "hello"], ["one\n\nQ", "one"], ["- a\n\nQ", null], ["> a\n\nQ", null]]) {
+    const blocks = prose(doc);
+    assert.equal(blocks.length, 2, doc);
+    if (above) assert.equal(blocks[0].text.includes(above), true, doc);
+    assert.equal(blocks[0].text.includes("Q"), false, doc);
+    assert.equal(blocks[1].text, "Q", doc);
+  }
+  const continued = prose("> said\nmore\n\nQ");
+  assert.equal(continued[0].text.includes("said"), true);
+  assert.equal(continued[0].text.includes("more"), true);
+  assert.equal(continued[0].text.includes("Q"), false);
+  assert.equal(continued[continued.length - 1].text, "Q");
+  const paragraph = prose("alpha\nbeta\n\nQ");
+  assert.equal(paragraph[0].text, "alpha beta");
+  assert.equal(paragraph[paragraph.length - 1].text, "Q");
 });
 
-test("BG.bse-p", () => {
-  const next = backspace(createState("red\\\n\ntwo\n", 5));
-  assert.equal(next.doc, "red\\\ntwo\n");
-  assert.equal(next.cursor, 3);
-});
-
-test("BS.hb.1", () => {
-  const next = backspace(createState("red  \nblue\n", 6));
-  assert.equal(next.doc, "redblue\n");
-  assert.equal(next.cursor, 3);
-  assert.equal(next.anchor, 3);
-});
-
-test("BS.hb.2", () => {
-  const next = backspace(createState("red\\\nblue\n", 5));
-  assert.equal(next.doc, "redblue\n");
-  assert.equal(next.cursor, 3);
-  assert.equal(next.anchor, 3);
-});
-
-test("DL.hb.1", () => {
-  const next = deleteForward(createState("red  \nblue\n", 3));
-  assert.equal(next.doc, "redblue\n");
-  assert.equal(next.cursor, 3);
-  assert.equal(next.anchor, 3);
-});
-
-test("DL.hb.2", () => {
-  const next = deleteForward(createState("red\\\nblue\n", 3));
-  assert.equal(next.doc, "redblue\n");
-  assert.equal(next.cursor, 3);
-  assert.equal(next.anchor, 3);
-});
-
-test("BS.pad.1", () => {
-  const he = backspace(createState("he\n\nllo", 4));
-  assert.equal(he.doc, "hello");
-  assert.equal(he.cursor, 2);
-  assert.equal(he.anchor, 2);
-  const one = backspace(createState("one\n\ntwo", 5));
-  assert.equal(one.doc, "onetwo");
-  assert.equal(one.cursor, 3);
-  assert.equal(one.anchor, 3);
-  const trailed = backspace(createState("one\n\ntwo\n", 5));
-  assert.equal(trailed.doc, "onetwo\n");
-  assert.equal(trailed.cursor, 3);
-  assert.equal(trailed.anchor, 3);
-  const crlf = backspace(createState("one\r\n\r\ntwo\r\n", 7));
-  assert.equal(crlf.doc, "onetwo\r\n");
-  assert.equal(crlf.cursor, 3);
-  assert.equal(crlf.anchor, 3);
-  const wide = backspace(createState("one\n\n\ntwo\n", 6));
-  assert.equal(wide.doc, "one\n\ntwo\n");
-  assert.equal(wide.cursor, 5);
-  const gap = backspace(createState("one\n\ntwo\n", 4));
-  assert.equal(gap.doc, "one\ntwo\n");
-  assert.equal(gap.cursor, 3);
-});
-
-test("BS.pad.2", () => {
-  const next = backspace(createState("red  \n\nblue", 7));
-  assert.equal(next.doc, "redblue");
-  assert.equal(next.cursor, 3);
-  assert.equal(next.anchor, 3);
-  const trailed = backspace(createState("red  \n\nblue\n", 7));
-  assert.equal(trailed.doc, "redblue\n");
-  assert.equal(trailed.cursor, 3);
-  assert.equal(trailed.anchor, 3);
-  const slash = backspace(createState("red\\\n\nblue\n", 6));
-  assert.equal(slash.doc, "redblue\n");
-  assert.equal(slash.cursor, 3);
-  assert.equal(slash.anchor, 3);
-  const kept = backspace(createState("red \n\nblue\n", 6));
-  assert.equal(kept.doc, "redblue\n");
-  assert.equal(kept.cursor, 3);
-  assert.equal(kept.anchor, 3);
-  const onBlank = backspace(createState("red  \n\ntwo\n", 6));
-  assert.equal(onBlank.doc, "red  \ntwo\n");
-  assert.equal(onBlank.cursor, 3);
-});
-
-test("DL.bl.2", () => {
-  const next = deleteForward(createState("\ntwo\n", 0));
-  assert.equal(next.doc, "two\n");
-  assert.equal(next.cursor, 0);
-  assert.equal(next.anchor, 0);
-  assert.equal(next.doc[next.cursor], "t");
-});
-
-test("DL.bl.3", () => {
-  const next = deleteForward(createState("- a\n\n# Next\n", 4));
-  assert.equal(next.doc, "- a\n# Next\n");
-  assert.equal(next.cursor, 4);
-  assert.equal(next.anchor, 4);
-  assert.equal(next.doc[next.cursor], "#");
-});
-
-test("DL.bl.4", () => {
-  const next = deleteForward(createState("# Title\n\n- a\n", 8));
-  assert.equal(next.doc, "# Title\n- a\n");
-  assert.equal(next.cursor, 8);
-  assert.equal(next.anchor, 8);
-  assert.equal(next.doc[next.cursor], "-");
-});
-
-test("DL.pad.1", () => {
-  const he = deleteForward(createState("he\n\nllo", 2));
-  assert.equal(he.doc, "hello");
-  assert.equal(he.cursor, 2);
-  assert.equal(he.anchor, 2);
-  const one = deleteForward(createState("one\n\ntwo\n", 3));
-  assert.equal(one.doc, "onetwo\n");
-  assert.equal(one.cursor, 3);
-  assert.equal(one.anchor, 3);
-  const crlf = deleteForward(createState("one\r\n\r\ntwo\r\n", 3));
-  assert.equal(crlf.doc, "onetwo\r\n");
-  assert.equal(crlf.cursor, 3);
-  assert.equal(crlf.anchor, 3);
-  const onBlank = deleteForward(createState("one\n\ntwo\n", 4));
-  assert.equal(onBlank.doc, "one\ntwo\n");
-  assert.equal(onBlank.cursor, 4);
-  assert.equal(onBlank.anchor, 4);
-});
-
-test("DL.pad.2", () => {
-  const next = deleteForward(createState("red  \n\nblue", 3));
-  assert.equal(next.doc, "redblue");
-  assert.equal(next.cursor, 3);
-  assert.equal(next.anchor, 3);
-  const atBreak = deleteForward(createState("red  \n\nblue\n", 5));
-  assert.equal(atBreak.doc, "redblue\n");
-  assert.equal(atBreak.cursor, 3);
-  assert.equal(atBreak.anchor, 3);
-  const slash = deleteForward(createState("red\\\n\nblue\n", 3));
-  assert.equal(slash.doc, "redblue\n");
-  assert.equal(slash.cursor, 3);
-  assert.equal(slash.anchor, 3);
-  const kept = deleteForward(createState("red \n\nblue\n", 4));
-  assert.equal(kept.doc, "redblue\n");
-  assert.equal(kept.cursor, 3);
-  assert.equal(kept.anchor, 3);
-});
-
-function enterAt(doc, cursor) {
-  const base = createState(doc, cursor);
-  const brk = enterInsert(base.doc, base.cursor);
-  const next = typeof brk.anchor === "number"
-    ? insert({ ...base, anchor: brk.anchor, cursor: brk.cursor }, brk.text)
-    : insert(base, brk.text);
-  if (typeof brk.caret === "number") return { ...next, cursor: brk.caret, anchor: brk.caret };
-  return next;
-}
-
-test("deleteEmptyForward", () => {
-  const next = deleteForward(createState("one\n\ntwo", 4));
-  assert.equal(next.doc, "one\ntwo");
-  assert.equal(next.cursor, 4);
-  assert.equal(next.anchor, 4);
-  const viaBack = backspace(createState("one\n\ntwo", 4));
-  assert.equal(viaBack.doc, "one\ntwo");
-  assert.equal(viaBack.cursor, 3);
-  assert.equal(viaBack.anchor, 3);
-});
-
-test("EB.p.1", () => {
-  const end = enterAt("hello\n", 5);
-  assert.equal(end.doc, "hello\n\n\n");
-  assert.equal(end.cursor, 7);
-  const back = backspace(end);
-  assert.equal(back.doc, "hello\n");
-  assert.equal(back.cursor, 5);
-  assert.equal(back.anchor, 5);
-  const returned = backspace(createState(end.doc, end.cursor));
-  assert.equal(returned.doc, "hello\n");
-  assert.equal(returned.cursor, 5);
-  const gap = enterAt("hello\n\nworld\n", 5);
-  assert.equal(gap.doc, "hello\n\n\n\nworld\n");
-  assert.equal(gap.cursor, 7);
-  const gapBack = backspace(gap);
-  assert.equal(gapBack.doc, "hello\n\nworld\n");
-  assert.equal(gapBack.cursor, 5);
-  assert.equal(gapBack.anchor, 5);
-  const crlf = enterAt("hello\r\n", 5);
-  assert.equal(crlf.doc, "hello\r\n\r\n\r\n");
-  assert.equal(crlf.cursor, 9);
-  const crlfBack = backspace(crlf);
-  assert.equal(crlfBack.doc, "hello\r\n");
-  assert.equal(crlfBack.cursor, 5);
-  assert.equal(crlfBack.anchor, 5);
-});
-
-test("EB.p.2", () => {
-  const back = backspace(backspace(enterAt("hello\n", 5)));
-  assert.equal(back.doc, "hell\n");
-  assert.equal(back.cursor, 4);
-  assert.equal(back.anchor, 4);
-});
-
-test("EB.p.3", () => {
-  const end = enterAt("hello\n", 2);
-  assert.equal(end.doc, "he\n\nllo\n");
-  assert.equal(end.cursor, 4);
-  const back = backspace(end);
-  assert.equal(back.doc, "hello\n");
-  assert.equal(back.cursor, 2);
-  assert.equal(back.anchor, 2);
-  const returned = backspace(createState(end.doc, end.cursor));
-  assert.equal(returned.doc, "hello\n");
-  assert.equal(returned.cursor, 2);
-});
-
-test("EB.p.4", () => {
-  const back = backspace(backspace(enterAt("hello\n", 2)));
-  assert.equal(back.doc, "hllo\n");
-  assert.equal(back.cursor, 1);
-  assert.equal(back.anchor, 1);
-});
-
-test("EB.p.5", () => {
-  const end = enterAt("hello\n", 5);
-  const back = backspace(createState(end.doc, end.cursor));
-  assert.equal(back.doc, "hello\n");
-  assert.equal(back.cursor, 5);
-  assert.equal(back.anchor, 5);
-});
-
-test("EB.p.6", () => {
-  const typed = insert(enterAt("hello\n", 5), "x");
-  assert.equal(typed.doc, "hello\n\nx\n");
-  assert.equal(typed.cursor, 8);
-  const back = backspace(backspace(typed));
-  assert.equal(back.doc, "hello\n");
-  assert.equal(back.cursor, 5);
-  assert.equal(back.anchor, 5);
-});
-
-test("EB.p.7", () => {
-  const back = backspace(createState("one\n\n\n", 5));
-  assert.equal(back.doc, "one\n");
-  assert.equal(back.cursor, 3);
-  assert.equal(back.anchor, 3);
-});
-
-test("backspace on an empty line before a paragraph keeps the blank", () => {
-  const next = backspace(createState("one\n\n\ntwo\n", 5));
-  assert.equal(next.doc, "one\n\ntwo\n");
-  assert.equal(next.cursor, 3);
-  assert.equal(next.anchor, 3);
-});
-
-test("EF.3", () => {
-  const end = enterAt("hello", 5);
-  assert.equal(end.doc, "hello\n\n");
-  assert.equal(end.cursor, 7);
-  const back = backspace(end);
-  assert.equal(back.doc, "hello");
-  assert.equal(back.cursor, 5);
-  assert.equal(back.anchor, 5);
-  const returned = backspace(createState(end.doc, end.cursor));
-  assert.equal(returned.doc, "hello");
-  assert.equal(returned.cursor, 5);
-});
-
-test("EF.4", () => {
-  const back = backspace(backspace(enterAt("hello", 5)));
-  assert.equal(back.doc, "hell");
-  assert.equal(back.cursor, 4);
-  assert.equal(back.anchor, 4);
-});
-
-test("EF.9", () => {
-  const once = enterAt("- a", 3);
-  assert.equal(once.doc, "- a\n- ");
-  assert.equal(once.cursor, 6);
-  const twice = enterAt(once.doc, once.cursor);
-  assert.equal(twice.doc, "- a\n\n");
-  assert.equal(twice.cursor, 5);
-  const back = backspace(twice);
-  assert.equal(back.doc, "- a");
-  assert.equal(back.cursor, 3);
-  assert.equal(back.anchor, 3);
-  const returned = backspace(createState(twice.doc, twice.cursor));
-  assert.equal(returned.doc, "- a");
-  assert.equal(returned.cursor, 3);
-  const opened = enterAt("- a\n", 3);
-  const trailed = enterAt(opened.doc, opened.cursor);
-  assert.equal(trailed.doc, "- a\n\n\n");
-  const trailedBack = backspace(trailed);
-  assert.equal(trailedBack.doc, "- a\n");
-  assert.equal(trailedBack.cursor, 3);
-  assert.equal(trailedBack.anchor, 3);
-  const item = enterAt("- item\n", 6);
-  assert.equal(item.doc, "- item\n- \n");
-  const itemBack = backspace(item);
-  assert.equal(itemBack.doc, "- item\n\n");
-  assert.equal(itemBack.cursor, 7);
-  assert.equal(itemBack.anchor, 7);
-  const ordered = enterAt("1. alpha\n", 8);
-  const orderedBack = backspace(ordered);
-  assert.equal(orderedBack.doc, "1. alpha\n\n");
-  assert.equal(orderedBack.cursor, 9);
-});
-
-test("EF.7", () => {
-  const doc = "hello\n";
-  const next = insert(createState(doc, 6), "Q");
-  assert.equal(next.doc, "hello\n\nQ");
-  assert.equal(next.cursor, 8);
-  assert.equal(next.anchor, 8);
-  const prose = plan(next.doc, next.cursor).blocks.filter((block) => !block.empty);
-  assert.equal(prose.length, 2);
-  assert.equal(prose[0].text.includes("hello"), true);
-  assert.equal(prose[0].text.includes("Q"), false);
-  assert.equal(prose[1].text, "Q");
-  const back = backspace(next);
-  assert.equal(back.doc, "hello\n\n");
-  assert.equal(back.cursor, 7);
-  assert.equal(back.anchor, 7);
-
-  const paired = insert(createState("hello\r\n", 7), "Q");
-  assert.equal(paired.doc, "hello\r\n\r\nQ");
-  assert.equal(paired.cursor, 10);
-  assert.equal(paired.anchor, 10);
-
-  const item = insert(createState("- a\n", 4), "Q");
-  assert.equal(item.doc, "- a\n\nQ");
-  const itemProse = plan(item.doc, item.cursor).blocks.filter((block) => !block.empty);
-  assert.equal(itemProse.length, 2);
-  assert.equal(itemProse[0].text.includes("Q"), false);
-  assert.equal(itemProse[1].text, "Q");
-
-  const numbered = insert(createState("1. a\n", 5), "Q");
-  assert.equal(numbered.doc, "1. a\n\nQ");
-
-  const quote = insert(createState("> a\n", 4), "Q");
-  assert.equal(quote.doc, "> a\n\nQ");
-  const quoteProse = plan(quote.doc, quote.cursor).blocks.filter((block) => !block.empty);
-  assert.equal(quoteProse.length, 2);
-  assert.equal(quoteProse[0].text.includes("Q"), false);
-  assert.equal(quoteProse[1].text, "Q");
-
-  const continued = insert(createState("> said\nmore\n", 12), "Q");
-  assert.equal(continued.doc, "> said\nmore\n\nQ");
-  const continuedProse = plan(continued.doc, continued.cursor).blocks.filter((block) => !block.empty);
-  assert.equal(continuedProse[0].text.includes("said"), true);
-  assert.equal(continuedProse[0].text.includes("more"), true);
-  assert.equal(continuedProse[0].text.includes("Q"), false);
-  assert.equal(continuedProse[continuedProse.length - 1].text, "Q");
-
-  const paragraph = insert(createState("alpha\nbeta\n", 11), "Q");
-  assert.equal(paragraph.doc, "alpha\nbeta\n\nQ");
-  const paragraphProse = plan(paragraph.doc, paragraph.cursor).blocks.filter((block) => !block.empty);
-  assert.equal(paragraphProse[0].text, "alpha beta");
-  assert.equal(paragraphProse[paragraphProse.length - 1].text, "Q");
-
-  const pasted = insert(createState(doc, 6), "a\nb", true);
-  assert.equal(pasted.doc, "hello\n\na\nb");
-  const underBlank = insert(createState("hello\n\n", 7), "Q");
-  assert.equal(underBlank.doc, "hello\n\nQ");
-  assert.equal(insert(createState(doc, 6), "Q", false, true).doc, "hello\nQ");
-});
-
-test("EF.17", () => {
-  const doc = "one\n";
-  const state = createState(doc, doc.length);
-  const kept = deleteForward(state);
-  assert.equal(kept.doc, doc);
-  assert.equal(kept.cursor, doc.length);
-  assert.equal(kept.anchor, doc.length);
-  const next = insert(kept, "Q");
-  assert.equal(next.doc, "one\n\nQ");
-  assert.equal(next.cursor, 6);
-  assert.equal(next.anchor, 6);
-  const prose = plan(next.doc, next.cursor).blocks.filter((block) => !block.empty);
-  assert.equal(prose.length, 2);
-  assert.equal(prose[0].text.includes("one"), true);
-  assert.equal(prose[0].text.includes("Q"), false);
-  assert.equal(prose[1].text, "Q");
-  const back = backspace(next);
-  assert.equal(back.doc, "one\n\n");
-  assert.equal(back.cursor, 5);
-  assert.equal(back.anchor, 5);
-});
-
-test("MV.mm.2", () => {
-  const doc = "x\n```mermaid\nA-->B\n```\ntwo\n";
-  const at = doc.indexOf("```");
-  const next = insert(createState(doc, at), "Q");
-  assert.equal(next.doc, "x\n\nQ```mermaid\nA-->B\n```\ntwo\n");
-  assert.equal(next.cursor, at + 2);
-  assert.equal(next.anchor, at + 2);
-  const holder = plan(next.doc, next.cursor).blocks.find((block) => typeof block.text === "string" && block.text.includes("Q"));
+test("MV.mm.2 a character typed before a diagram under a paragraph is drawn apart from the paragraph (R11)", () => {
+  const doc = "x\n\nQ```mermaid\nA-->B\n```\ntwo\n";
+  const holder = plan(doc, doc.indexOf("Q") + 1).blocks.find((block) => typeof block.text === "string" && block.text.includes("Q"));
   assert.ok(holder);
   assert.equal(holder.text.includes("x"), false);
-  const back = backspace(next);
-  assert.equal(back.doc, "x\n\n```mermaid\nA-->B\n```\ntwo\n");
-  assert.equal(back.cursor, at + 1);
-  const paired = "x\r\n```mermaid\r\nA-->B\r\n```\r\ntwo\r\n";
-  const pairedAt = paired.indexOf("```");
-  assert.equal(insert(createState(paired, pairedAt), "Q").doc, "x\r\n\r\nQ```mermaid\r\nA-->B\r\n```\r\ntwo\r\n");
-  assert.equal(insert(createState("# T\n```js\nlet x\n```\n", 4), "Q").doc, "# T\nQ```js\nlet x\n```\n");
-  assert.equal(insert(createState("```js\nlet x\n", 6), "Q").doc, "```js\nQlet x\n");
 });
 
-test("EN.fu.1", () => {
-  const doc = "```js\nlet x";
-  const entered = insert(createState(doc, doc.length), "\n");
-  assert.equal(entered.doc, "```js\nlet x\n");
-  assert.equal(entered.cursor, entered.doc.length);
-  assert.equal(enterInsert(doc, doc.length).text, "\n");
-  const before = plan(entered.doc, entered.cursor).blocks.find((block) => block.classes && block.classes.includes("md-codeblock"));
+test("EN.fu.1 a line added at the end of an unclosed fence is drawn inside the fence, and the caret's fence line is source (R27)", () => {
+  const codeBlock = (doc) => plan(doc, doc.length).blocks.find((block) => block.classes && block.classes.includes("md-codeblock"));
+  const before = codeBlock("```js\nlet x\n");
   assert.equal(before.raw, false);
   assert.equal(before.text.includes("`"), false);
   assert.equal(before.text.includes("let x"), true);
-  const typed = insert(entered, "Q");
-  assert.equal(typed.doc, "```js\nlet x\nQ");
-  assert.equal(typed.cursor, typed.doc.length);
-  const block = plan(typed.doc, typed.cursor).blocks.find((item) => item.classes && item.classes.includes("md-codeblock"));
+  const block = codeBlock("```js\nlet x\nQ");
   assert.equal(block.raw, false);
   assert.equal(block.text.includes("`"), false);
   assert.equal(block.text.includes("let x"), true);
   assert.equal(block.text.includes("Q"), true);
   assert.equal(block.parts.filter((part) => part.type === "break").length, 1);
-  const mid = "```js\nlet".length;
-  assert.equal(plan(doc, mid).blocks[0].raw, true);
-  assert.equal(insert(createState(doc, doc.length), "y").doc, "```js\nlet xy");
+  const doc = "```js\nlet x";
+  assert.equal(plan(doc, "```js\nlet".length).blocks[0].raw, true);
 });
 
 function editorLines(mounted) {
@@ -3875,71 +3190,6 @@ test("BS.tb.1 click", () => {
   }
 });
 
-test("a letter at the end of the file stays where the line above does not join", () => {
-  assert.equal(insert(createState("# Title\n", 8), "Q").doc, "# Title\nQ");
-  assert.equal(insert(createState("```\ncode\n", 9), "Q").doc, "```\ncode\nQ");
-  assert.equal(insert(createState("```\r\ncode\r\n", 11), "Q").doc, "```\r\ncode\r\nQ");
-  assert.equal(insert(createState("```\ncode\n```\n", 13), "Q").doc, "```\ncode\n```\nQ");
-  const hard = insert(createState("hello\\\n", 7), "Q");
-  assert.equal(hard.doc, "hello\\\nQ");
-  const hardProse = plan(hard.doc, hard.cursor).blocks.filter((block) => !block.empty);
-  assert.equal(hardProse.length, 1);
-  assert.equal(hardProse[0].text.includes("hello"), true);
-  assert.equal(hardProse[0].text.includes("Q"), true);
-  assert.equal(insert(createState("red  \n", 6), "Q").doc, "red  \nQ");
-  assert.equal(insert(createState("", 0), "Q").doc, "Q");
-  assert.equal(insert(createState("hello\n", 6), "- a", true).doc, "hello\n\n- a");
-  assert.equal(insert(createState("- a\n", 4), "- b", true).doc, "- a\n- b");
-  assert.equal(insert(createState("hello\n", 6), "- a").doc, "hello\n\n- a");
-});
-
-test("EB.qc.1", () => {
-  const end = enterAt("> alpha\nbeta\n", 12);
-  assert.equal(end.doc, "> alpha\nbeta\n> \n");
-  assert.equal(end.cursor, 15);
-  const back = backspace(end);
-  assert.equal(back.doc, "> alpha\nbeta\n");
-  assert.equal(back.cursor, 12);
-  assert.equal(back.anchor, 12);
-  const returned = backspace(createState(end.doc, end.cursor));
-  assert.equal(returned.doc, "> alpha\nbeta\n");
-  assert.equal(returned.cursor, 12);
-  const bare = enterAt("> alpha\nbeta", 12);
-  assert.equal(bare.doc, "> alpha\nbeta\n> ");
-  assert.equal(bare.cursor, 15);
-  const bareBack = backspace(bare);
-  assert.equal(bareBack.doc, "> alpha\nbeta");
-  assert.equal(bareBack.cursor, 12);
-  assert.equal(bareBack.anchor, 12);
-  const quote = enterAt("> quote\n", 7);
-  assert.equal(quote.doc, "> quote\n> \n");
-  const quoteBack = backspace(quote);
-  assert.equal(quoteBack.doc, "> quote\n\n");
-  assert.equal(quoteBack.cursor, 8);
-  assert.equal(quoteBack.anchor, 8);
-  const plain = backspace(createState("hello\n> ", 8));
-  assert.equal(plain.doc, "hello\n");
-  assert.equal(plain.cursor, 6);
-  assert.equal(plain.anchor, 6);
-  const continued = enterAt("- a\ncont\n", 8);
-  assert.equal(continued.doc, "- a\ncont\n- \n");
-  const continuedBack = backspace(continued);
-  assert.equal(continuedBack.doc, "- a\ncont\n\n");
-  assert.equal(continuedBack.cursor, 9);
-  assert.equal(continuedBack.anchor, 9);
-});
-
-test("BS.tb.1", () => {
-  let s = createState("| a | b |\n| --- | --- |\n| 1 | 2 |\n\n", 34);
-  s = backspace(s);
-  assert.equal(s.doc, "| a | b |\n| --- | --- |\n| 1 | 2 |\n");
-  assert.equal(s.cursor, 33);
-  assert.equal(plan(s.doc, s.cursor).blocks.some((block) => block.type === "table"), false);
-  s = backspace(s);
-  assert.equal(s.doc, "| a | b |\n| --- | --- |\n| 1 | 2 \n");
-  assert.equal(s.cursor, 32);
-});
-
 test("a click or an arrow leaves a hidden marker", () => {
   const comment = "See {c1}this{/c1} now.";
   assert.equal(skipHidden(comment, 5, "nearer"), 4);
@@ -3957,9 +3207,6 @@ test("a click or an arrow leaves a hidden marker", () => {
   const slash = "red\\\nblue\n";
   assert.equal(skipHidden(slash, 4, "forward"), 5);
   assert.equal(skipHidden(slash, 4, "backward"), 3);
-  const widened = backspace(createState("red   \n", 5));
-  assert.equal(widened.doc, "red  \n");
-  assert.equal(widened.cursor, 3);
 });
 
 test("End stops before a hard break's hidden tail", () => {
@@ -4144,7 +3391,7 @@ test("MV.hr.1 right arrow lands on the rule and draws it raw", () => {
   }
 });
 
-test("T-table-atom", () => {
+test("a table is drawn as source lines while the caret is in it, and as one grid of cells otherwise (R34, D14)", () => {
   assert.equal(D.length, 34);
   for (const cursor of [0, 4, 33]) {
     const open = plan(D, cursor);
@@ -4178,12 +3425,6 @@ test("T-table-atom", () => {
   assert.equal(tables[0].rows[0][1].text, "2");
   assert.equal(tables[0].rows[0][1].start, 30);
   assert.equal(tables[0].rows[0][1].end, 31);
-
-  let inside = createState(D, 4);
-  inside = backspace(inside);
-  assert.equal(inside.cursor, 3);
-  assert.equal(inside.doc.startsWith("| a"), true);
-  assert.notEqual(inside.doc, "\n");
 });
 
 test("escaped pipes in a table cell draw as pipes without the backslash (ticket jxzuzfy9)", () => {
@@ -4839,40 +4080,6 @@ test("T-snap-rendered", () => {
   assert.equal(placeMove(fenced, codeAt + "code".length, fenced.length, "forward", "character"), fenced.length);
   assert.equal(placeMove(fenced, codeAt + "code".length, closeFence, "forward", "character"), closeFence);
   assert.equal(placeMove(fenced, openFence, codeAt, "forward", "character"), codeAt);
-});
-
-test("selection replace and ends", () => {
-  let s = createState("abcdef", 5, 2);
-  assert.equal(selectedSlice(s), "cde");
-  s = insert(s, "X");
-  assert.equal(s.doc, "abXf");
-  assert.equal(s.cursor, 3);
-  assert.equal(s.undo.length, 1);
-
-  s = createState("abcdef", 5, 2);
-  s = backspace(s);
-  assert.equal(s.doc, "abf");
-  assert.equal(s.cursor, 2);
-
-  s = createState("abcdef", 2, 5);
-  s = deleteForward(s);
-  assert.equal(s.doc, "abf");
-  assert.equal(s.cursor, 2);
-
-  const cutResult = cut(createState("abcdef", 5, 2));
-  assert.equal(cutResult.text, "cde");
-  assert.equal(cutResult.state.doc, "abf");
-  assert.equal(cutResult.state.cursor, 2);
-
-  s = createState("ab", 1);
-  s = insert(s, "\n");
-  assert.equal(s.doc, "a\nb");
-  assert.equal(s.cursor, 2);
-
-  s = createState("ab", 0);
-  s = undo(s);
-  assert.equal(s.doc, "ab");
-  assert.equal(s.undo.length, 0);
 });
 
 test("marks hide their markers", () => {
@@ -6468,94 +5675,6 @@ test("unxhe3dc enter before a list marker", () => {
 });
 
 
-test("enter renumbers the following ordered items and deletes a selection first", () => {
-  const apply = (doc, anchor, cursor) => {
-    const brk = enterBreak(doc, anchor, cursor);
-    const base = createState(doc, cursor, anchor);
-    const next = typeof brk.anchor === "number"
-      ? insert({ ...base, anchor: brk.anchor, cursor: brk.cursor }, brk.text)
-      : insert(base, brk.text);
-    const caret = typeof brk.caret === "number" ? brk.caret : next.cursor;
-    return { doc: next.doc, cursor: caret };
-  };
-
-  const followed = apply("1. alpha\n2. beta\n", 8, 8);
-  assert.equal(followed.doc, "1. alpha\n2. \n3. beta\n");
-  assert.equal(followed.cursor, 12);
-
-  const two = apply("1. alpha\n2. beta\n3. gamma\n", 8, 8);
-  assert.equal(two.doc, "1. alpha\n2. \n3. beta\n4. gamma\n");
-  assert.equal(two.cursor, 12);
-
-  const nested = apply("1. alpha\n  1. child\n2. beta\n", 8, 8);
-  assert.equal(nested.doc, "1. alpha\n2. \n  1. child\n3. beta\n");
-  assert.equal(nested.cursor, 12);
-
-  const stopped = apply("1. alpha\n\n2. beta\n", 8, 8);
-  assert.equal(stopped.doc, "1. alpha\n2. \n\n2. beta\n");
-  assert.equal(stopped.cursor, 12);
-
-  const wider = apply("9. alpha\n10. beta\n", 8, 8);
-  assert.equal(wider.doc, "9. alpha\n10. \n11. beta\n");
-  assert.equal(wider.cursor, 13);
-
-  const alone = apply("1. alpha\n", 8, 8);
-  assert.equal(alone.doc, "1. alpha\n2. \n");
-  assert.equal(alone.cursor, 12);
-
-  const empty = apply("1. alpha\n2. \n", 12, 12);
-  assert.equal(empty.doc, "1. alpha\n\n\n");
-  assert.equal(empty.cursor, 10);
-
-  const pushed = apply("1. alpha\n2. beta\n", 0, 0);
-  assert.equal(pushed.doc, "\n1. alpha\n2. beta\n");
-  assert.equal(pushed.cursor, 1);
-
-  const prose = apply("alpha beta\n", 2, 8);
-  assert.equal(prose.doc, "al\n\nta\n");
-  assert.equal(prose.cursor, 4);
-
-  const item = apply("- alpha\n", 4, 6);
-  assert.equal(item.doc, "- al\n- a\n");
-  assert.equal(item.cursor, 7);
-});
-
-test("enter continues a quote, and an empty quote line leaves it", () => {
-  const enter = (doc, cursor) => {
-    const base = createState(doc, cursor);
-    const brk = enterInsert(base.doc, base.cursor);
-    return typeof brk.anchor === "number"
-      ? insert({ ...base, anchor: brk.anchor, cursor: brk.cursor }, brk.text)
-      : insert(base, brk.text);
-  };
-  const cases = [
-    ["> alpha\n", 7, "> alpha\n> \n", 10],
-    ["> alpha\n", 4, "> al\n> pha\n", 7],
-    ["> alpha\n", 2, "> \n> alpha\n", 5],
-    ["> alpha\n> \n", 10, "> alpha\n\n\n", 9],
-    ["> \n", 2, "\n", 0],
-    ["> alpha\n> beta\n", 7, "> alpha\n> \n> beta\n", 10],
-    ["> alpha\nbeta\n", 10, "> alpha\nbe\n> ta\n", 13],
-    ["> alpha\nbeta\n", 12, "> alpha\nbeta\n> \n", 15],
-  ];
-  for (const [doc, cursor, next, at] of cases) {
-    const entered = enter(doc, cursor);
-    assert.equal(entered.doc, next);
-    assert.equal(entered.cursor, at);
-    assert.equal(entered.anchor, at);
-  }
-  const stopped = enter("> alpha\n\nbeta\n", 11);
-  assert.equal(stopped.doc, "> alpha\n\nbe\n\nta\n");
-  assert.equal(stopped.cursor, 13);
-  assert.equal(stopped.anchor, 13);
-  const paragraph = enter("hello\n", 2);
-  assert.equal(paragraph.doc, "he\n\nllo\n");
-  assert.equal(paragraph.cursor, 4);
-  const quotedList = enter("> - alpha", 9);
-  assert.equal(quotedList.doc, "> - alpha\n> - ");
-  assert.equal(quotedList.cursor, quotedList.doc.length);
-});
-
 test("enter at the end of a line inserts a blank line below the caret", () => {
   const mounted = mountEditor();
   const press = (inputType) => {
@@ -6956,43 +6075,6 @@ test("SE.p.2", () => {
   }
 });
 
-test("shift enter rests after a continuation marker", () => {
-  const apply = (marked) => {
-    const at = marked.indexOf("‸");
-    const doc = marked.replace("‸", "");
-    const brk = shiftBreak(doc, at, at);
-    const nl = doc.includes("\r\n") ? "\r\n" : "\n";
-    const text = brk.text.replace(/\n/g, nl);
-    const from = typeof brk.anchor === "number" ? Math.min(brk.anchor, brk.cursor) : at;
-    const to = typeof brk.anchor === "number" ? Math.max(brk.anchor, brk.cursor) : at;
-    const next = doc.slice(0, from) + text + doc.slice(to);
-    const caret = typeof brk.caret === "number" ? brk.caret : from + text.length;
-    return next.slice(0, caret) + "‸" + next.slice(caret);
-  };
-  const cases = [
-    ["> alpha‸\n> beta\n", "> alpha\\\n> ‸beta\n"],
-    ["- alpha‸\n  beta\n", "- alpha\\\n  ‸beta\n"],
-    ["alpha‸\nbeta\n", "alpha\\\n‸beta\n"],
-    ["1. alpha‸\n   beta\n", "1. alpha\\\n   ‸beta\n"],
-    ["10. alpha‸\n    beta\n", "10. alpha\\\n    ‸beta\n"],
-    ["  - alpha‸\n    beta\n", "  - alpha\\\n    ‸beta\n"],
-    ["\t- alpha‸\n\t  beta\n", "\t- alpha\\\n\t  ‸beta\n"],
-    ["- [ ] alpha‸\n  more\n", "- [ ] alpha\\\n  ‸more\n"],
-    ["> - alpha‸\nBeta\n", "> - alpha\\\n‸Beta\n"],
-    ["> - alpha‸\n>   beta\n", "> - alpha\\\n>   ‸beta\n"],
-    ["> alpha‸\nbeta\n", "> alpha\\\n‸beta\n"],
-    ["> alpha\nbeta‸\n> gamma\n", "> alpha\nbeta\\\n> ‸gamma\n"],
-    ["- alpha\n  beta‸\n  gamma\n", "- alpha\n  beta\\\n  ‸gamma\n"],
-    ["- alpha‸\n    beta\n", "- alpha\\\n  ‸  beta\n"],
-    ["> al‸pha\n> beta\n", "> al\\\n> ‸pha\n> beta\n"],
-    ["- al‸pha\n  beta\n", "- al\\\n‸pha\n  beta\n"],
-    ["> alpha‸\n> beta\n> gamma\n", "> alpha\\\n> ‸beta\n> gamma\n"],
-  ];
-  for (const [before, after] of cases) {
-    assert.equal(apply(before), after, JSON.stringify(before));
-  }
-});
-
 test("SE.h.1", () => {
   const mounted = mountEditor();
   const press = () => {
@@ -7369,51 +6451,6 @@ test("acc28bfp a changed document is not the empty-break splice", () => {
     session.view.destroy();
     mounted.restore();
   }
-});
-
-test("enter writes a blank line where the caret line would join", () => {
-  const apply = (doc, cursor) => {
-    const brk = enterBreak(doc, cursor, cursor);
-    const base = createState(doc, cursor);
-    const next = typeof brk.anchor === "number"
-      ? insert({ ...base, anchor: brk.anchor, cursor: brk.cursor }, brk.text)
-      : insert(base, brk.text);
-    return { doc: next.doc, cursor: typeof brk.caret === "number" ? brk.caret : next.cursor };
-  };
-  const end = apply("hello\n", 5);
-  assert.equal(end.doc, "hello\n\n\n");
-  assert.equal(end.cursor, 7);
-  const gap = apply("hello\n\nworld\n", 5);
-  assert.equal(gap.doc, "hello\n\n\n\nworld\n");
-  assert.equal(gap.cursor, 7);
-  const heading = apply("# Title\nmore\n", 7);
-  assert.equal(heading.doc, "# Title\n\n\nmore\n");
-  assert.equal(heading.cursor, 8);
-  const between = apply("one\n\ntwo\n", 4);
-  assert.equal(between.doc, "one\n\n\n\ntwo\n");
-  assert.equal(between.cursor, 5);
-  const joined = apply("alpha\nbeta\n", 5);
-  assert.equal(joined.doc, "alpha\n\nbeta\n");
-  assert.equal(joined.cursor, 7);
-});
-
-test("a drag moves the selection in one undo step", () => {
-  const after = moveText(createState("alpha beta\n", 5, 0), 10);
-  assert.equal(after.doc, " betaalpha\n");
-  assert.equal(after.cursor, 10);
-  assert.equal(after.anchor, 10);
-  assert.equal(after.changes.length, 2);
-  assert.deepEqual(after.changes[0], { from: 0, to: 5, inserted: "", removed: "alpha" });
-  assert.deepEqual(after.changes[1], { from: 5, to: 5, inserted: "alpha", removed: "" });
-  const back = undo(after);
-  assert.equal(back.doc, "alpha beta\n");
-  assert.equal(back.undo.length, 0);
-  const before = moveText(createState("alpha beta\n", 10, 6), 0);
-  assert.equal(before.doc, "betaalpha \n");
-  assert.equal(before.cursor, 4);
-  const inside = moveText(createState("alpha beta\n", 5, 0), 3);
-  assert.equal(inside.doc, "alpha beta\n");
-  assert.equal(inside.changes, undefined);
 });
 
 test("enter before a blank line keeps the caret line from joining", () => {
@@ -10185,54 +9222,6 @@ test("comment threads stay out of the editor lines", () => {
   }
 });
 
-function applyChanges(text, changes) {
-  let doc = text;
-  for (const change of changes) doc = doc.slice(0, change.from) + change.inserted + doc.slice(change.to);
-  return doc;
-}
-
-test("addComment wraps a free range and appends an empty thread", () => {
-  const added = addComment("hello fox\n", 6, 9);
-  const marks = { from: 6, to: 9, inserted: "{c1}fox{/c1}", removed: "fox" };
-  const fence = "\n```comment c1\n\n```\n";
-  assert.deepEqual(added, {
-    id: "c1",
-    cursor: 10,
-    doc: "hello {c1}fox{/c1}\n\n```comment c1\n\n```\n",
-    changes: [
-      marks,
-      { from: "hello {c1}fox{/c1}\n".length, to: "hello {c1}fox{/c1}\n".length, inserted: fence, removed: "" },
-    ],
-  });
-  assert.equal(applyChanges("hello fox\n", added.changes), added.doc);
-  assert.ok(added.changes[0].to < added.changes[1].from);
-  assert.equal(added.changes.some((change) => change.from <= 6 && change.to >= added.doc.indexOf("```comment")), false);
-  assert.deepEqual(addComment("hello fox\n", 9, 6), added);
-  const bare = addComment("hello fox", 6, 9);
-  assert.equal(bare.doc, "hello {c1}fox{/c1}\n\n```comment c1\n\n```\n");
-  assert.equal(applyChanges("hello fox", bare.changes), bare.doc);
-  assert.equal(bare.changes.length, 2);
-  assert.equal(addComment("hello fox\n", 6, 6), null);
-
-  const nested = addComment(added.doc, 10, 12);
-  assert.equal(nested.id, "c2");
-  assert.ok(nested.doc.startsWith("hello {c1}{c2}fo"));
-  assert.equal(addComment(added.doc, 11, 20), null);
-  assert.equal(addComment(added.doc, 0, 4).id, "c2");
-
-  const hole = "a {c1}b{/c1} c {c3}d{/c3}\n";
-  assert.equal(addComment(hole, 0, 1).id, "c2");
-  assert.equal(addComment("hello {c1} there\n", 0, 5).id, "c2");
-  assert.equal(addComment("hello\n\n```comment c1\n\n```\n", 0, 5).id, "c2");
-  assert.equal(addComment("```python\nx\n```\n", 12, 13), null);
-  const commented = addComment(D, 2, 3);
-  assert.notEqual(commented, null);
-  assert.match(commented.doc, /\{c1\}a\{\/c1\}/);
-  assert.match(commented.doc, /```comment c1/);
-  assert.ok(commented.doc.startsWith("| "));
-  assert.equal(addComment(E, 4, 8), null);
-});
-
 test("commentRangeReason names a fence, a table, or a split", () => {
   const added = addComment("hello fox\n", 6, 9);
   assert.equal(commentRangeReason("hello fox\n", 6, 6), null);
@@ -10264,36 +9253,6 @@ test("commentRangeReason names a fence, a table, or a split", () => {
   } finally {
     mounted.restore();
   }
-});
-
-test("deleting an empty comment interior drops the span and the thread", () => {
-  const marked = "A {c1}x{/c1} B\n\n```comment c1\nhi\n```\n";
-  let emptied = backspace(createState(marked, 7));
-  assert.equal(emptied.doc, "A  B\n\n");
-  assert.equal(emptied.cursor, 2);
-  assert.equal(emptied.undo.length, 1);
-  emptied = undo(emptied);
-  assert.equal(emptied.doc, marked);
-  assert.equal(emptied.cursor, 7);
-
-  const partial = backspace(createState("A {c1}xy{/c1} B\n\n```comment c1\nhi\n```\n", 8));
-  assert.equal(partial.doc, "A {c1}x{/c1} B\n\n```comment c1\nhi\n```\n");
-  assert.equal(partial.cursor, 7);
-
-  const forward = deleteForward(createState(marked, 6));
-  assert.equal(forward.doc, "A  B\n\n");
-  assert.equal(forward.cursor, 2);
-
-  const kept = "A {c1}x{/c1} B\n\n```comment c1\nhi\n```\nafter\n";
-  const removed = backspace(createState(kept, 7));
-  assert.equal(removed.doc, "A  B\n\nafter\n");
-  assert.equal(removed.cursor, 2);
-
-  let replaced = createState("A {c1}xy{/c1} B\n\n```comment c1\nhi\n```\n", 8, 6);
-  replaced = insert(replaced, "");
-  assert.equal(replaced.doc, "A  B\n\n");
-  replaced = undo(replaced);
-  assert.equal(replaced.doc, "A {c1}xy{/c1} B\n\n```comment c1\nhi\n```\n");
 });
 
 function mountSheet() {
@@ -21678,39 +20637,10 @@ test("shift tab gives an ordered item the next number at its new level", () => {
   }
 });
 
-test("uwtqazmt crlf newlines", () => {
-  const blank = backspace(createState("one\r\n\r\ntwo\r\n", 5));
-  assert.equal(blank.doc, "one\r\ntwo\r\n");
-  assert.equal(blank.cursor, 3);
-
-  const base = createState("one\r\ntwo\r\n", 3);
-  const brk = enterInsert(base.doc, base.cursor);
-  const entered = typeof brk.anchor === "number"
-    ? insert({ ...base, anchor: brk.anchor, cursor: brk.cursor }, brk.text)
-    : insert(base, brk.text);
-  assert.equal(entered.doc, "one\r\n\r\ntwo\r\n");
-  assert.equal(entered.cursor, 7);
-  assert.deepEqual(plan(entered.doc, entered.cursor).lines.map((line) => line.text), ["one", "", "two"]);
-  assert.equal(skipHidden(entered.doc, 4, "backward"), 3);
-
-  const mid = insert(createState("one\r\n\r\n\r\n\r\ntwo\r\n", 7), "x");
-  assert.equal(mid.doc, "one\r\n\r\nx\r\n\r\ntwo\r\n");
-  assert.equal(mid.cursor, 8);
-
-  const lf = insert(createState("one\n\ntwo\n", 4), "a\r\nb");
-  assert.equal(lf.doc, "one\n\na\nb\ntwo\n");
-  assert.equal(lf.cursor, 8);
-
-  const joined = deleteForward(createState("ab\r\ncd", 3));
-  assert.equal(joined.doc, "abcd");
-  assert.equal(joined.cursor, 2);
-
-  const cr5 = deleteForward(createState("one\r\ntwo\r\n", 3));
-  assert.equal(cr5.doc, "onetwo\r\n");
-  assert.equal(cr5.cursor, 3);
-  const cr6 = deleteForward(createState("one\r\n\r\ntwo\r\n", 3));
-  assert.equal(cr6.doc, "onetwo\r\n");
-  assert.equal(cr6.cursor, 3);
+test("a \\r\\n file draws each \\r\\n as one line break, and a caret moving back from between the \\r and the \\n rests before the \\r (R5, D18)", () => {
+  const doc = "one\r\n\r\ntwo\r\n";
+  assert.deepEqual(plan(doc, 7).lines.map((line) => line.text), ["one", "", "two"]);
+  assert.equal(skipHidden(doc, 4, "backward"), 3);
 });
 
 test("a click collapses a range for the browser and the timer restores it", () => {
