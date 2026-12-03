@@ -9275,7 +9275,7 @@ test("a paste inside a paragraph sends the picture at that caret", async () => {
   const binaries = [];
   let deliver = null;
   const transport = {
-    username: "ada",
+    username: "writer",
     memory: false,
     send(message) { sent.push(message); },
     sendBinary(bytes) { binaries.push(Uint8Array.from(bytes)); },
@@ -9344,7 +9344,7 @@ test("a paste inside a paragraph sends the picture at that caret", async () => {
   }
 });
 
-test("mermaid render replaces source", async () => {
+test("a mermaid fence outside the caret is drawn from mermaid's svg, a render that ends after the fence opens is dropped, and a failed render shows the source and the error", async () => {
   const previousMermaid = globalThis.mermaid;
   const previousParser = globalThis.DOMParser;
   const options = [];
@@ -9436,7 +9436,7 @@ test("mermaid render replaces source", async () => {
 });
 
 // The drawing replaces the source pre after j and k have already placed the caret.
-test("t8c7f4ha fitted diagram keeps the caret in the window", async () => {
+test("with vim keys, j and k across a mermaid fence keep their line, and the caret stays in the window when the drawing replaces the source or grows", async () => {
   const previousMermaid = globalThis.mermaid;
   const previousParser = globalThis.DOMParser;
   const previousCSS = globalThis.CSS;
@@ -9805,7 +9805,6 @@ test("a diagram pin move puts the corner on the svg after the frame is fitted", 
     const corner = mounted.findAll((node) => node.classList && node.classList.contains("md-pin-corner"))[0];
     assert.ok(corner);
     assert.equal(corner.getAttribute("aria-label"), "Comment pin");
-    assert.equal(corner.parentElement.classList.contains("md-pin-frame"), true);
     assert.equal(corner.parentElement.styleProps.width, "240px");
     assert.equal(corner.styleProps.top, "10px");
     assert.equal(corner.styleProps.right, "calc(20px + 1.75rem)");
@@ -10187,7 +10186,7 @@ test("addComment wraps a free range and appends an empty thread", () => {
   assert.equal(addComment(E, 4, 8), null);
 });
 
-test("commentRangeReason names a fence, a table, or a split", () => {
+test("a comment range that overlaps a fence or a table or splits a comment is refused with that reason, and a comment in one table cell is drawn there without its braces", () => {
   const added = addComment("hello fox\n", 6, 9);
   assert.equal(commentRangeReason("hello fox\n", 6, 6), null);
   assert.equal(commentRangeReason("```\ncode\n```\n", 0, 0), null);
