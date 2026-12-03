@@ -3340,7 +3340,10 @@ test("VS.1", () => {
   assert.equal(off.effect, null);
 });
 
-test("VS.5", () => {
+// R116: * and # search the word under the caret as a whole word. R117: a word
+// is a run of letters, digits, and underscores, or a run of other characters
+// that are not spaces.
+test("VS.5: search is literal and case-sensitive, and * and # find the word under the caret as a whole word", () => {
   const dot = submit("‸abc a.c\n", { line: "a.c", kind: "search", forward: true });
   assert.equal(dot.show, "abc ‸a.c\n");
   assert.equal(dot.doc, "abc a.c\n");
@@ -3357,7 +3360,7 @@ test("VS.5", () => {
   assert.equal(star.vim.search.forward, true);
   const hash = run(star.show, ["#"], { vim: star.vim });
   assert.equal(hash.show, "‸alpha alphabet alpha\n");
-  assert.equal(hash.doc, star.doc);
+  assert.equal(hash.doc, "alpha alphabet alpha\n");
   assert.equal(hash.vim.search.forward, false);
   const gsub = run("‸alpha alphabet alpha\n", ["g", "*"]);
   assert.equal(gsub.show, "alpha ‸alphabet alpha\n");
@@ -3365,8 +3368,10 @@ test("VS.5", () => {
   const ghash = run("alpha alphabet ‸alpha\n", ["g", "#"]);
   assert.equal(ghash.show, "alpha ‸alphabet alpha\n");
   const comma = run("‸alpha, alpha alpha,\n", ["*"]);
-  assert.equal(comma.show, "alpha, alpha ‸alpha,\n");
+  assert.equal(comma.show, "alpha, ‸alpha alpha,\n");
   assert.equal(comma.doc, "alpha, alpha alpha,\n");
+  const punctuation = run("a ‸,, b ,, c\n", ["*"]);
+  assert.equal(punctuation.show, "a ,, b ‸,, c\n");
 
   const only = run("‸alpha alphabet\n", ["*"]);
   assert.equal(only.show, "‸alpha alphabet\n");

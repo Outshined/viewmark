@@ -2440,22 +2440,32 @@ function joinLines(vim, doc, anchor, cursor, raw, glue) {
 const SEARCH_LIMIT = 1000;
 export const VIM_SEARCH_LIMIT = SEARCH_LIMIT;
 
-// Spaces separate the run, the same way wordStop does, so a comma stays on it.
+// The word under the caret is the word w moves by: a run of letters, digits,
+// and underscores, or a run of other characters that are not spaces. So a
+// comma after a word is not part of it.
+function sameRun(ch, kind) {
+  return ch !== undefined && !/\s/.test(ch) && keywordChar(ch) === kind;
+}
+
 function runUnder(doc, cursor) {
   if (cursor < 0 || cursor >= doc.length) return null;
   if (/\s/.test(doc[cursor])) return null;
+  const kind = keywordChar(doc[cursor]);
   let start = cursor;
-  while (start > 0 && !/\s/.test(doc[start - 1])) start -= 1;
+  while (start > 0 && sameRun(doc[start - 1], kind)) start -= 1;
   let end = cursor + 1;
-  while (end < doc.length && !/\s/.test(doc[end])) end += 1;
+  while (end < doc.length && sameRun(doc[end], kind)) end += 1;
   if (start >= end) return null;
   return { start, end, text: doc.slice(start, end) };
 }
 
+// A whole word is not part of a longer run of the same kind.
 function wholeRun(doc, at, length) {
-  if (at > 0 && !/\s/.test(doc[at - 1])) return false;
+  const first = doc[at];
+  const last = doc[at + length - 1];
+  if (at > 0 && sameRun(doc[at - 1], keywordChar(first))) return false;
   const after = at + length;
-  if (after < doc.length && !/\s/.test(doc[after])) return false;
+  if (after < doc.length && sameRun(doc[after], keywordChar(last))) return false;
   return true;
 }
 
