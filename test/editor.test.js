@@ -10707,7 +10707,7 @@ test("a noop sends the queued insert at the same rev", () => {
   }
 });
 
-test("two seconds with no answer to an edit drop the waiter and the queued edits and open the file again, and the next key goes at the file's caret", (t) => {
+test("two seconds with no answer to an edit reopen the file and replay the queued keys at its caret, and a 409 on a replayed key drops the keys behind it", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const mounted = mountEditor();
   const transport = holdingTransport();
@@ -10741,15 +10741,25 @@ test("two seconds with no answer to an edit drop the waiter and the queued edits
     assert.equal(view.getState().doc, "ab");
     assert.equal(view.getState().cursor, 0);
     assert.equal(view.getState().anchor, 0);
-    // editing.md: the page drops the queued edits, so Y and Z are never sent.
     let edits = transport.sent.filter((message) => message.type === "edit");
-    assert.deepEqual(edits.map((message) => message.text), ["X"]);
+    assert.equal(edits.length, 2);
+    assert.equal(edits[1].op, "insert");
+    assert.equal(edits[1].text, "Y");
+    assert.equal(edits[1].rev, 4);
+    assert.equal(edits[1].cursor, 0);
+    assert.equal(edits[1].anchor, 0);
+    assert.equal(edits.some((message) => message.text === "Z"), false);
+    transport.deliver({ type: "error", status: 409 });
+    assert.equal(transport.sent.filter((message) => message.type === "edit").some((message) => message.text === "Z"), false);
+    assert.equal(view.getState().doc, "ab");
+    assert.equal(view.getState().cursor, 0);
+    assert.equal(view.getState().anchor, 0);
     input(mounted, "insertText", "W");
     edits = transport.sent.filter((message) => message.type === "edit");
-    assert.deepEqual(edits.map((message) => message.text), ["X", "W"]);
+    assert.equal(edits.at(-1).text, "W");
     assert.equal(edits.at(-1).rev, 4);
     assert.equal(edits.at(-1).cursor, 0);
-    assert.equal(edits.at(-1).anchor, 0);
+    assert.equal(edits.some((message) => message.text === "Z"), false);
     view.destroy();
   } finally {
     mounted.restore();

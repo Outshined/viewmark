@@ -4348,8 +4348,8 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     editTimer = null;
   }
 
-  // Two seconds of silence means the reply was lost. Drop the in-flight waiter
-  // and the queued edits, and wait for this file before sending anything else.
+  // Two seconds of silence means the reply was lost. Keep the queue, drop the
+  // one in-flight waiter, and wait for this file before sending anything else.
   function armEditTimer() {
     clearEditTimer();
     editTimer = setTimeout(() => {
@@ -4358,7 +4358,6 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
       const index = conflictWaiters.indexOf("edit");
       if (index < 0) return;
       conflictWaiters.splice(index, 1);
-      pendingEdits.length = 0;
       vimEditRegister = null;
       resumeAfterFile = true;
       waitingForFile = true;
