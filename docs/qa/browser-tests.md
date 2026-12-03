@@ -41,7 +41,7 @@ Each suite has its own hub and its own browser, so suites can run side by side. 
 
 ## Who acts in a cell
 - **Page A** is logged in as `qa-bot` and holds the caret marked in the cell's source.
-- **Page B** is a second tab, logged in as `qa-two`. It is opened only for cells that use it, those whose keys start with `B:`. It opens the same file once A's caret is placed.
+- **B** is a second user, `qa-two`, talking to the hub over its own socket, as `otherUser` in `browser/other.js` does. It is not a second browser or tab. It joins only for cells that use it, those whose keys start with `B:`. It opens the same file once A's caret is placed.
 - **The agent** is the CLI, run as `qa-cli`. It reads the file with `show`, then makes its change with `edit` or `comment add`, as an agent would. `read` has it only read.
 - **`reconnect`** drops page A's socket at the proxy. The cell then waits for the page to retry and be sent the file again.
 
@@ -88,16 +88,17 @@ A subtest ends in one of four ways:
   - `I9 probe`: where a typed `Q`, and the Backspace after it, landed;
   - `focus`: the editor lost focus.
 - **route fail**: the message starts `<cell>/route <route>: placement`. The caret did not reach the cell's starting place. The message also says what the cell's keys did from wherever it was.
-- **skipped**, for one of three reasons:
+- **skipped**, for one of four reasons:
   - the cell is not automated yet;
   - the route cannot exist for that cell, such as an agent's insertion into text the page holds, which the hub rightly refuses;
-  - the browser would not do what the cell asks, such as starting a drag.
+  - the browser would not do what the cell asks, such as starting a drag;
+  - every check made held, but one could not be made in this browser. The status is `UNCHECKED`, and the message names the check.
 
 With `VIEWMARK_QA_RESULTS`, each suite writes one JSON object per run of a cell. It holds `id`, `route`, `status`, `failed` (the same lines as the messages), and `observed`. `observed` has the bytes, the caret, the drawn rect, and the frames the page sent. A failing run also has the editor's `outerHTML`.
 
 - **Where the bytes come from.** The bytes checked are the ones the hub last sent the page, in its `doc` and `file` messages. The harness reads the hub itself only once, at the end of each cell, because a second client opening the file makes the page redraw.
-- **When a key is done.** After each key or click, the harness first waits until every edit the page sent has been answered, for at most 2 seconds. Then it waits for two animation frames and 100 ms with no socket traffic.
-- **Screenshots.** To check where the caret is painted (I3), the harness takes screenshots of the caret's line and reads them in memory. It does not save them. Firefox leaves the caret out of its screenshots, so in Firefox that check is reported as not done.
+- **When a key is done.** After each key or click, the harness first waits until every edit the page sent has been answered, for at most 5 seconds. Past that the cell fails with a message starting `quiet:`. Then it waits for two animation frames and 100 ms with no socket traffic. In a cell that uses B, the harness then waits until B has heard of every edit the hub made, for at most 5 seconds, and fails the cell past that.
+- **Screenshots.** To check where the caret is painted (I3), the harness takes screenshots of the caret's line and reads them in memory. It does not save them. Firefox leaves the caret out of its screenshots, so in Firefox the route is reported as skipped, with status `UNCHECKED`.
 
 ## Changing the cells
 The plan in the hub is the only copy of the cells. Edit a cell there, and the next run uses it; the source tree keeps no copy. A cell is a line in the plan's notation, inside a `text` fence in the plan. A cell placed outside a fence would be read as markdown, which the dialect mangles: it reads comment markers even inside code spans.

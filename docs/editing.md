@@ -6,7 +6,7 @@ A number in parentheses, such as (R74), names the rule in `qa/editor-matrix-test
 ## An edit always gets an answer
 When an operation leaves the text unchanged, the hub answers it with `{type:"noop", path, rev}`. The rev stays. The document is not broadcast. Undo and redo on an empty stack use the same answer. They do not return 409.
 
-The page clears the edit waiter on `noop` the same way it clears it on its own `doc`. It does not send a backspace at offset 0 or a delete at the end of the text. When no `doc`, `noop`, or error has arrived for an edit after 2 seconds, the page drops the waiter, drops the queued edits, and opens the file again.
+The page clears the edit waiter on `noop` the same way it clears it on its own `doc`. It does not send a backspace at offset 0 or a delete at the end of the text. When no `doc`, `noop`, or error has arrived for an edit after 2 seconds, the page drops the waiter, keeps the queued edits, and opens the file again. It then replays the queued edits against the new rev, at the caret. A 409 on one of them drops that key and the keys queued behind it.
 
 ## The hub {c14}decides what a key changes{/c14}
 The page sends the key, such as a letter, Backspace, or Delete, and the hub works out which text changes. A paragraph, a list item, a blank line, and the other parts of a document can each be held by one person at a time, while that person edits there. That hold ends when the window loses focus or the tab is hidden, and the page takes it again when the window is focused and the tab is visible.

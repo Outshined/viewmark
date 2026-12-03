@@ -1,5 +1,5 @@
 # QA plan: editing matrix in a live browser
-Contract: Every key, click, and clipboard action a person uses on the page, applied to every markdown construct that changes layout, in Firefox, against a running hub, with real input events. The rules below are what the cells check. Each rule names its source: `[A]` AGENTS.md, README.md, or `qa/lock-spans-test-plan.md`; `[T name]` a test in `test/editor.test.js` that asserts it; `[U]` decided by the owner; `[D#]` a default listed under Decisions. A default is approved unless it says it is not, or says which part is QA's reading. A rule with no tag is restated from a tagged rule next to it. Tests are cited by name because line numbers drift.
+Contract: Every key, click, and clipboard action a person uses on the page, applied to every markdown construct that changes layout, in Firefox, against a running hub, with real input events. The rules below are what the cells check. Each rule names its source: `[A]` AGENTS.md, README.md, or `qa/lock-spans-test-plan.md`; `[T name]` a unit test in `test/` that asserts it, and `[T rules R#]` the group for that rule in `test/rules.test.js`; `[U]` decided by the owner; `[D#]` a default listed under Decisions. A default is approved unless it says it is not, or says which part is QA's reading. A rule with no tag is restated from a tagged rule next to it. Tests are cited by name because line numbers drift.
 
 `editing.md` states the same rules for the owner, under the same numbers. A change to a rule here is made there too, and a change there is made here.
 
@@ -20,7 +20,7 @@ Display.
 - R7 `[U]` In formatted text, the space between two paragraphs is padding, not an empty line. The blank line stays in the raw markdown. The caret moves from line to line, and the last line of a paragraph is about half a line taller than the line above it. That is the visual break. Line behaviors stay as they are. There is no line between two paragraphs, so the caret cannot stop there: it goes from the last line of one paragraph to the first line of the next. The caret can stop on any line that is not only markdown structure the renderer consumes `[U]`. So it can stop on a line of only spaces or a tab between two paragraphs, at the line's start (D16). It cannot stop on the blank line between a fence, a table, a diagram, an image, or a rule and the block after it, which is space, as the blank between two paragraphs is `[U]`.
 
 Typing.
-- R10 `[T T-insert-undo-redo]` A typed character goes in at the caret, and the caret follows it. A selection is replaced by it `[T selection replace and ends]`.
+- R10 `[T rules R10]` A typed character goes in at the caret, and the caret follows it. A selection is replaced by it.
 - R11 `[D2]` The first character typed on the empty line after the final newline, when that line sits directly under a paragraph line, an item, or a quote, is written after a blank line, so it starts its own block (R24). The same holds on any empty line directly under a paragraph line, an item, or a quote, and at the start of a rule or a fence line directly under one: a character, or a paste that does not already start with a newline, writes one newline first. A paste that starts with a newline does not gain another. A continuation line of a paragraph, an item, or a quote stays in its block (R10). The implementer added this extension, and it is not approved. List items pasted on the empty line under a list join that list, with no newline first `[U]`: nothing in a list pasted into another list says it should break off as a new list, a person who wants a new list makes one, and the page does what surprises the person least. R99 still decides where the text is drawn.
 
 Enter.
@@ -55,10 +55,10 @@ Enter.
 - R29 `[D4]` Enter on a selection first deletes the selection, then acts as Enter at the caret that is left.
 
 Backspace.
-- R30 `[U]` `[T backspace at the visual start of a line joins it upward]` With the caret on an empty line, Backspace removes that line, and the caret is drawn at the end of the line above. At the start of the file it does nothing `[T collapsed caret removes a blank line and keeps a joining newline]`.
+- R30 `[U]` `[T backspace at the visual start of a line joins it upward]` With the caret on an empty line, Backspace removes that line, and the caret is drawn at the end of the line above. At the start of the file it does nothing `[T rules R30]`.
   - A line drawn empty counts as empty: one that holds only spaces, tabs, or a `\r`, or a line of spaces inside a paragraph that the dialect draws as an empty visual line `[D16]`.
   - The end of a line is before its hidden trailing markers `[D17]`.
-- R31 `[T backspace at the visual start of a line joins it upward]` Otherwise Backspace deletes the one character before the caret. A soft newline, drawn as a space, is such a character `[T wrapped paragraph maps the joining space and edits at that newline]`. Backspace of the only character on a line that newline joins leaves the newline as a space `[T backspace of the last character on a joined line keeps the space]`.
+- R31 `[T backspace at the visual start of a line joins it upward]` Otherwise Backspace deletes the one character before the caret. A soft newline, drawn as a space, is such a character `[T wrapped paragraph maps the joining space and edits at that newline]`. Backspace of the only character on a line that newline joins leaves the newline as a space `[T rules R31]`.
 - R32 `[D5]` Backspace directly after a list, task, or quote marker, with nothing between the marker and the caret, removes one marker:
   - a task item's `[ ] ` or `[x] ` goes first, then its list marker `[D19]`;
   - a top-level item's marker;
@@ -66,16 +66,16 @@ Backspace.
   - a quoted item's list marker, leaving `> `;
   - a nested item is not unmarked: it is outdented one level, as Shift+Tab does.
 - R33 `[U]` After a hard break, Backspace deletes the newline and the hidden trailing spaces or backslash with it.
-- R34 `[T T-backspace-atom]` `[D14]` A selection that covers exactly a table, a diagram, or an image deletes it whole. With R2 as `[D14]` states it, a caret at a table's end is inside the open table, so Backspace there deletes one source character. On a raw image line, Backspace deletes one source character `[T T-raw-image-backspace]`. With a picture line selected, Backspace and Delete each remove that line. The picture file stays while a session has the document open. A file that no image line names is removed when the last session closes the document.
-- R35 `[T selection replace and ends]` A selection is deleted.
-- R36 `[T deleting an empty comment interior drops the span and the thread]` A delete that empties a comment's text removes the comment's opening and closing markers and its thread.
+- R34 `[T rules R34]` `[D14]` A selection that covers exactly a table, a diagram, or an image deletes it whole. With R2 as `[D14]` states it, a caret at a table's end is inside the open table, so Backspace there deletes one source character. On a raw image line, Backspace deletes one source character `[T rules R34]`. With a picture line selected, Backspace and Delete each remove that line. The picture file stays while a session has the document open. A file that no image line names is removed when the last session closes the document.
+- R35 `[T rules R90]` A selection is deleted.
+- R36 `[T rules R36]` A delete that empties a comment's text removes the comment's opening and closing markers and its thread.
 - R37 `[D6]` A comment marker is never cut. A Backspace, Delete, or word delete that would remove part of a comment marker, without emptying the comment, acts on the character beyond the marker instead. The caret stays on the same side of the marker.
 - R38 `[D6]` The caret never rests inside a comment marker. ← and → step over a whole marker in one press. A click inside a drawn marker lands on the marker's nearer edge.
 - R39 `[D6]` A selection delete that covers one marker of a comment and not the other keeps the comment around what is left of its text. The covered marker moves to the edge of the deletion, and the caret is drawn outside the comment.
 
 Delete.
 - R40 `[U]` With the caret on an empty line, Delete removes that line, and the caret stays before the next line's text. Where exactly the caret stays is D31. D16 and D17 apply as in R30. Delete pulls the previous line up, and the page then copes with whatever that does to the markdown below it. D31 gives QA's reading, with examples.
-- R41 `[T T-delete]` Otherwise Delete removes the one character after the caret. At the end of the file it does nothing, even on the empty line after the final newline.
+- R41 `[T rules R41]` Otherwise Delete removes the one character after the caret. At the end of the file it does nothing, even on the empty line after the final newline.
 - R42 `[D15]` `[D35]` When only hidden hard-break markers lie between the caret and the newline, Delete removes that newline and the markers. This is the mirror of R33.
 
 Word delete.
@@ -94,7 +94,7 @@ Tab.
   - An ordered item that moves to a level where an item comes before it takes the next number after that item.
   - With a selection over several items, each item is indented or outdented, and the selection keeps covering the same characters.
   - On a quoted item, Tab and Shift+Tab do nothing.
-- R61 `[T T-tab-key]` Elsewhere, including a fence body, Tab writes `\t` at the caret and replaces a selection.
+- R61 `[T off a list, Tab writes a tab at the caret, Shift+Tab writes nothing and keeps the key, and Tab with Ctrl, Alt, or Meta is left to the browser]` Elsewhere, including a fence body, Tab writes `\t` at the caret and replaces a selection.
 - R62 `[D8]` Elsewhere, Shift+Tab does nothing, and the focus stays in the editor.
 
 Moving.
@@ -104,7 +104,7 @@ Moving.
   - An unshifted arrow key with a selection, including ↑ and ↓, moves from the focus.
   - Alt with an arrow still moves one character. Ctrl+← and Ctrl+→ move by word `[U]`; where they stop is D29.
 - R71 `[D9]` → at the end of a line lands on the first boundary drawn on the next line. That boundary is after the next line's marker, because the marker is hidden until the caret arrives. → onto a rule lands at the start of the rule's line, and the rule turns raw. ← at the start of a line lands at the end of the line above. The difference between the two directions is intended: a caret moving backward meets the raw block's drawn marker first.
-- R72 `[T T-snap-rendered]` `[D14]` Atoms:
+- R72 `[T an arrow never stops inside a closed image, and entering a closed table or a diagram lands at its start going forward and at its end going backward (R72, D14)]` `[D14]` Atoms:
   - An arrow never stops inside a closed image.
   - Entering a closed table, or entering a diagram with ← or →, lands at its start going forward and at its end going backward, and it opens.
   - ↑ and ↓ jump over a diagram.
@@ -124,7 +124,7 @@ Clicking.
   - the right half of the glyph before the marker maps to before the marker.
   
   The clicked block turns raw, and the caret is drawn before the same character, which may have moved. A click in the margin left of a line, or right of its end, lands at that line's start or end.
-- R81 `[T fence clicks open source]` Clicks on atoms:
+- R81 `[T a click opens a table at the cell, selects a picture line, and opens a diagram at its body]` Clicks on atoms:
   - A click on a table cell puts the caret at the start of that cell's text, and the table opens.
   - A click on the table outside a cell puts the caret at the table's start.
   - A click on a picture that is the whole line selects that line, including the newline after it, and the picture stays drawn. A click on an inline image puts the caret at the image's start.
@@ -134,7 +134,7 @@ Clicking.
 - R83 `[D2]` A click below the last line puts the caret at the end of the file.
 - R84 `[U]` `[D13]` A double-click selects the word under the pointer, without markdown markers.
   - A word is a word-like segment from `Intl.Segmenter` with `granularity: "word"`, as Chromium's own double-click uses. Any `*`, `_`, `~`, or backtick at either end is trimmed off.
-  - On a run of two or more spaces it selects nothing, and leaves the caret there `[T detail 2 selects the word and detail 3 selects the block]`.
+  - On a run of two or more spaces it selects nothing, and leaves the caret there.
   - The word selected is the one under the pointer at the first press, even if the block turns raw and its text moves before the second press.
 - R85 `[U]` A triple-click selects the block under the pointer, not one source line. Where the selection starts and ends is D32.
 - R86 `[T detail 2 selects the word and detail 3 selects the block]` A drag selects from the press point to the release point, each mapped as in R80. Both ends map against the text as drawn when the button went down. No block turns raw until the release `[D12]`.
@@ -142,9 +142,9 @@ Clicking.
 - R88 `[D20]` A middle-click on Linux pastes the primary selection at the clicked boundary, as R91 pastes. Dragging selected text and dropping it moves the text: it is deleted where it was and inserted at the drop point, as one edit. Neither leaves drawn text that the bytes do not hold.
 
 Selections, clipboard, history.
-- R90 `[T selection replace and ends]` Typing replaces a selection. Backspace and Delete delete it. Enter follows R29, and Tab follows R60 and R61. Ctrl+A selects the whole file `[D11]`.
+- R90 `[T rules R90]` Typing replaces a selection. Backspace and Delete delete it. Enter follows R29, and Tab follows R60 and R61. Ctrl+A selects the whole file `[D11]`.
 - R91 `[A]` Copy puts the selected source on the clipboard as plain text. Cut does the same, then deletes the selection. Paste inserts the clipboard's plain text at the caret, replacing a selection, and leaves the caret after it. Pasted `\r\n` becomes the file's newline (R5). A pasted or picked picture is stored beside the document. Inside a paragraph the paragraph stays whole and the image line follows that block after a blank line. On the blank line between two paragraphs, that blank line becomes the image line. The caret ends after the image line.
-- R92 `[T T-insert-undo-redo]` `[T an insert renders only from the doc message]` `[U]` `[D33]` Undo and redo:
+- R92 `[T rules R92]` `[T an insert renders only from the doc message]` `[U]` `[D33]` Undo and redo:
   - Ctrl+Z undoes one edit and restores the caret and selection from before it.
   - Ctrl+Shift+Z and Ctrl+Y redo it and restore the caret from after it.
   - An edit after an undo clears the redo.
@@ -456,7 +456,6 @@ The owner approved D1 to D22 as correct enough to start. A later default is appr
 - D25. Undo and redo act only on this session's own edits (R98). An edit by another person or an agent between two of this session's edits is not undone by its Ctrl+Z, and the caret goes back to its place in the text as it is now. Cells: `MS.5`, `MS.9`. Not approved.
 - D14. A caret at the end of a table's last row, or of a diagram's closing line, is inside the atom, which opens (R2, R34, R72).
   - Why: typing at the end of the last row puts the caret there (`TC.tb.1`, `EN.tb.2`). Closing the table under the caret while a person types in it is wrong. It also hides where the caret is drawn.
-  - Contradicts: `[T T-backspace-atom]`, where one Backspace at a closed table's end deletes the whole table, and `[T T-snap-rendered]`, where ← into a table lands at end − 1.
   - Cells: `BG.mm-p`, `EB.tb.1`, `EN.tb.1`, `EN.tb.2`, `TC.tb.1`, `MV.tb.2`, `BS.tb.1`, `UR.9`.
 - D15. Delete at the end of a visual line whose break is hidden, as with two trailing spaces, removes the break (R42), and by D35 its hidden markers with it. The alternative removes an invisible space and turns the break into a soft join. Cells: `DL.hb.1`, `DL.hb.2`.
 - D16. A line drawn empty is empty for Backspace and Delete (R30, R40). That includes a line of spaces, a line holding a tab, a `\r` line, and a line of spaces inside a paragraph. It has one caret position, at its start (D17): a click, ↓, and ↑ all land there. Otherwise Backspace removes one invisible character and nothing visibly changes, which is the reported symptom. Cells: `BG.ws.*`.
