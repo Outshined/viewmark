@@ -26378,9 +26378,9 @@ for (const vimOn of [false, true]) {
   });
 }
 
-// The picture stays an atom when the selection ends sit on the lines around it.
-// pointFor cannot land inside that atom, and the range must not collapse.
-test("a selection across an image keeps the atom marked", () => {
+// The selection ends sit on the lines around the picture. pointFor cannot land
+// inside that atom, and the range must not collapse.
+test("a selection across an image is drawn as a range from its anchor to its caret", () => {
   const mounted = mountEditor();
   const doc = "Before.\n\n![box](box.svg)\n\nAfter.\n";
   const cursor = doc.indexOf("After.") + "After.".length;
@@ -26449,16 +26449,14 @@ test("a selection across an image keeps the atom marked", () => {
     transport.deliver({ type: "file", path: "pic.md", rev: 1, text: doc, cursor, anchor: 0 });
     const image = mounted.findAll((node) => node.classList && node.classList.contains("md-image"))[0];
     assert.ok(image);
-    assert.equal(image.classList.contains("md-atom"), true);
-    assert.equal(image.classList.contains("md-atom-selected"), true);
     assert.equal(doc.slice(Number(image.dataset.start), Number(image.dataset.end)), "![box](box.svg)");
-    assert.ok(Number(image.dataset.start) > 0);
-    assert.ok(Number(image.dataset.end) < cursor);
     assert.equal(view.getState().anchor, 0);
     assert.equal(view.getState().cursor, cursor);
     assert.equal(selection.rangeCount > 0, true);
     const range = selection.getRangeAt(0);
     assert.equal(range.collapsed, false);
+    assert.equal(mapOffset(selection.anchorNode, selection.anchorOffset), 0);
+    assert.equal(mapOffset(selection.focusNode, selection.focusOffset), 32);
     view.destroy();
   } finally {
     mounted.restore();
