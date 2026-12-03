@@ -29,7 +29,7 @@ function ticketText(id, fields) {
   });
 }
 
-test("search matches two hits, a longer alternative, aa in aaa, a plus, and a ticket body offset", () => {
+test("a search pattern is a case-sensitive regular expression whose hits do not overlap and are never empty, and a ticket hit is an offset past the ticket header", () => {
   assert.deepEqual(searchMatches("cat and cat", "cat"), [
     { start: 0, end: 3 },
     { start: 8, end: 11 },
