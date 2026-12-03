@@ -2306,15 +2306,24 @@ test("VO.5", () => {
   assert.equal(bare.show, "‸alpha beta\n");
 });
 
-test("VO.6", () => {
-  assert.equal(run("‸alpha beta\n", ["d", "t", "b"]).show, "‸ beta\n");
-  assert.equal(run("alpha be‸ta\n", ["d", "T", "a"]).show, "alpha ‸ta\n");
+// Stock vim: t is inclusive and lands before its target, so dt keeps the
+// target. T is exclusive and lands after it, so dT keeps the target too.
+test("VO.6: dt deletes up to the character before the target, and dT back to the character after it", () => {
+  assert.equal(run("‸alpha beta\n", ["d", "t", "b"]).show, "‸beta\n");
+  assert.equal(run("alpha be‸ta\n", ["d", "T", "a"]).show, "alpha‸ta\n");
+  assert.equal(run("‸ab\n", ["d", "t", "b"]).show, "‸b\n");
+  assert.equal(run("a‸b\n", ["d", "T", "a"]).show, "a‸b\n");
 });
 
-test("VO.7", () => {
+// Stock vim: b and F are exclusive and keep the caret's character. ge is
+// inclusive, so it takes the caret's character too. A repeated find is
+// inclusive when it runs forward and exclusive when it runs back.
+test("VO.7: db and dF keep the character under the caret, and dge deletes it", () => {
   assert.equal(run("alpha be‸ta\n", ["d", "b"]).show, "alpha ‸ta\n");
-  assert.equal(run("alpha be‸ta\n", ["d", "g", "e"]).show, "alph‸ta\n");
+  assert.equal(run("alpha be‸ta\n", ["d", "g", "e"]).show, "alph‸a\n");
   assert.equal(run("alpha be‸ta\n", ["d", "F", "a"]).show, "alph‸ta\n");
+  assert.equal(run("‸a-b-c-d\n", ["f", "-", ";", "d", ","]).show, "a‸-c-d\n");
+  assert.equal(run("‸a-b-c-d\n", ["t", "-", ";", ";", "d", ","]).show, "a-‸c-d\n");
 });
 
 test("VO.8", () => {
@@ -4651,13 +4660,13 @@ test("a digit given to r, f, t, F, or T is part of the repeated command (ticket 
   assert.equal(changeKeys(second), "df3");
   assert.equal(second.vim.change.count, 2);
   const till = run("‸xx5yy5zz", ["d", "t", "5", "l", "l", "."], { type: true });
-  assert.equal(till.doc, "x5y5zz");
+  assert.equal(till.doc, "5y5zz");
   assert.equal(changeKeys(till), "dt5");
   const back = run("ab5cd5e‸f", ["d", "F", "5", "."], { raw: true });
   assert.equal(changeKeys(back), "dF5");
   assert.equal(back.doc, "abf");
   const tillBack = run("x5ab‸x5cd", ["d", "T", "5"]);
-  assert.equal(tillBack.doc, "x5ax5cd");
+  assert.equal(tillBack.doc, "x5x5cd");
   assert.equal(changeKeys(tillBack), "dT5");
   const changed = run("‸ab5X ab5X", ["c", "f", "5", "Q", "Escape", "."], { type: true });
   assert.equal(changed.doc, "QX");

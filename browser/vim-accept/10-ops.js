@@ -256,15 +256,15 @@ test("VO.5 (ticket 7vdep2z4)", async (t) => {
 
 test("VO.6 (ticket 7vdep2z4)", async (t) => {
   await cases(t, [
-    { start: "‸alpha beta\n", keys: "dtb", expect: "‸ beta\n" },
-    { start: "alpha be‸ta\n", keys: "dTa", expect: "alpha ‸ta\n" },
+    { start: "‸alpha beta\n", keys: "dtb", expect: "‸beta\n" },
+    { start: "alpha be‸ta\n", keys: "dTa", expect: "alpha‸ta\n" },
   ]);
 });
 
 test("VO.7 (ticket 7vdep2z4)", async (t) => {
   await cases(t, [
     { start: "alpha be‸ta\n", keys: "db", expect: "alpha ‸ta\n" },
-    { start: "alpha be‸ta\n", keys: "dge", expect: "alph‸ta\n" },
+    { start: "alpha be‸ta\n", keys: "dge", expect: "alph‸a\n" },
     { start: "alpha be‸ta\n", keys: "dFa", expect: "alph‸ta\n" },
   ]);
 });

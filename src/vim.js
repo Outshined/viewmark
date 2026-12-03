@@ -1163,12 +1163,14 @@ function runMotion(id, spec) {
     const at = moveSection(doc, cursor, id === "}" ? 1 : -1, count, raw);
     return { kind: "caret", cursor: at, column: null, linewise: true, inclusive: false, past: false, word: false };
   }
+  // A find that runs forward is inclusive and one that runs backward is not,
+  // whichever of f, t, F, T, ;, or , moved it.
   if (id === ";" || id === ",") {
     if (!find) return { kind: "stay" };
     const forward = id === ";" ? find.forward : !find.forward;
     const at = findChar(doc, cursor, find.ch, forward, find.till, count, true);
     if (at == null) return { kind: "stay" };
-    return { kind: "caret", cursor: at, column: null, linewise: false, inclusive: !find.till, past: false, word: false, find, till: find.till === true };
+    return { kind: "caret", cursor: at, column: null, linewise: false, inclusive: forward, past: false, word: false, find, till: find.till === true };
   }
   if (id === "f" || id === "F" || id === "t" || id === "T") {
     const forward = id === "f" || id === "t";
@@ -1176,7 +1178,7 @@ function runMotion(id, spec) {
     const at = findChar(doc, cursor, spec.ch, forward, till, count, false);
     const found = { ch: spec.ch, forward, till };
     if (at == null) return { kind: "stay", find: found };
-    return { kind: "caret", cursor: at, column: null, linewise: false, inclusive: !till, past: false, word: false, find: found, till };
+    return { kind: "caret", cursor: at, column: null, linewise: false, inclusive: forward, past: false, word: false, find: found, till };
   }
   return { kind: "stay", anchor };
 }
@@ -1256,19 +1258,16 @@ function limitWord(doc, origin, motion, raw) {
   return { ...motion, cursor: limit };
 }
 
-// A forward inclusive motion takes the character the caret lands before.
-// t and T do not. Backward, that character is the low end.
+// An inclusive motion takes the character at its high end, in either
+// direction: forward that is where it lands, backward it is the caret's own
+// character. A t that finds its target next to the caret has not moved, and
+// still takes that character.
 function charRange(doc, origin, motion) {
   const forward = motion.cursor >= origin;
-  let from = forward ? origin : motion.cursor;
+  const from = forward ? origin : motion.cursor;
   let to = forward ? motion.cursor : origin;
-  if (forward && motion.inclusive && !motion.past && to < doc.length) {
-    if (motion.cursor > origin || motion.cover) to += unitLen(doc, to);
-  }
-  if (!forward && motion.till) {
-    const next = from + unitLen(doc, from);
-    if (next >= to) return { from: origin, to: origin };
-    from = next;
+  if (motion.inclusive && !motion.past && to < doc.length) {
+    if (motion.cursor !== origin || motion.cover || motion.till) to += unitLen(doc, to);
   }
   return { from, to };
 }
