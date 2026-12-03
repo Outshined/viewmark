@@ -89,10 +89,15 @@ export async function otherUser(port, username) {
       }
       return { unsupported: action };
     },
-    // Waits until B has heard of every edit the hub has made, up to rev.
-    async settle(hubRev) {
+    // Waits until B has heard of every edit the hub has made to file, up to hubRev. It fails
+    // when B has not heard within 5 s, so a check of B reads what the hub sent, not a guess.
+    async settle(file, hubRev) {
+      if (file !== path) throw new Error(`B: settle on ${file}, but B has ${path} open`);
       const started = Date.now();
-      while (rev < hubRev && Date.now() - started < 3000) await new Promise((resolve) => setTimeout(resolve, 20));
+      while (rev < hubRev) {
+        if (Date.now() - started >= 5000) throw new Error(`B: the hub's rev ${hubRev} of ${file} did not reach B within 5000 ms; B is at rev ${rev}`);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
     },
     caret() {
       return { focus: cursor, anchor, none: false, inside: true };

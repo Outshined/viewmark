@@ -172,6 +172,8 @@ export async function apiUser(port, username, { repo = REPO, session } = {}) {
     }
     if (msg.type === "doc") lastDoc.set(msg.path, msg);
     if (msg.type === "locks") lastLocks.set(msg.path, msg);
+    // The file message names the holders at the open, in the shape of a locks message's lines.
+    if (msg.type === "file" && Array.isArray(msg.locks)) lastLocks.set(msg.path, { type: "locks", path: msg.path, rev: msg.rev, lines: msg.locks });
     for (const fn of listeners) fn(msg);
     queue.push(msg);
     drain();
@@ -752,6 +754,10 @@ export class Page {
     };
     session.on("Network.webSocketFrameReceived", record("in"));
     session.on("Network.webSocketFrameSent", record("out"));
+    session.on("Network.webSocketClosed", () => {
+      this.frames.push({ dir: "closed", at: Date.now(), data: null });
+      this.lastFrameAt = Date.now();
+    });
     session.on("Runtime.exceptionThrown", (params) => this.frames.push({ dir: "exception", at: Date.now(), data: params.exceptionDetails.text }));
   }
 
@@ -798,25 +804,38 @@ export class Page {
     await this.eval("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))");
   }
 
-  // Edits this page sent that the hub has not answered yet, by its own doc, a noop, or an error.
+  // Edits this page sent on its open socket that the hub has not answered yet, by its own doc,
+  // a noop, or an error. The hub answers every edit on the socket it came on. A socket that
+  // closed, or that a new hello replaced, answers nothing more: the page sends again what it
+  // still holds, and that send is counted on the new socket.
   unanswered() {
     let count = 0;
     for (const frame of this.frames) {
+      if (frame.dir === "closed") {
+        count = 0;
+        continue;
+      }
       const data = frame.data;
       if (!data) continue;
-      if (frame.dir === "out" && (data.type === "edit" || data.type === "undo" || data.type === "redo")) count += 1;
+      if (frame.dir === "in" && data.type === "hello") count = 0;
+      else if (frame.dir === "out" && (data.type === "edit" || data.type === "undo" || data.type === "redo")) count += 1;
       else if (frame.dir === "in" && ((data.type === "doc" && data.actor === this.user) || data.type === "noop" || data.type === "error")) count = Math.max(0, count - 1);
     }
     return count;
   }
 
-  // Every edit answered (for at most 2 s, so a page that never hears back still finishes the
-  // cell), then two frames, then 100 ms with no socket frame, then no selectionchange in the
-  // next frame.
+  // Every edit the page sent is answered, then two frames pass, then 100 ms with no socket
+  // frame, then no selectionchange in the next frame. Each wait fails when it runs out, so a
+  // check made after quiet() reads the answer, not a guess. Edits the page still holds in its
+  // own queue are not seen here: the page does not expose that queue.
   async quiet(timeout = 5000) {
     const started = Date.now();
-    while (this.unanswered() > 0 && Date.now() - started < 2000) await sleep(10);
-    while (Date.now() - started < timeout) {
+    while (this.unanswered() > 0) {
+      if (Date.now() - started >= timeout) throw new Error(`quiet: the hub did not answer ${this.unanswered()} edit(s) this page sent within ${timeout} ms`);
+      await sleep(10);
+    }
+    const settling = Date.now();
+    while (Date.now() - settling < timeout) {
       await this.frame();
       while (Date.now() - this.lastFrameAt < 100) await sleep(10);
       const before = await this.eval("window.__qa.selectionChanges");
@@ -824,7 +843,7 @@ export class Page {
       const after = await this.eval("window.__qa.selectionChanges");
       if (before === after && Date.now() - this.lastFrameAt >= 100) return;
     }
-    throw new Error("no quiet");
+    throw new Error(`quiet: socket frames or selection changes kept coming for ${timeout} ms`);
   }
 
   async key(name, modifiers = []) {

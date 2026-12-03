@@ -125,7 +125,7 @@ async function close(page) {
   return { rest, wide, frames };
 }
 
-test("7qkzmvut: while the ticket drawer narrows, every point inside its box is the drawer or one of its rows", async (t) => {
+test("while the ticket drawer narrows, every point inside its box is the drawer or one of its rows", async (t) => {
   const { page } = await setup(t);
   const { frames } = await close(page);
   const narrowing = frames.filter((f) => f.width > 0);
@@ -134,14 +134,14 @@ test("7qkzmvut: while the ticket drawer narrows, every point inside its box is t
   assert.deepEqual(bad.map((f) => ({ t: f.t, width: f.width, wide: f.wide, position: f.position, covered: f.covered.slice(0, 3) })), [], "something other than the drawer is on top inside its box");
 });
 
-test("7qkzmvut: the ticket drawer's background stays opaque while it narrows", async (t) => {
+test("the ticket drawer's background stays opaque while it narrows", async (t) => {
   const { page } = await setup(t);
   const { frames } = await close(page);
   const bad = frames.filter((f) => f.alpha !== 1 || f.opacity !== 1);
   assert.deepEqual(bad.map((f) => ({ t: f.t, width: f.width, background: f.background, opacity: f.opacity })), [], "the drawer is not opaque");
 });
 
-test("7qkzmvut: once narrowed, the ticket drawer sits in its column as it did before it widened", async (t) => {
+test("once narrowed, the ticket drawer sits in its column as it did before it widened", async (t) => {
   const { page } = await setup(t);
   const { rest } = await close(page);
   const now = await page.eval(REST);
@@ -153,7 +153,7 @@ test("7qkzmvut: once narrowed, the ticket drawer sits in its column as it did be
   assert.equal(now.style, rest.style);
 });
 
-test("7qkzmvut: a pointer that comes back within 200 ms keeps the ticket drawer wide", async (t) => {
+test("a pointer that comes back within 200 ms keeps the ticket drawer wide", async (t) => {
   const { page } = await setup(t);
   const { at, rest, wide } = await widen(page);
   await startSampler(page, rest.width);
@@ -165,7 +165,7 @@ test("7qkzmvut: a pointer that comes back within 200 ms keeps the ticket drawer 
   assert.deepEqual(narrowed.map((f) => [f.t, f.width, f.wide]), [], "the drawer narrowed");
 });
 
-test("7qkzmvut: a pointer that comes back while the ticket drawer narrows widens it again, and the drawer stays on top", async (t) => {
+test("a pointer that comes back while the ticket drawer narrows widens it again, and the drawer stays on top", async (t) => {
   const { page } = await setup(t);
   const { at, rest, wide } = await widen(page);
   await startSampler(page, rest.width);

@@ -86,51 +86,54 @@ async function run(hub, page, id, name, start, keys, want, revDelta, mode) {
   assert.equal(await status(page), mode, id);
 }
 
-test("VB.1 (ticket 7vdep2z4)", async (t) => {
+test("VB.1: diw deletes the word under the caret, and daw also takes the spaces after it", async (t) => {
   const { hub, page } = await setup(t);
   const start = "alpha b‸eta gamma\n";
   await run(hub, page, "VB.1", "vb1-iw.md", start, ["d", "i", "w"], "alpha ‸ gamma\n", 1, "N");
   await run(hub, page, "VB.1", "vb1-aw.md", start, ["d", "a", "w"], "alpha ‸gamma\n", 1, "N");
 });
 
-test("VB.2 (ticket 7vdep2z4)", async (t) => {
+test("VB.2: daw on a last word with no space after it takes the space before it", async (t) => {
   const { hub, page } = await setup(t);
   await run(hub, page, "VB.2", "vb2.md", "alpha be‸ta", ["d", "a", "w"], "alpha‸", 1, "N");
 });
 
-test("VB.3 (ticket 7vdep2z4)", async (t) => {
+// R109: stock vim is the default. iw on a run of white space is that run.
+test("VB.3: diw with the caret on a run of spaces deletes that run and leaves the words on either side", async (t) => {
   const { hub, page } = await setup(t);
-  await run(hub, page, "VB.3", "vb3.md", "alpha ‸ beta\n", ["d", "i", "w"], "alpha  ‸\n", 1, "N");
+  await run(hub, page, "VB.3", "vb3.md", "alpha ‸ beta\n", ["d", "i", "w"], "alpha‸beta\n", 1, "N");
 });
 
-test("VB.4 (ticket 7vdep2z4)", async (t) => {
+test("VB.4: ciw deletes the word and enters Insert, and yiw then 0P puts the yanked word at the line start", async (t) => {
   const { hub, page } = await setup(t);
   const start = "alpha b‸eta gamma\n";
   await run(hub, page, "VB.4", "vb4-c.md", start, ["c", "i", "w"], "alpha ‸ gamma\n", 1, "I");
   await run(hub, page, "VB.4", "vb4-y.md", start, ["y", "i", "w", "0", "P"], "‸betaalpha beta gamma\n", 1, "N");
 });
 
-test("VB.5 (ticket 7vdep2z4)", async (t) => {
+// R109: stock vim is the default. a" takes the white space after the closing quote too.
+test("VB.5: di\" and da\" act on a double quote that closes on the source line, da\" taking the space after it, and a quote that does not close there changes nothing", async (t) => {
   const { hub, page } = await setup(t);
   const start = "say \"he‸llo\" now\n";
   await run(hub, page, "VB.5", "vb5-i.md", start, ["d", "i", "\""], "say \"‸\" now\n", 1, "N");
-  await run(hub, page, "VB.5", "vb5-a.md", start, ["d", "a", "\""], "say ‸ now\n", 1, "N");
+  await run(hub, page, "VB.5", "vb5-a.md", start, ["d", "a", "\""], "say ‸now\n", 1, "N");
   const open = "say \"he‸llo now\n";
   await run(hub, page, "VB.5", "vb5-open.md", open, ["d", "i", "\""], open, 0, "N");
   const split = "say \"he‸llo\nnow\" ok\n";
   await run(hub, page, "VB.5", "vb5-split.md", split, ["d", "i", "\""], split, 0, "N");
 });
 
-test("VB.6 (ticket 7vdep2z4)", async (t) => {
+// R109: stock vim is the default. a` takes the white space after the closing backtick too.
+test("VB.6: di` and da` act on the inline code span around the caret, da` taking the space after it, and outside a span they change nothing", async (t) => {
   const { hub, page } = await setup(t);
   const start = "a `co‸de` b\n";
   await run(hub, page, "VB.6a", "vb6a.md", start, ["d", "i", "`"], "a `‸` b\n", 1, "N");
-  await run(hub, page, "VB.6b", "vb6b.md", start, ["d", "a", "`"], "a ‸ b\n", 1, "N");
+  await run(hub, page, "VB.6b", "vb6b.md", start, ["d", "a", "`"], "a ‸b\n", 1, "N");
   const outside = "‸a `code` b\n";
   await run(hub, page, "VB.6c", "vb6c.md", outside, ["d", "i", "`"], outside, 0, "N");
 });
 
-test("VB.7 (ticket 7vdep2z4)", async (t) => {
+test("VB.7: di[, di], and da[ act on a link label, and brackets that are not a link change nothing", async (t) => {
   const { hub, page } = await setup(t);
   const start = "see [te‸xt](https://x.test/p) now\n";
   await run(hub, page, "VB.7", "vb7-i.md", start, ["d", "i", "["], "see [‸](https://x.test/p) now\n", 1, "N");
@@ -140,7 +143,7 @@ test("VB.7 (ticket 7vdep2z4)", async (t) => {
   await run(hub, page, "VB.7", "vb7-bare.md", bare, ["d", "i", "["], bare, 0, "N");
 });
 
-test("VB.8 (ticket 7vdep2z4)", async (t) => {
+test("VB.8: dip deletes the block and stops before its own newline, and dap also takes the blank lines after it", async (t) => {
   const { hub, page } = await setup(t);
   const start = "one\n\nal‸pha\nbeta\n\ntwo\n";
   await run(hub, page, "VB.8", "vb8-i.md", start, ["d", "i", "p"], "one\n\n‸\n\ntwo\n", 1, "N");
@@ -148,13 +151,13 @@ test("VB.8 (ticket 7vdep2z4)", async (t) => {
 });
 
 // A failed object leaves N. Pending input would still be on the status.
-test("VB.9 (ticket 7vdep2z4)", async (t) => {
+test("VB.9: di\" with no quote on the line changes nothing and leaves Normal with nothing pending", async (t) => {
   const { hub, page } = await setup(t);
   const start = "say ‸hello\n";
   await run(hub, page, "VB.9", "vb9.md", start, ["d", "i", "\""], start, 0, "N");
 });
 
-test("VB.10 (ticket 7vdep2z4)", async (t) => {
+test("VB.10: di with (, {, <, t, *, or _ is not a text object here and changes nothing", async (t) => {
   const { hub, page } = await setup(t);
   const start = "al‸pha\n";
   for (const ch of ["(", "{", "<", "t", "*", "_"]) {
@@ -163,7 +166,7 @@ test("VB.10 (ticket 7vdep2z4)", async (t) => {
 });
 
 // i enters Insert before the next key, so w is typed at the caret.
-test("VB.11 (ticket 7vdep2z4)", async (t) => {
+test("VB.11: i then w types w, because i enters Insert before the next key", async (t) => {
   const { hub, page } = await setup(t);
   await run(hub, page, "VB.11", "vb11.md", "‸alpha\n", ["i", "w"], "w‸alpha\n", 1, "I");
 });

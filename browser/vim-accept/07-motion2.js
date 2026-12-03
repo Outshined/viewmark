@@ -88,6 +88,40 @@ async function showRaw(page) {
   assert.equal(await page.eval(`document.getElementById("editor").classList.contains("md-source")`), true);
 }
 
+const MENU_OPEN = `(() => {
+  const el = document.querySelector(".md-app-menu-panel");
+  return !!el && !el.hidden && el.getClientRects().length > 0;
+})()`;
+
+// Unchecks Vim keys in the page menu, as a person does, so one browser checks both settings.
+// The next page load turns them on again.
+async function vimKeysOff(page) {
+  if (!(await page.eval(MENU_OPEN))) {
+    const button = await page.eval(`(() => {
+      const el = document.querySelector("button.md-app-menu");
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+    })()`);
+    assert.ok(button, "page menu button");
+    await page.click(button.x, button.y);
+    await page.until(() => page.eval(MENU_OPEN), "page menu open");
+  }
+  const item = await page.eval(`(() => {
+    const el = [...document.querySelectorAll('[role="menuitemcheckbox"]')].find((node) => (node.textContent || "").trim() === "Vim keys");
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return null;
+    return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, checked: el.getAttribute("aria-checked") };
+  })()`);
+  assert.ok(item, "Vim keys item");
+  assert.equal(item.checked, "true", "Vim keys is not on");
+  await page.click(item.x, item.y);
+  await page.quiet();
+  assert.equal(await page.eval(`localStorage.getItem(${JSON.stringify(VIM)})`), null);
+  assert.equal(await page.eval(`document.querySelectorAll(".md-vim-status").length`), 0);
+}
+
 async function openFile(page, file, { raw = false, vim = true } = {}) {
   await page.open(file);
   if (vim) {
@@ -176,8 +210,9 @@ async function runMoves(page, hub, file, cases) {
   assert.equal(failures.length, 0, failures.join("\n"));
 }
 
-function cell(id, fn) {
-  test(`${id} (ticket 7vdep2z4)`, async (t) => {
+// name is the cell's id and the behavior it checks.
+function cell(name, fn) {
+  test(name, async (t) => {
     const release = await exclusive();
     t.after(release);
     await fn(t);
@@ -329,7 +364,8 @@ function scrollDoc() {
   return { text, focus, nonBlank };
 }
 
-cell("VN.15", async (t) => {
+// R109: stock vim is the default. A column past the line's end lands on its last character.
+cell("VN.15: a count before | goes to that screen column, a tab filling its columns, and a column past the line lands on its last character", async (t) => {
   const { hub, page } = await setup(t, {
     "col.md": "alpha beta\n",
     "tab.md": "\tabc\n",
@@ -342,11 +378,11 @@ cell("VN.15", async (t) => {
     { label: "5|", focus: "\tab".length, keys: ["5", "|"], expect: "\t‸abc\n" },
   ]);
   await runMoves(page, hub, "end.md", [
-    { label: "20|", focus: 0, keys: ["2", "0", "|"], expect: "alpha‸\n" },
+    { label: "20|", focus: 0, keys: ["2", "0", "|"], expect: "alph‸a\n" },
   ]);
 });
 
-cell("VN.16", async (t) => {
+cell("VN.16: gg goes to the first vim line, and G to the first non-blank of the last one, a paragraph in the formatted view and a source line in the raw view", async (t) => {
   const body = "alpha\nbeta\n";
   const { hub, page } = await setup(t, { "a.md": body });
   const focus = "alpha\nbe".length;
@@ -360,7 +396,7 @@ cell("VN.16", async (t) => {
   ]);
 });
 
-cell("VN.17", async (t) => {
+cell("VN.17: a count before G goes to that vim line, a block in the formatted view and a source line, a blank one included, in the raw view", async (t) => {
   const { hub, page } = await setup(t, {
     "gaps.md": "one\n\ntwo\n\nthree\n",
     "raw.md": "alpha\nbeta\ngamma\n",
@@ -378,7 +414,7 @@ cell("VN.17", async (t) => {
   ]);
 });
 
-cell("VN.18", async (t) => {
+cell("VN.18: g0, g^, and g$ go to the start, the first non-blank, and the end of the drawn row", async (t) => {
   const { hub, page } = await setup(t, { "a.md": LONG });
   const failures = [];
   const steps = [
@@ -403,7 +439,7 @@ cell("VN.18", async (t) => {
   assert.equal(failures.length, 0, failures.join("\n"));
 });
 
-cell("VN.19", async (t) => {
+cell("VN.19: f and F find a character on the source line, a miss leaves the caret, and ; and , repeat the find forward and back", async (t) => {
   const { hub, page } = await setup(t, {
     "word.md": "alpha beta\n",
     "miss.md": "alpha\nbeta\n",
@@ -427,7 +463,9 @@ cell("VN.19", async (t) => {
   ]);
 });
 
-cell("VN.20", async (t) => {
+// R109: stock vim is the default. ; and , after t skip the stop the caret is already on, so , after
+// t-; on a-b-c has no earlier stop and leaves the caret on b.
+cell("VN.20: t and T stop beside the character, ; repeats t past the stop it is on, and , with no earlier stop leaves the caret", async (t) => {
   const body = "a-b-c\n";
   const { hub, page } = await setup(t, {
     "word.md": "alpha beta\n",
@@ -448,10 +486,11 @@ cell("VN.20", async (t) => {
   const got = mark(shown.text, caret.focus, caret.anchor);
   assert.equal(shown.text, body, `t-, bytes, got ${got}`);
   assert.equal(shown.rev, rev, "t-, rev");
-  assert.ok(caret.focus < "a-b".length && caret.anchor === caret.focus, `t-, reverses, got ${got}`);
+  assert.equal(caret.focus, "a-".length, `t-, got ${got}`);
+  assert.equal(caret.anchor, caret.focus, `t-, got ${got}`);
 });
 
-cell("VN.21", async (t) => {
+cell("VN.21: % jumps to the matching bracket, from a bracket or from the next bracket on the line, and does nothing without a match", async (t) => {
   const { hub, page } = await setup(t, {
     "nest.md": "((a) b)\n",
     "back.md": "(a)",
@@ -480,7 +519,7 @@ cell("VN.21", async (t) => {
   ]);
 });
 
-cell("VN.22", async (t) => {
+cell("VN.22: } and { move to the start of the next and the previous block, and a count moves that many", async (t) => {
   const body = "one\n\ntwo\n\nthree\n";
   const { hub, page } = await setup(t, { "a.md": body });
   await runMoves(page, hub, "a.md", [
@@ -490,7 +529,7 @@ cell("VN.22", async (t) => {
   ]);
 });
 
-cell("VN.23", async (t) => {
+cell("VN.23: H, M, and L go to the first non-blank of the top, middle, and bottom drawn rows in the pane", async (t) => {
   const { hub, page } = await setup(t, { "a.md": FILL });
   await openFile(page, "a.md");
   const rev = (await hub.show("a.md")).rev;
@@ -531,7 +570,7 @@ cell("VN.23", async (t) => {
   assert.equal(failures.length, 0, failures.join("\n"));
 });
 
-cell("VN.24", async (t) => {
+cell("VN.24: Ctrl-F and Page Down move one pane of rows forward, Ctrl-B and Page Up back, and Ctrl-D and Ctrl-U half a pane, in the formatted and the raw view, and with Vim keys off the Ctrl keys do not move the caret", async (t) => {
   const { hub, page } = await setup(t, { "a.md": FILL });
   await openFile(page, "a.md");
   const rev = (await hub.show("a.md")).rev;
@@ -609,9 +648,10 @@ cell("VN.24", async (t) => {
   await press(page, [["d", "Ctrl"]]);
   await expectAt(page, hub, "a.md", rawRev, mark(FILL, rawHalfAt), "raw Ctrl+D");
 
-  const off = await setup(t, { "a.md": FILL }, { vim: false });
-  await openFile(off.page, "a.md", { vim: false });
-  assert.equal(await off.page.eval(`localStorage.getItem(${JSON.stringify(VIM)})`), null);
+  // One browser: the same page, loaded again, with Vim keys unchecked.
+  const off = { hub, page };
+  await openFile(off.page, "a.md");
+  await vimKeysOff(off.page);
   await place(off.page, 0);
   const offRev = (await off.hub.show("a.md")).rev;
   for (const key of ["f", "b", "d", "u"]) {
@@ -637,14 +677,15 @@ cell("VN.24", async (t) => {
   assert.ok(upCaret.focus <= down.focus && afterUp <= afterDown, "vim off PageUp did not move back");
 });
 
-cell("VN.25", async (t) => {
+// R109: stock vim is the default. Enter on the last line has no line to go to, so the caret stays.
+cell("VN.25: Enter on the only vim line has no line below to go to, and leaves the caret where it was", async (t) => {
   const { hub, page } = await setup(t, { "a.md": "alpha\n  beta\n" });
   await runMoves(page, hub, "a.md", [
-    { label: "Enter", focus: 2, keys: ["Enter"], expect: "‸alpha\n  beta\n" },
+    { label: "Enter", focus: 2, keys: ["Enter"], expect: "al‸pha\n  beta\n" },
   ]);
 });
 
-cell("VN.26", async (t) => {
+cell("VN.26: zt, zz, and zb put the caret's line at the top, center, and bottom and keep the caret, and z Enter, z., and z- also go to the first non-blank", async (t) => {
   const doc = scrollDoc();
   const { hub, page } = await setup(t, { "a.md": doc.text });
   await openFile(page, "a.md");
@@ -676,7 +717,7 @@ cell("VN.26", async (t) => {
   assert.equal(failures.length, 0, failures.join("\n"));
 });
 
-cell("VN.27", async (t) => {
+cell("VN.27: a count repeats a motion: 3w moves three words, and 2j stays in a one-line paragraph", async (t) => {
   const { hub, page } = await setup(t, {
     "word.md": "a b c d\n",
     "lines.md": "one\ntwo\nthree\n",

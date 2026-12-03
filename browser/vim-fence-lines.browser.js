@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser, Page, startHub } from "./harness.js";
 
-// Ticket g92jk6em. With vim keys on, in the rendered view, j and k move one line of a code
+// With vim keys on, in the rendered view, j and k move one line of a code
 // fence and keep the column as stock vim does, a count works, and V selects lines of code. In
 // the raw view every source line is a vim line. The columns are stock vim 9.2's, run with no
 // vimrc on the fence's three lines: from column 13 of line 1, j gives line 2 at its last
@@ -53,7 +53,7 @@ function within(offset, span, label) {
   assert.ok(offset >= span.start && offset <= span.end, `${label}: the caret is at ${offset}, ${JSON.stringify(TEXT.slice(offset, offset + 12))}, not in ${span.start} to ${span.end}, ${JSON.stringify(TEXT.slice(span.start, span.end))}`);
 }
 
-test("g92jk6em: with vim keys on, j and k move one line of a code fence and keep the column as stock vim does", async (t) => {
+test("with vim keys on, j and k move one line of a code fence and keep the column as stock vim does", async (t) => {
   const { page } = await setup(t);
   await at(page, L1 + 12);
   assert.equal(await press(page, ["j"]), L2 + 9, "j from column 13 of line 1");
@@ -70,20 +70,20 @@ const MOVES = [
 ];
 
 for (const { name, from, key, to } of MOVES) {
-  test(`g92jk6em: with vim keys on, ${name}`, async (t) => {
+  test(`with vim keys on, ${name}`, async (t) => {
     const { page } = await setup(t);
     await at(page, from);
     within(await press(page, [key]), to, name);
   });
 }
 
-test("g92jk6em: with vim keys on, 2j in a code fence moves two lines", async (t) => {
+test("with vim keys on, 2j in a code fence moves two lines", async (t) => {
   const { page } = await setup(t);
   await at(page, L1 + 12);
   assert.equal(await press(page, ["2", "j"]), L3 + 12, "2j from column 13 of line 1");
 });
 
-test("g92jk6em: with vim keys on, V on one line of a code fence, then gc, writes that line's range", async (t) => {
+test("with vim keys on, V on one line of a code fence, then gc, writes that line's range", async (t) => {
   const { hub, page, file } = await setup(t);
   await at(page, L2 + 2);
   for (const key of ["V", "g", "c"]) await page.key(key);
@@ -97,7 +97,7 @@ test("g92jk6em: with vim keys on, V on one line of a code fence, then gc, writes
   assert.ok(fence[1] === "2" || fence[1] === "2-2", `V on line 2 wrote the range ${fence[1]}`);
 });
 
-test("g92jk6em: with vim keys on, in the raw view, j moves one source line at a time, through the fence's own lines", async (t) => {
+test("with vim keys on, in the raw view, j moves one source line at a time, through the fence's own lines", async (t) => {
   const { page } = await setup(t);
   const toggle = await page.eval(`(() => { const r = document.querySelector("button.md-view-toggle").getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; })()`);
   await page.click(toggle.x, toggle.y);

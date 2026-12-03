@@ -41,7 +41,7 @@ function pasteFile(page, bytes, name, type) {
   })()`);
 }
 
-test("picture: a paste inside alpha beta leaves that paragraph and draws the image after it", async (t) => {
+test("a picture pasted inside a paragraph leaves that paragraph whole and is drawn after it", async (t) => {
   if (!onPath(process.env.VIEWMARK_FIREFOX || "firefox")) {
     t.skip("firefox is not installed");
     return;

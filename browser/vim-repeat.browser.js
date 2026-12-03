@@ -30,7 +30,7 @@ async function openAt(page, hub, file, body) {
   assert.equal((await page.caret()).focus, 0);
 }
 
-test("dot repeats x, an insert, and dd on a rendered paragraph (ticket py7xfb9e)", async (t) => {
+test("with vim keys on, . repeats x, an insert, and dd on a rendered paragraph", async (t) => {
   const { hub, page } = await setup(t);
 
   await openAt(page, hub, "chars.md", "abcd\n");

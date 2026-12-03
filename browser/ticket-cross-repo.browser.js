@@ -152,7 +152,7 @@ function parentShown(page) {
   return page.eval(`(document.querySelector(".ticket-form ${FIELD.parent} .md-ticket-match") || {}).value || ""`);
 }
 
-test("Depends and Parent: a link out to a ticket in another repo shows that ticket's title (ticket dfpje5ux)", async (t) => {
+test("Depends and Parent: a link out to a ticket in another repo shows that ticket's title", async (t) => {
   const { hub, page } = await setup(t);
   const a = await makeTicket(hub, REPO, "Ticket A");
   const b = await makeTicket(hub, OTHER_REPO, "Banana B");
@@ -166,7 +166,7 @@ test("Depends and Parent: a link out to a ticket in another repo shows that tick
   assert.equal(await parentShown(page), "Plum P");
 });
 
-test("Depends and Parent: the pickers offer a ticket in another repo, and a pick stores repo:id (ticket dfpje5ux)", async (t) => {
+test("Depends and Parent: the pickers offer a ticket in another repo, and a pick stores repo:id", async (t) => {
   const { hub, page } = await setup(t);
   const a = await makeTicket(hub, REPO, "Ticket A");
   const b = await makeTicket(hub, OTHER_REPO, "Banana B");
@@ -181,7 +181,7 @@ test("Depends and Parent: the pickers offer a ticket in another repo, and a pick
   assert.equal((await ticketJson(hub, OTHER_REPO, b)).depends.length, 0, "the pick wrote B");
 });
 
-test("Children and Blocks: choosing a ticket in another repo writes that ticket in its repo, and nothing in this one (ticket dfpje5ux)", async (t) => {
+test("Children and Blocks: choosing a ticket in another repo writes that ticket in its repo, and nothing in this one", async (t) => {
   const { hub, page } = await setup(t);
   const a = await makeTicket(hub, REPO, "Ticket A");
   const c = await makeTicket(hub, OTHER_REPO, "Cherry C");
@@ -201,7 +201,7 @@ test("Children and Blocks: choosing a ticket in another repo writes that ticket 
   await page.until(async () => (await links(page, FIELD.blocks)).some((l) => l.id === k && l.text === "Kiwi K"), "K on A's Blocks", 3000);
 });
 
-test("Live: a create, a delete, and a purge in another repo redraw a page open on A, with no reload (ticket dfpje5ux)", async (t) => {
+test("Live: a create, a delete, and a purge in another repo redraw a page open on A, with no reload", async (t) => {
   const { hub, page } = await setup(t);
   const a = await makeTicket(hub, REPO, "Ticket A");
   const c = await makeTicket(hub, OTHER_REPO, "Cherry C");
@@ -232,7 +232,7 @@ test("Live: a create, a delete, and a purge in another repo redraw a page open o
   await stayed(page);
 });
 
-test("Live: a change in this repo redraws a page open on a ticket in another repo, with no reload (ticket dfpje5ux)", async (t) => {
+test("Live: a change in this repo redraws a page open on a ticket in another repo, with no reload", async (t) => {
   const { hub, page } = await setup(t);
   const a = await makeTicket(hub, REPO, "Ticket A");
   const b = await makeTicket(hub, OTHER_REPO, "Banana B");

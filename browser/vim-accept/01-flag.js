@@ -123,7 +123,7 @@ async function sessionBag(page) {
   }))()`);
 }
 
-test("VF.1 (ticket 7vdep2z4)", async (t) => {
+test("VF.1: with the vim flag unset, no vim status is drawn and x is typed at the caret as one edit", async (t) => {
   const { hub, page } = await boot(t, { vim: null });
   await page.login();
   await page.open(FILE);
@@ -142,7 +142,7 @@ test("VF.1 (ticket 7vdep2z4)", async (t) => {
   assert.equal(await statusText(page), null);
 });
 
-test("VF.2 (ticket 7vdep2z4)", async (t) => {
+test("VF.2: checking Vim keys in the page menu stores viewmark.vim as 1 in local storage and shows N, and the session's stored login, repo, and session stay as they were", async (t) => {
   const { page } = await boot(t, { vim: null });
   await page.login();
   await page.open(FILE);
@@ -162,7 +162,7 @@ test("VF.2 (ticket 7vdep2z4)", async (t) => {
   assert.equal(after.session, before.session);
 });
 
-test("VF.3 (ticket 7vdep2z4)", async (t) => {
+test("VF.3: with viewmark.vim stored as 1 before the page loads, the page opens rendered in Normal, and x deletes the character under the caret", async (t) => {
   const { hub, page } = await boot(t);
   await page.login();
   await page.open(FILE);
@@ -181,7 +181,7 @@ test("VF.3 (ticket 7vdep2z4)", async (t) => {
   assert.equal(showCaret(after.text, caret.anchor, caret.focus), "‸lpha\n");
 });
 
-test("VF.4 (ticket 7vdep2z4)", async (t) => {
+test("VF.4: a stored flag other than 1, such as 0, true, or 1 after a space, leaves Vim keys off, so x is typed", async (t) => {
   for (const value of ["0", "true", " 1"]) {
     const { hub, page, close } = await boot(t, { vim: value });
     try {
@@ -206,7 +206,7 @@ test("VF.4 (ticket 7vdep2z4)", async (t) => {
   }
 });
 
-test("VF.5 (ticket 7vdep2z4)", async (t) => {
+test("VF.5: unchecking Vim keys in Visual removes the flag and the status and collapses the highlight at its focus without an edit, and the next x is typed", async (t) => {
   const body = "alpha beta\n";
   const { hub, page } = await boot(t, { body });
   await page.login();
@@ -244,7 +244,7 @@ test("VF.5 (ticket 7vdep2z4)", async (t) => {
   assert.equal(showCaret(after.text, typed.anchor, typed.focus), "alphax‸ beta\n");
 });
 
-test("VF.6 (ticket 7vdep2z4)", async (t) => {
+test("VF.6: unchecking Vim keys while a count and an operator wait drops them and writes nothing, and the next x is typed", async (t) => {
   const { hub, page } = await boot(t);
   await page.login();
   await page.open(FILE);
@@ -278,7 +278,7 @@ test("VF.6 (ticket 7vdep2z4)", async (t) => {
   assert.equal(showCaret(after.text, typed.anchor, typed.focus), "x‸alpha\n");
 });
 
-test("VF.7 (ticket 7vdep2z4)", async (t) => {
+test("VF.7: where local storage throws, checking Vim keys turns them on for that page only, and the next page load starts with them off", async (t) => {
   const { hub, page } = await boot(t, { vim: null, denyStorage: true });
   await page.login();
   await page.open(FILE);
@@ -321,7 +321,7 @@ test("VF.7 (ticket 7vdep2z4)", async (t) => {
   assert.equal(await statusText(page), null);
 });
 
-test("VF.8 (ticket 7vdep2z4)", async (t) => {
+test("VF.8: checking and unchecking Vim keys sends nothing to the hub and leaves the file and its rev", async (t) => {
   const { hub, page } = await boot(t, { vim: null });
   await page.login();
   await page.open(FILE);

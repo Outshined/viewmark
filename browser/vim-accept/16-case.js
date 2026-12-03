@@ -4,7 +4,7 @@ import { launchBrowser, Page, startHub } from "../harness.js";
 
 // The flag is read once, when the editor is created. A later write does not turn keys on.
 const VIM = "viewmark.vim";
-const CM = "\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nNote.\n```\n";
+const CM = "\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z writer\nNote.\n```\n";
 
 function marked(text) {
   const bytes = text.replace(/[‸«]/g, "");
@@ -158,7 +158,7 @@ async function submitLine(page, line) {
   await page.quiet();
 }
 
-test("VR.1 (ticket 7vdep2z4)", async (t) => {
+test("VR.1: r replaces the character under the caret, and 3r replaces three, each as one edit", async (t) => {
   const one = "vr1-one.md";
   const three = "vr1-three.md";
   const { hub, page } = await setup(t, { [one]: "alpha\n", [three]: "alpha\n" });
@@ -170,7 +170,7 @@ test("VR.1 (ticket 7vdep2z4)", async (t) => {
   await confirm(hub, three, await expectSplice(page, three, counted, "alxx‸x\n", second.rev));
 });
 
-test("VR.2 (ticket 7vdep2z4)", async (t) => {
+test("VR.2: r at the end of a line, a count of r that runs past the line, and r beside a comment marker change nothing", async (t) => {
   const end = "vr2-end.md";
   const over = "vr2-over.md";
   const noteSample = `See {c1}this‸{/c1} now.${CM}`;
@@ -191,7 +191,7 @@ test("VR.2 (ticket 7vdep2z4)", async (t) => {
   await confirm(hub, note, await expectSame(page, note, inside, "VR.2a"));
 });
 
-test("VR.3 (ticket 7vdep2z4)", async (t) => {
+test("VR.3: r then Enter replaces the character with one line break", async (t) => {
   const file = "vr3.md";
   const { hub, page } = await setup(t, { [file]: "alpha\n" });
   const placed = await openAt(page, file, "al‸pha\n");
@@ -199,7 +199,7 @@ test("VR.3 (ticket 7vdep2z4)", async (t) => {
   await confirm(hub, file, await expectSplice(page, file, at, "al\n‸ha\n", placed.rev));
 });
 
-test("VR.4 (ticket 7vdep2z4)", async (t) => {
+test("VR.4: ~ toggles the case of one character, 4~ toggles four, and ~ at the end of a line changes nothing", async (t) => {
   const once = "vr4-once.md";
   const four = "vr4-four.md";
   const end = "vr4-end.md";
@@ -215,7 +215,7 @@ test("VR.4 (ticket 7vdep2z4)", async (t) => {
   await confirm(hub, end, await expectSame(page, end, atEnd));
 });
 
-test("VR.5 (ticket 7vdep2z4)", async (t) => {
+test("VR.5: gU with w upper-cases to the end of the word, and gU with b upper-cases back to its start", async (t) => {
   const word = "vr5-word.md";
   const back = "vr5-back.md";
   const { hub, page } = await setup(t, { [word]: "alpha beta\n", [back]: "alpha beta\n" });
@@ -227,7 +227,7 @@ test("VR.5 (ticket 7vdep2z4)", async (t) => {
   await confirm(hub, back, await expectSplice(page, back, behind, "alpha ‸BEta\n", backward.rev));
 });
 
-test("VR.6 (ticket 7vdep2z4)", async (t) => {
+test("VR.6: gUU, guu, and g~~ change the case of the whole line and put the caret at its start", async (t) => {
   const upper = "vr6-upper.md";
   const lower = "vr6-lower.md";
   const toggle = "vr6-toggle.md";
@@ -243,7 +243,7 @@ test("VR.6 (ticket 7vdep2z4)", async (t) => {
   await confirm(hub, toggle, await expectSplice(page, toggle, gtt, "‸ALpha\n", mixed.rev));
 });
 
-test("VR.7 (ticket 7vdep2z4)", async (t) => {
+test("VR.7: gUU upper-cases straße and keeps the ß as one character", async (t) => {
   const file = "vr7.md";
   const { hub, page } = await setup(t, { [file]: "straße\n" });
   const placed = await openAt(page, file, "‸straße\n");
@@ -251,14 +251,15 @@ test("VR.7 (ticket 7vdep2z4)", async (t) => {
   await confirm(hub, file, await expectSplice(page, file, at, "‸STRAßE\n", placed.rev));
 });
 
-test("VU.1 (ticket 7vdep2z4)", async (t) => {
+test("VU.1: u undoes dw as one undo and stays in Normal, and Ctrl-R redoes it", async (t) => {
   const file = "vu1.md";
   const { hub, page } = await setup(t, { [file]: "alpha beta\n" });
   const placed = await openAt(page, file, "al‸pha beta\n");
   const cutAt = await press(page, ["d", "w"]);
   const cut = published(page, file);
   assert.equal(cut.rev, placed.rev + 1, cut.text);
-  assert.notEqual(cut.text, placed.bytes, cut.text);
+  // dw deletes from the caret to the start of the next word (R117).
+  assert.equal(cut.text, "albeta\n");
   assert.equal(sent(page, cutAt, "edit").length, 1, cut.text);
   const undoAt = await press(page, ["u"]);
   assert.equal(sent(page, undoAt, "undo").length, 1);
@@ -273,14 +274,14 @@ test("VU.1 (ticket 7vdep2z4)", async (t) => {
   await confirm(hub, file, again);
 });
 
-test("VU.2 (ticket 7vdep2z4)", async (t) => {
+test("VU.2: u after dw puts the text back with the caret collapsed where the change began", async (t) => {
   const file = "vu2.md";
   const { hub, page } = await setup(t, { [file]: "alpha beta\n" });
   const placed = await openAt(page, file, "al‸pha beta\n");
-  const cutAt = await press(page, ["d", "w"]);
+  await press(page, ["d", "w"]);
   const cut = published(page, file);
   assert.equal(cut.rev, placed.rev + 1, cut.text);
-  assert.notEqual(cut.text, placed.bytes, cut.text);
+  assert.equal(cut.text, "albeta\n");
   const undoAt = await press(page, ["u"]);
   assert.equal(sent(page, undoAt, "undo").length, 1, cut.text);
   const restored = await expectAt(page, file, "al‸pha beta\n", cut.rev + 1);
@@ -289,7 +290,7 @@ test("VU.2 (ticket 7vdep2z4)", async (t) => {
   await confirm(hub, file, restored);
 });
 
-test("VU.3 (ticket 7vdep2z4)", async (t) => {
+test("VU.3: u undoes a counted 3dw, a counted 3o in the raw view, and :%s with g, each as one undo", async (t) => {
   const words = "vu3-words.md";
   const raw = "vu3-raw.md";
   const sub = "vu3-sub.md";
@@ -304,7 +305,8 @@ test("VU.3 (ticket 7vdep2z4)", async (t) => {
   const wordCut = published(page, words);
   assert.equal(sent(page, wordAt, "edit").length, 1, wordCut.text);
   assert.equal(wordCut.rev, wordStart.rev + 1, wordCut.text);
-  assert.notEqual(wordCut.text, wordStart.bytes, wordCut.text);
+  // 3dw deletes three words and the spaces after them (R117).
+  assert.equal(wordCut.text, "d\n");
   const wordUndo = await press(page, ["u"]);
   const wordBack = published(page, words);
   assert.equal(sent(page, wordUndo, "undo").length, 1, wordBack.text);
@@ -336,7 +338,8 @@ test("VU.3 (ticket 7vdep2z4)", async (t) => {
   const replaced = published(page, sub);
   assert.equal(sent(page, subAt, "edit").length, 1, replaced.text);
   assert.equal(replaced.rev, subStart.rev + 1, replaced.text);
-  assert.notEqual(replaced.text, subStart.bytes, replaced.text);
+  // %s with g replaces every match in the document (R121).
+  assert.equal(replaced.text, "bonono\nolpho\n");
   const subUndo = await press(page, ["u"]);
   const subBack = published(page, sub);
   assert.equal(sent(page, subUndo, "undo").length, 1, subBack.text);
@@ -345,18 +348,18 @@ test("VU.3 (ticket 7vdep2z4)", async (t) => {
   await confirm(hub, sub, subBack);
 });
 
-test("VU.4 (ticket 7vdep2z4)", async (t) => {
+test("VU.4: u undoes cw and the text typed after it as one step, and a second u with nothing left changes nothing", async (t) => {
   const file = "vu4.md";
   const { hub, page } = await setup(t, { [file]: "alpha beta\n" });
-  const placed = await openAt(page, file, "al‸pha beta\n");
+  await openAt(page, file, "al‸pha beta\n");
   await press(page, ["c", "w"]);
   assert.equal(await mode(page), "I", published(page, file).text);
   await press(page, ["x", "y"]);
   await press(page, ["Escape"]);
   const typed = published(page, file);
   assert.equal(await mode(page), "N", typed.text);
-  assert.notEqual(typed.text, placed.bytes, typed.text);
-  assert.equal(typed.text.includes("xy"), true, typed.text);
+  // cw changes to the end of the word and leaves the space after it (R117).
+  assert.equal(typed.text, "alxy beta\n");
   const undoAt = await press(page, ["u"]);
   assert.equal(sent(page, undoAt, "undo").length, 1, typed.text);
   const restored = await expectAt(page, file, "al‸pha beta\n", typed.rev + 1);
@@ -368,7 +371,7 @@ test("VU.4 (ticket 7vdep2z4)", async (t) => {
   await confirm(hub, file, stayed);
 });
 
-test("VU.5 (ticket 7vdep2z4)", async (t) => {
+test("VU.5: u with nothing to undo changes nothing", async (t) => {
   const file = "vu5.md";
   const { hub, page } = await setup(t, { [file]: "alpha\n" });
   const placed = await openAt(page, file, "‸alpha\n");
@@ -378,17 +381,16 @@ test("VU.5 (ticket 7vdep2z4)", async (t) => {
   await confirm(hub, file, await expectSame(page, file, placed));
 });
 
-test("VU.6 (ticket 7vdep2z4)", async (t) => {
+test("VU.6: . after x deletes the next character at the caret as one edit", async (t) => {
   const file = "vu6.md";
   const { hub, page } = await setup(t, { [file]: "alpha beta\n" });
   const placed = await openAt(page, file, "‸alpha beta\n");
   const cutAt = await press(page, ["x"]);
   const cut = await expectAt(page, file, "‸lpha beta\n", placed.rev + 1);
   assert.equal(sent(page, cutAt, "edit").length, 1, cut.text);
+  // . repeats the last change at the caret (R115).
   const dotAt = await press(page, ["."]);
-  const stayed = await expectAt(page, file, "‸lpha beta\n", cut.rev);
-  assert.equal(cut.rev - placed.rev, 1, stayed.text);
-  assert.equal(stayed.rev - cut.rev, 0, stayed.text);
-  assert.equal(sent(page, dotAt, "edit").length, 0, stayed.text);
-  await confirm(hub, file, stayed);
+  const again = await expectAt(page, file, "‸pha beta\n", cut.rev + 1);
+  assert.equal(sent(page, dotAt, "edit").length, 1, again.text);
+  await confirm(hub, file, again);
 });

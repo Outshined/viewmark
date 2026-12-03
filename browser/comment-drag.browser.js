@@ -226,7 +226,7 @@ for (const kind of ["rendered", "raw"]) {
     const route = ROUTES[edge];
     const block = kind === "raw" ? "the raw block" : "a rendered block";
 
-    test(`the ${edge} handle held in ${block}: the highlight follows the pointer to two places, keeps its stored range where a release would store nothing, sends no edit, and the release stores the range drawn just before it (ticket arh58dxz)`, async (t) => {
+    test(`the ${edge} handle held in ${block}: the highlight follows the pointer to two places, keeps its stored range where a release would store nothing, sends no edit, and the release stores the range drawn just before it`, async (t) => {
       const file = `${kind}-${edge}.md`;
       const { hub, page } = await setup(t, { [file]: DOC });
       await open(page, file);
@@ -262,7 +262,7 @@ for (const kind of ["rendered", "raw"]) {
       assert.deepEqual(stored, before, `${kind} ${edge}: the hub stored ${show(stored)}, but the highlight just before release was ${show(before)}`);
     });
 
-    test(`the ${edge} handle held in ${block}: a drag released where it started, or where a release would store nothing, writes nothing, and the highlight shows its stored range again (ticket arh58dxz)`, async (t) => {
+    test(`the ${edge} handle held in ${block}: a drag released where it started, or where a release would store nothing, writes nothing, and the highlight shows its stored range again`, async (t) => {
       const file = `${kind}-${edge}-back.md`;
       const { hub, page } = await setup(t, { [file]: DOC });
       await open(page, file);
@@ -300,7 +300,7 @@ for (const kind of ["rendered", "raw"]) {
     // The left quarter of a glyph is nearest the boundary before it, and the right quarter is
     // nearest the boundary after it, where a click there puts the caret. These places are in the
     // right quarter of a glyph, outside every highlight.
-    test(`the ${edge} handle held in ${block}: with the pointer in the right quarter of a glyph, the highlight ends at the boundary after that glyph, where a click there puts the caret, and the release stores that range (tickets arh58dxz, uz5rme4t)`, async (t) => {
+    test(`the ${edge} handle held in ${block}: with the pointer in the right quarter of a glyph, the highlight ends at the boundary after that glyph, where a click there puts the caret, and the release stores that range`, async (t) => {
       const file = `${kind}-${edge}-right.md`;
       const { hub, page } = await setup(t, { [file]: DOC });
       await open(page, file);
@@ -421,13 +421,13 @@ const report = (rows, gap) => rows.map((row) => `${JSON.stringify(row.sample)} w
 
 const OFF_OR_KEYS = ["before the highlight", "after the highlight", "inside the highlight, by arrow keys"];
 
-test("the end-marker gap: with the caret in the paragraph, before the highlight, after it, or inside it by arrow keys, the highlight's last character is as far from the next character as with no comment, within 1 px (ticket arh58dxz)", async (t) => {
+test("the end-marker gap: with the caret in the paragraph, before the highlight, after it, or inside it by arrow keys, the highlight's last character is as far from the next character as with no comment, within 1 px", async (t) => {
   const rows = await measureGaps(t, OFF_OR_KEYS);
   assert.ok(rows.every((row) => Math.abs(row.marked.end - row.plain.end) <= 1), report(rows, "end"));
 });
 
 // The ticket body's criterion for the gap before the highlight, as the body states it.
-test("the start-marker gap: with the caret in the paragraph, before the highlight, after it, or inside it by arrow keys, the character before the highlight is as far from its first character as with no comment, within 1 px (ticket arh58dxz)", async (t) => {
+test("the start-marker gap: with the caret in the paragraph, before the highlight, after it, or inside it by arrow keys, the character before the highlight is as far from its first character as with no comment, within 1 px", async (t) => {
   const rows = await measureGaps(t, OFF_OR_KEYS);
   assert.ok(rows.every((row) => Math.abs(row.marked.start - row.plain.start) <= 1), report(rows, "start"));
 });

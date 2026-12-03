@@ -139,10 +139,10 @@ async function exercise(t, vim) {
   }
 }
 
-test("d6a4htkt: Ctrl-click opens a rendered link in a new tab, vim keys off", async (t) => {
+test("with vim keys off, Ctrl-click on a rendered link opens it in a new tab", async (t) => {
   await exercise(t, false);
 });
 
-test("d6a4htkt: Ctrl-click opens a rendered link in a new tab, vim keys on", async (t) => {
+test("with vim keys on, Ctrl-click on a rendered link opens it in a new tab", async (t) => {
   await exercise(t, true);
 });

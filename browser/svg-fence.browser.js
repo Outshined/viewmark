@@ -10,7 +10,7 @@ const SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"80
 const DOC = `Above\n\n\`\`\`svg\n${SVG}\n\`\`\`\n`;
 const JS = "Above\n\n```js\n<svg width=\"40\" height=\"20\"></svg>\n```\n";
 
-test("an svg fence draws an img outside the caret and source inside", { timeout: 120000 }, async (t) => {
+test("an svg fence is drawn as an image while the caret is outside it, and as its source once a click puts the caret inside", { timeout: 120000 }, async (t) => {
   if (!onPath(process.env.VIEWMARK_FIREFOX || "firefox")) {
     t.skip("firefox is not installed");
     return;

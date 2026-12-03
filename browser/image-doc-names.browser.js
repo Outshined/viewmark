@@ -136,7 +136,7 @@ const PASTED = [
 ];
 
 for (const { file, why } of PASTED) {
-  test(`t37rgtxg: in ${JSON.stringify(file)}, ${why}, a pasted picture is drawn as soon as it is pasted`, async (t) => {
+  test(`in ${JSON.stringify(file)}, ${why}, a pasted picture is drawn as soon as it is pasted`, async (t) => {
     const ctx = await setup(t, { [file]: "alpha beta\n" });
     const page = await openPage(ctx, file);
     assert.ok(await page.clickOffset(3));
@@ -151,7 +151,7 @@ for (const { file, why } of PASTED) {
     assert.equal(pictures.length, 1);
   });
 
-  test(`t37rgtxg: in ${JSON.stringify(file)}, ${why}, a pasted picture is kept when the person opens another document, and is drawn after a forced reload`, async (t) => {
+  test(`in ${JSON.stringify(file)}, ${why}, a pasted picture is kept when the person opens another document, and is drawn after a forced reload`, async (t) => {
     const ctx = await setup(t, { [file]: "alpha beta\n", "away.md": "Away.\n" });
     const page = await openPage(ctx, file);
     assert.ok(await page.clickOffset(3));
@@ -188,7 +188,7 @@ for (const { file, why } of PASTED) {
 // ---- attach from the CLI ----------------------------------------------------------------------
 
 for (const file of ["My Notes.md", "Tab\there.md", "Plan (draft).md"]) {
-  test(`t37rgtxg: attach from the CLI on ${JSON.stringify(file)} leaves the file in place after the command exits`, async (t) => {
+  test(`attach from the CLI on ${JSON.stringify(file)} leaves the file in place after the command exits`, async (t) => {
     const ctx = await setup(t, { [file]: "alpha beta\n" });
     const out = await run(ctx.hub, ["attach", file, "--start", "1:0", "--end", "1:5", "--expect", "alpha"], PNG);
     assert.equal(out.code, 0, out.stderr);
@@ -210,7 +210,7 @@ const MOVES = [
 ];
 
 for (const { from, dir } of MOVES) {
-  test(`t37rgtxg: move ${JSON.stringify(from)} --dir ${JSON.stringify(dir)} writes a line that names the moved file, and /raw serves it after the last close`, async (t) => {
+  test(`move ${JSON.stringify(from)} --dir ${JSON.stringify(dir)} writes a line that names the moved file, and /raw serves it after the last close`, async (t) => {
     // move needs the destination directory to exist; keep.md makes it.
     const ctx = await setup(t, { [from]: "alpha beta\n", [`${dir}/keep.md`]: "Keep.\n", "away.md": "Away.\n" });
     const page = await openPage(ctx, from);
@@ -241,7 +241,7 @@ const UNCLOSED = [
 ];
 
 for (const { name, file, text } of UNCLOSED) {
-  test(`t37rgtxg: with an unclosed ![alt]( in ${name} before a picture, the picture is kept at the last close`, async (t) => {
+  test(`with an unclosed ![alt]( in ${name} before a picture, the picture is kept at the last close`, async (t) => {
     const ctx = await setup(t, { [file]: text, "away.md": "Away.\n" });
     const page = await openPage(ctx, file);
     assert.ok(await page.clickOffset(text.indexOf("alpha") + 3));
@@ -251,7 +251,7 @@ for (const { name, file, text } of UNCLOSED) {
     await assertKept(ctx.hub, img, "after the person opened away.md");
   });
 
-  test(`t37rgtxg: with an unclosed ![alt]( in ${name} before a picture, move rewrites the picture's line`, async (t) => {
+  test(`with an unclosed ![alt]( in ${name} before a picture, move rewrites the picture's line`, async (t) => {
     const ctx = await setup(t, { [file]: text, "archive/keep.md": "Keep.\n", "away.md": "Away.\n" });
     const page = await openPage(ctx, file);
     assert.ok(await page.clickOffset(text.indexOf("alpha") + 3));
@@ -321,7 +321,7 @@ function getHref(port, path) {
 }
 
 for (const file of ["My Notes.md", "Tab\there.md", "Plan (draft).md", "plain.md"]) {
-  test(`t37rgtxg: the image line the hub writes in ${JSON.stringify(file)} is one a CommonMark viewer reads as that picture`, async (t) => {
+  test(`the image line the hub writes in ${JSON.stringify(file)} is one a CommonMark viewer reads as that picture`, async (t) => {
     const ctx = await setup(t, { [file]: "alpha beta\n" });
     const out = await run(ctx.hub, ["attach", file, "--start", "1:0", "--end", "1:5", "--expect", "alpha"], PNG);
     assert.equal(out.code, 0, out.stderr);

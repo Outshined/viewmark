@@ -215,14 +215,14 @@ const LAST = LINES[LINES.length - 1].at + 2;
 const onLast = (o) => o >= LINES[LINES.length - 1].start && o <= LINES[LINES.length - 1].end;
 const onFirst = (o) => o >= LINES[0].start && o <= LINES[0].end;
 
-test("construct walk (g92jk6em): with vim keys on, j from the top stops on every drawn line in order, and never jumps to the top or into a stored comment", async (t) => {
+test("construct walk: with vim keys on, j from the top stops on every drawn line in order, and never jumps to the top or into a stored comment", async (t) => {
   const { page } = await setup(t, true);
   await clickAt(page, FIRST);
   await page.key("Escape");
   check(await walk(page, "j", FIRST, onLast), true);
 });
 
-test("construct walk (g92jk6em, pn4hbr22): with vim keys on, k from the bottom stops on every drawn line in order, and never jumps to the top or into a stored comment", async (t) => {
+test("construct walk: with vim keys on, k from the bottom stops on every drawn line in order, and never jumps to the top or into a stored comment", async (t) => {
   const { page } = await setup(t, true);
   await clickAt(page, LAST);
   await page.key("Escape");

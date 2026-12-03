@@ -50,9 +50,9 @@ function status(page) {
   })()`);
 }
 
-async function snap(hub, page) {
+async function snap(hub, page, file = FILE) {
   await page.quiet();
-  const shown = await hub.show(FILE);
+  const shown = await hub.show(file);
   const caret = await page.caret();
   return {
     text: shown.text,
@@ -67,7 +67,8 @@ function ends(shot) {
   return [shot.anchor, shot.focus].sort((a, b) => a - b);
 }
 
-async function expectShot(shot, label, { text, focus, anchor, rev, status: mode, collapsed }) {
+// Synchronous, so a failed check throws in the test instead of in a promise no one awaits.
+function expectShot(shot, label, { text, focus, anchor, rev, status: mode, collapsed }) {
   if (text != null) assert.equal(shot.text, text, `${label} got ${JSON.stringify(shot.text)}`);
   if (rev != null) assert.equal(shot.rev, rev, `${label} rev ${shot.rev} got ${JSON.stringify(shot.text)}`);
   if (focus != null) assert.equal(shot.focus, focus, `${label} focus ${shot.focus} anchor ${shot.anchor} got ${JSON.stringify(shot.text)}`);
@@ -129,7 +130,41 @@ async function normal(page) {
   await page.quiet();
 }
 
-test("VK.9 (ticket 7vdep2z4)", { timeout: 180000 }, async (t) => {
+const MENU_OPEN = `(() => {
+  const el = document.querySelector(".md-app-menu-panel");
+  return !!el && !el.hidden && el.getClientRects().length > 0;
+})()`;
+
+// Unchecks Vim keys in the page menu, as a person does, so one browser checks both settings.
+// The setup script turns them on again at the next page load.
+async function vimKeysOff(page) {
+  if (!(await page.eval(MENU_OPEN))) {
+    const button = await page.eval(`(() => {
+      const el = document.querySelector("button.md-app-menu");
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+    })()`);
+    assert.ok(button, "page menu button");
+    await page.click(button.x, button.y);
+    await page.until(() => page.eval(MENU_OPEN), "page menu open");
+  }
+  const item = await page.eval(`(() => {
+    const el = [...document.querySelectorAll('[role="menuitemcheckbox"]')].find((node) => (node.textContent || "").trim() === "Vim keys");
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return null;
+    return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, checked: el.getAttribute("aria-checked") };
+  })()`);
+  assert.ok(item, "Vim keys item");
+  assert.equal(item.checked, "true", "Vim keys is not on");
+  await page.click(item.x, item.y);
+  await page.quiet();
+  assert.equal(await page.eval(`localStorage.getItem(${JSON.stringify(VIM)})`), null);
+  assert.equal(await status(page), "");
+}
+
+test("VK.9: Ctrl+→ and Ctrl+← move as w and b in Normal and in Visual, and after d they delete as dw and db", { timeout: 180000 }, async (t) => {
   const body = "alpha beta\n";
   const { hub, page } = await setup(t, body);
   await place(page, 2);
@@ -175,7 +210,9 @@ test("VK.9 (ticket 7vdep2z4)", { timeout: 180000 }, async (t) => {
   await page.key("w");
   const visualW = await snap(hub, page);
   expectShot(visualW, "VK.9 visual w", { text: body, rev: before.rev, status: "V" });
-  assert.deepEqual(ends(visualW), ends(visualCtrl), `VK.9 visual w got ${JSON.stringify(visualW.text)} anchors ${visualW.anchor}:${visualW.focus}`);
+  // v w from the p of alpha highlights through the b of beta, the block's glyph.
+  assert.deepEqual(ends(visualW), [2, 7], `VK.9 visual w highlight ${visualW.anchor}:${visualW.focus}`);
+  assert.deepEqual(ends(visualW), ends(visualCtrl),`VK.9 visual w got ${JSON.stringify(visualW.text)} anchors ${visualW.anchor}:${visualW.focus}`);
   assert.equal(visualW.focus, visualCtrl.focus);
   assert.equal(visualW.anchor, visualCtrl.anchor);
 
@@ -219,7 +256,7 @@ test("VK.9 (ticket 7vdep2z4)", { timeout: 180000 }, async (t) => {
   expectShot(shot, "VK.9 d Ctrl+Left", { text: "pha beta\n", focus: 0, anchor: 0, rev: before.rev + 1, status: "N", collapsed: true });
 });
 
-test("VK.10 (ticket 7vdep2z4)", { timeout: 180000 }, async (t) => {
+test("VK.10: Shift+→ and Shift+← in Normal go where w and b go, and Shift+↓ and Shift+↑ where Ctrl-F and Ctrl-B go, with the caret collapsed and nothing written, and with Vim keys off they extend the selection", { timeout: 180000 }, async (t) => {
   const body = "alpha\n\nbeta\n";
   const { hub, page } = await setup(t, body);
   await place(page, 2);
@@ -256,7 +293,10 @@ test("VK.10 (ticket 7vdep2z4)", { timeout: 180000 }, async (t) => {
   shot = await snap(hub, page);
   expectShot(shot, "VK.10 Shift+Up", { text: body, focus: byPageUp, anchor: byPageUp, rev: before.rev, status: "N", collapsed: true });
 
-  const off = await setup(t, body, { vim: false });
+  // One browser: the same page with Vim keys unchecked.
+  const off = { hub, page };
+  await page.open(FILE);
+  await vimKeysOff(page);
   await place(off.page, 2);
   const plain = await snap(off.hub, off.page);
   assert.equal(plain.status, "");
@@ -269,11 +309,13 @@ test("VK.10 (ticket 7vdep2z4)", { timeout: 180000 }, async (t) => {
   await off.page.key("↓", ["Shift"]);
   shot = await snap(off.hub, off.page);
   expectShot(shot, "VK.10 flag off Shift+Down", { text: body, rev: plain.rev });
-  assert.notEqual(shot.anchor, shot.focus, "VK.10 flag off Shift+Down collapsed");
+  // R70: the anchor stays, and the focus goes to the next line, beta, past the blank (R7).
+  assert.equal(shot.anchor, 2, `VK.10 flag off Shift+Down anchor ${shot.anchor}`);
+  assert.ok(shot.focus >= body.indexOf("beta"), `VK.10 flag off Shift+Down focus ${shot.focus} is not on beta`);
   assert.equal(shot.status, "");
 });
 
-test("VK.11 (ticket 7vdep2z4)", { timeout: 180000 }, async (t) => {
+test("VK.11: text from an input method in Normal or Visual writes nothing and keeps the caret and the mode", { timeout: 180000 }, async (t) => {
   const body = "alpha\n";
   const { hub, page } = await setup(t, body);
   await place(page, 0);
@@ -302,7 +344,7 @@ test("VK.11 (ticket 7vdep2z4)", { timeout: 180000 }, async (t) => {
   });
 });
 
-test("VK.12 (ticket 7vdep2z4)", { timeout: 240000 }, async (t) => {
+test("VK.12: Ctrl or Command with Z undoes, with Y or Shift+Z redoes, and with A selects the whole file in Visual Line, from Normal, Visual, Visual Line, and Insert", { timeout: 240000 }, async (t) => {
   const body = "alpha\n";
   const { hub, page } = await setup(t, body);
   await place(page, 0);
@@ -354,7 +396,7 @@ test("VK.12 (ticket 7vdep2z4)", { timeout: 240000 }, async (t) => {
   }
 });
 
-test("VK.13 (ticket 7vdep2z4)", { timeout: 240000 }, async (t) => {
+test("VK.13: Ctrl-C copies a Visual highlight and stays Visual, Ctrl-X cuts it and returns to Normal, and Ctrl-V pastes in Normal, Visual, Visual Line, and Insert", { timeout: 240000 }, async (t) => {
   const cut = await setup(t, "alpha beta\n", { clipboard: true });
   await place(cut.page, 0);
   await cut.page.key("v");
@@ -373,12 +415,16 @@ test("VK.13 (ticket 7vdep2z4)", { timeout: 240000 }, async (t) => {
   expectShot(shot, "VK.13 visual Ctrl+X", { text: " beta\n", focus: 0, anchor: 0, rev: rev + 1, status: "N", collapsed: true });
   assert.equal(await readClipboard(cut.page), "alpha", `VK.13 cut clipboard got ${JSON.stringify(shot.text)}`);
 
-  const paste = await setup(t, "alpha\n", { clipboard: true });
+  // One browser: the paste cases run on a second file in the same page.
+  const PASTE = "b.md";
+  await cut.hub.create(PASTE, "alpha\n");
+  await cut.page.open(PASTE);
+  const paste = cut;
   await place(paste.page, 5);
   await writeClipboard(paste.page, "x");
-  const pasted = await snap(paste.hub, paste.page);
+  const pasted = await snap(paste.hub, paste.page, PASTE);
   await paste.page.key("v", ["Ctrl"]);
-  shot = await snap(paste.hub, paste.page);
+  shot = await snap(paste.hub, paste.page, PASTE);
   expectShot(shot, "VK.13 normal Ctrl+V", { text: "alphax\n", focus: 6, anchor: 6, rev: pasted.rev + 1, status: "N", collapsed: true });
 
   await normal(paste.page);
@@ -386,30 +432,33 @@ test("VK.13 (ticket 7vdep2z4)", { timeout: 240000 }, async (t) => {
   await paste.page.key("v");
   await paste.page.quiet();
   await paste.page.key("e");
-  shot = await snap(paste.hub, paste.page);
+  shot = await snap(paste.hub, paste.page, PASTE);
   assert.equal(shot.status, "V");
+  // v e from the first letter highlights the whole word alphax.
+  assert.deepEqual(ends(shot), [0, "alphax".length], `VK.13 v e highlight ${shot.anchor}:${shot.focus}`);
   const wordFrom = Math.min(shot.anchor, shot.focus);
   const wordTo = Math.max(shot.anchor, shot.focus);
+  const wordRev = shot.rev;
   await writeClipboard(paste.page, "Z");
   await paste.page.key("v", ["Ctrl"]);
-  shot = await snap(paste.hub, paste.page);
+  shot = await snap(paste.hub, paste.page, PASTE);
   expectShot(shot, "VK.13 visual Ctrl+V", {
     text: "alphax\n".slice(0, wordFrom) + "Z" + "alphax\n".slice(wordTo),
     focus: wordFrom + 1,
     anchor: wordFrom + 1,
-    rev: shot.rev,
+    rev: wordRev + 1,
     status: "V",
   });
 
   let doc = "alphax\n".slice(0, wordFrom) + "Z" + "alphax\n".slice(wordTo);
   await normal(paste.page);
   await paste.page.key("V");
-  shot = await snap(paste.hub, paste.page);
+  shot = await snap(paste.hub, paste.page, PASTE);
   expectShot(shot, "VK.13 visual line", { text: doc, status: "VL" });
   const line = sliceOf(shot.text, shot);
   assert.notEqual(line, "");
   await paste.page.key("c", ["Ctrl"]);
-  const copied = await snap(paste.hub, paste.page);
+  const copied = await snap(paste.hub, paste.page, PASTE);
   expectShot(copied, "VK.13 visual line Ctrl+C", { text: doc, focus: shot.focus, anchor: shot.anchor, rev: shot.rev, status: "VL" });
   assert.equal(await readClipboard(paste.page), line);
   const lineFrom = Math.min(copied.anchor, copied.focus);
@@ -417,50 +466,51 @@ test("VK.13 (ticket 7vdep2z4)", { timeout: 240000 }, async (t) => {
   await writeClipboard(paste.page, "QQ");
   await paste.page.key("v", ["Ctrl"]);
   doc = doc.slice(0, lineFrom) + "QQ" + doc.slice(lineTo);
-  shot = await snap(paste.hub, paste.page);
+  shot = await snap(paste.hub, paste.page, PASTE);
   expectShot(shot, "VK.13 visual line Ctrl+V", { text: doc, rev: copied.rev + 1, status: "VL" });
 
   await normal(paste.page);
   await place(paste.page, 0);
   await paste.page.key("i");
-  shot = await snap(paste.hub, paste.page);
+  shot = await snap(paste.hub, paste.page, PASTE);
   assert.equal(shot.status, "I");
   assert.equal(shot.text, doc);
+  const insertRev = shot.rev;
   await writeClipboard(paste.page, "M");
   await paste.page.key("v", ["Ctrl"]);
   doc = `M${doc}`;
-  shot = await snap(paste.hub, paste.page);
-  expectShot(shot, "VK.13 insert Ctrl+V", { text: doc, focus: 1, anchor: 1, rev: shot.rev, status: "I" });
+  shot = await snap(paste.hub, paste.page, PASTE);
+  expectShot(shot, "VK.13 insert Ctrl+V", { text: doc, focus: 1, anchor: 1, rev: insertRev + 1, status: "I" });
 
   await normal(paste.page);
   await place(paste.page, 1);
-  const still = await snap(paste.hub, paste.page);
+  const still = await snap(paste.hub, paste.page, PASTE);
   await paste.page.key("x", ["Ctrl"]);
-  shot = await snap(paste.hub, paste.page);
+  shot = await snap(paste.hub, paste.page, PASTE);
   expectShot(shot, "VK.13 normal Ctrl+X", { text: still.text, focus: 1, anchor: 1, rev: still.rev, status: "N" });
   await paste.page.key("c", ["Ctrl"]);
-  shot = await snap(paste.hub, paste.page);
+  shot = await snap(paste.hub, paste.page, PASTE);
   expectShot(shot, "VK.13 normal Ctrl+C", { text: still.text, focus: 1, anchor: 1, rev: still.rev, status: "N" });
   assert.equal(await readClipboard(paste.page), "");
 
   await paste.page.key("i");
   await paste.page.quiet();
   await paste.page.key("x", ["Ctrl"]);
-  shot = await snap(paste.hub, paste.page);
+  shot = await snap(paste.hub, paste.page, PASTE);
   expectShot(shot, "VK.13 insert Ctrl+X", { text: still.text, rev: still.rev, status: "I", collapsed: true });
   await paste.page.key("c", ["Ctrl"]);
-  shot = await snap(paste.hub, paste.page);
+  shot = await snap(paste.hub, paste.page, PASTE);
   expectShot(shot, "VK.13 insert Ctrl+C", { text: still.text, rev: still.rev, status: "I" });
 
   await normal(paste.page);
   await paste.page.key("V");
-  const marked = await snap(paste.hub, paste.page);
+  const marked = await snap(paste.hub, paste.page, PASTE);
   const whole = sliceOf(marked.text, marked);
   assert.notEqual(whole, "");
   const from = Math.min(marked.anchor, marked.focus);
   const to = Math.max(marked.anchor, marked.focus);
   await paste.page.key("x", ["Ctrl"]);
-  shot = await snap(paste.hub, paste.page);
+  shot = await snap(paste.hub, paste.page, PASTE);
   expectShot(shot, "VK.13 visual line Ctrl+X", {
     text: marked.text.slice(0, from) + marked.text.slice(to),
     rev: marked.rev + 1,
@@ -469,7 +519,7 @@ test("VK.13 (ticket 7vdep2z4)", { timeout: 240000 }, async (t) => {
   assert.equal(await readClipboard(paste.page), whole);
 });
 
-test("VK.14 (ticket 7vdep2z4)", { timeout: 180000 }, async (t) => {
+test("VK.14: Ctrl-W and Command-W are taken and change nothing in Normal and both Visual modes, delete the word before the caret in Insert, and with Vim keys off Command-W is left to the browser", { timeout: 180000 }, async (t) => {
   const body = "alpha beta\ngamma delta\n";
   const { hub, page } = await setup(t, body);
   await armKeys(page);
@@ -559,7 +609,10 @@ test("VK.14 (ticket 7vdep2z4)", { timeout: 180000 }, async (t) => {
   shot = await snap(hub, page);
   expectShot(shot, "VK.14 insert Meta+W", { text: "alpha \ngamma \n", focus: delta, anchor: delta, rev: before.rev + 1, status: "I" });
 
-  const off = await setup(t, "alpha\n", { vim: false });
+  // One browser: the same page, loaded again, with Vim keys unchecked.
+  const off = { hub, page };
+  await page.open(FILE);
+  await vimKeysOff(page);
   await armKeys(off.page);
   await place(off.page, 2);
   before = await snap(off.hub, off.page);
@@ -572,7 +625,7 @@ test("VK.14 (ticket 7vdep2z4)", { timeout: 180000 }, async (t) => {
   assert.equal(keys.some((item) => item.key.toLowerCase() === "w" && item.meta && item.prevented), false, "VK.14 flag off Meta+W was taken");
 });
 
-test("VK.15 (ticket 7vdep2z4)", { timeout: 240000 }, async (t) => {
+test("VK.15: Tab and Shift+Tab indent and outdent the line or the highlighted lines in Normal and Visual, and in Insert Tab is the list indent and Shift+Tab does what Tab does", { timeout: 240000 }, async (t) => {
   let text = "alpha\n- a\n- b\n\talpha\n- a\n\t- b\nxy\nuv\n- e\n- f\n\tcd\nlone\nzz\n- g\n- h\n";
   const { hub, page } = await setup(t, text);
   await place(page, 0);
@@ -729,7 +782,7 @@ test("VK.15 (ticket 7vdep2z4)", { timeout: 240000 }, async (t) => {
   assert.equal(await page.eval(`document.querySelector("input.md-vim-line") === null`), true);
 });
 
-test("VK.16 (ticket 7vdep2z4)", { timeout: 180000 }, async (t) => {
+test("VK.16: a quote selects no register, so after two quotes yy and p use the one unnamed register", { timeout: 180000 }, async (t) => {
   const body = "alpha\nbeta\n";
   const { hub, page } = await setup(t, body);
   await place(page, 0);

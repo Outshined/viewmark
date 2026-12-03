@@ -110,7 +110,7 @@ async function emptyNoteFocused(page) {
   assert.equal(focused, true, "the empty note is not focused");
 }
 
-test("visual gc adds a comment", async (t) => {
+test("visual and visual line gc add a comment, open its empty note, and keep the mode, and a highlight of only a list marker writes nothing", async (t) => {
   const { hub, page } = await setup(t, {
     "word.md": "alpha beta\n",
     "line.md": "alpha beta\n",
@@ -161,7 +161,7 @@ async function wordMoves(page) {
   assert.notEqual(after.focus, before.focus, `w left the caret at ${before.focus}`);
 }
 
-test("ctrl-enter after visual gc returns to the editor", async (t) => {
+test("Ctrl-Enter after visual gc saves the note and returns to Normal in the editor, with no thread current, and w moves again", async (t) => {
   const { hub, page } = await setup(t, "alpha beta gamma\n");
   await begin(page, hub, "a.md", "‸alpha beta gamma\n");
   await keys(page, "v, e, g, c");
@@ -194,7 +194,7 @@ test("ctrl-enter after visual gc returns to the editor", async (t) => {
   await wordMoves(page);
 });
 
-test("ctrl-enter on a long ticket stays with the span", async (t) => {
+test("Ctrl-Enter on a note in a long ticket keeps the caret in the commented span and the page scrolled where it was", async (t) => {
   const hub = await startHub();
   let browser;
   t.after(async () => {

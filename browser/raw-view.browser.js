@@ -21,7 +21,7 @@ function fill77(text) {
 }
 const WRAP = fill77(Array(14).fill(FOX).join(" "));
 const BIG = `${`${FOX} `.repeat(30)}end`;
-const CM = (id) => `\n\n\`\`\`comment ${id}\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nNote ${id}.\n\`\`\`\n`;
+const CM = (id) => `\n\n\`\`\`comment ${id}\n:: 0\n@2026-10-05T16:00:00.000Z writer\nNote ${id}.\n\`\`\`\n`;
 const TOGGLE = "#editor button.md-view-toggle";
 
 async function setup(t, docs) {
@@ -276,7 +276,7 @@ test("sharing: a block another session holds shows that user's name, a click doe
   assert.equal(flashed, true, "the refusal did not flash");
 });
 
-test("sharing: an edit from the CLI or another tab shows in the raw tab within one second, and the caret keeps its place", async (t) => {
+test("sharing: an edit from the CLI, or from another session of the same user, shows in the raw view within one second, and the caret keeps its place", async (t) => {
   const doc = "alpha\n\nbeta\n";
   const { hub, page: A } = await setup(t, { "a.md": doc });
   await open(A, "a.md");

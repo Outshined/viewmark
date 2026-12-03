@@ -8,7 +8,7 @@ import { OTHER, REPO, apiUser, cli, launchBrowser, Page, startHub, supports } fr
 // comment whole: each id opens once and closes once, in that order, and has one fence, and
 // every fence has its markers.
 
-const CM = (id, resolved = false) => `\n\n\`\`\`comment ${id}${resolved ? " resolved" : ""}\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nNote ${id}.\n\`\`\`\n`;
+const CM = (id, resolved = false) => `\n\n\`\`\`comment ${id}${resolved ? " resolved" : ""}\n:: 0\n@2026-10-05T16:00:00.000Z writer\nNote ${id}.\n\`\`\`\n`;
 const P = "See {c1}this{/c1} now.";
 
 // The prose before the first comment fence, and the fence ids.
@@ -68,9 +68,18 @@ async function shiftRight(page, count) {
   await page.quiet();
 }
 
-async function bytes(hub, file) {
-  await sleep(150);
-  return (await hub.show(file)).text;
+// The hub's bytes. Each caller has waited for quiet(), so every edit the page sent has its answer.
+// The page can still hold an edit in its own queue, which the harness cannot see, so when the
+// rule gives the bytes, the hub is read until it holds them, for at most 3 s, and the caller then
+// compares them.
+async function bytes(hub, file, want) {
+  let text = (await hub.show(file)).text;
+  const started = Date.now();
+  while (want !== undefined && text !== want && Date.now() - started < 3000) {
+    await sleep(50);
+    text = (await hub.show(file)).text;
+  }
+  return text;
 }
 
 async function cardDelete(page, id) {
@@ -121,13 +130,13 @@ test("Delete on a card removes the thread and its markers, and the caret keeps i
   await open(page, "a.md");
   await place(page, P.indexOf("this") + 2);
   await cardDelete(page, "c1");
-  assert.equal(await bytes(hub, "a.md"), "See this now.\n");
+  assert.equal(await bytes(hub, "a.md", "See this now.\n"), "See this now.\n");
   assert.deepEqual(await cards(page), []);
   const caret = await page.caret();
   assert.equal(caret.focus, "See th".length, `the caret moved to ${caret.focus}, not its place in the text`);
 });
 
-test("Delete on a card with the caret elsewhere, and on a resolved thread", async (t) => {
+test("Delete on a card removes the thread when the caret is elsewhere, and on a resolved thread", async (t) => {
   const { hub, page } = await setup(t, { "a.md": P + CM("c1"), "r.md": P + CM("c1", true) });
   await open(page, "a.md");
   await place(page, P.indexOf("now") + 1);
@@ -139,7 +148,7 @@ test("Delete on a card with the caret elsewhere, and on a resolved thread", asyn
   assert.equal(await page.eval(`document.querySelectorAll("button.md-attach, button.md-doc-commit").length`), 0);
   await cardClick(page, "c1");
   await cardDelete(page, "c1");
-  assert.equal(await bytes(hub, "a.md"), "See this now.\n");
+  assert.equal(await bytes(hub, "a.md", "See this now.\n"), "See this now.\n");
   await open(page, "r.md");
   const menuPoint = await page.eval(`(() => {
     const el = document.querySelector("button.md-doc-menu");
@@ -164,7 +173,7 @@ test("Delete on a card with the caret elsewhere, and on a resolved thread", asyn
   })()`), "true", "the click did not reach Show resolved comments");
   await cardClick(page, "c1");
   await cardDelete(page, "c1");
-  assert.equal(await bytes(hub, "r.md"), "See this now.\n");
+  assert.equal(await bytes(hub, "r.md", "See this now.\n"), "See this now.\n");
 });
 
 test("Delete on one card leaves the other comment whole", async (t) => {
@@ -179,7 +188,7 @@ test("Delete on one card leaves the other comment whole", async (t) => {
   await open(page, "l.md");
   await place(page, "- item {c1}o".length);
   await cardDelete(page, "c1");
-  assert.equal(await bytes(hub, "l.md"), "- item one\n- two\n");
+  assert.equal(await bytes(hub, "l.md", "- item one\n- two\n"), "- item one\n- two\n");
 });
 
 test("Ctrl+Z after Delete on a card brings the comment back", async (t) => {
@@ -190,7 +199,7 @@ test("Ctrl+Z after Delete on a card brings the comment back", async (t) => {
   // No click in between: the delete leaves the focus in the editor.
   await page.key("z", ["Ctrl"]);
   await page.quiet();
-  assert.equal(await bytes(hub, "a.md"), P + CM("c1"));
+  assert.equal(await bytes(hub, "a.md", P + CM("c1")), P + CM("c1"));
 });
 
 test("deleting all of a comment's text removes the thread, and Ctrl+Z restores it", async (t) => {
@@ -207,7 +216,7 @@ test("deleting all of a comment's text removes the thread, and Ctrl+Z restores i
   whole(gone, "emptied");
   await page.key("z", ["Ctrl"]);
   await page.quiet();
-  assert.equal(await bytes(hub, "a.md"), P + CM("c1"));
+  assert.equal(await bytes(hub, "a.md", P + CM("c1")), P + CM("c1"));
 });
 
 test("a selection delete across one marker keeps the comment on what is left", async (t) => {
@@ -231,7 +240,7 @@ test("typing at a marker's edge goes inside after the opening marker and outside
   await place(page, P.indexOf("{/c1}") + 6);
   await page.type("Y");
   await page.quiet();
-  assert.equal(split(await bytes(hub, "a.md")).prose, "See {c1}Xthis{/c1}Y now.");
+  assert.equal(split(await bytes(hub, "a.md", "See {c1}Xthis{/c1}Y now." + CM("c1"))).prose, "See {c1}Xthis{/c1}Y now.");
 });
 
 test("dragging a selection that holds a whole comment moves the comment", { skip: supports("drag") ? false : "Firefox over BiDi cannot drag a selection" }, async (t) => {
@@ -312,11 +321,11 @@ test("the CLI cannot delete a thread in the block the person's caret holds", asy
   const { hub, page } = await setup(t, { "a.md": P + CM("c1") });
   await open(page, "a.md");
   await place(page, P.indexOf("this") + 2);
-  // Only the thread's author can delete it, and note 0 is Ada's.
-  const out = await cli(hub.port, ["--user", "Ada", "--repo", REPO, "comment", "delete", "a.md", "c1"]);
+  // Only the thread's author can delete it, and note 0 is writer's.
+  const out = await cli(hub.port, ["--user", "writer", "--repo", REPO, "comment", "delete", "a.md", "c1"]);
   assert.notEqual(out.code, 0, "the delete was not refused");
   assert.match(out.stderr, /409|held/, out.stderr);
-  assert.equal(await bytes(hub, "a.md"), P + CM("c1"));
+  assert.equal(await bytes(hub, "a.md", P + CM("c1")), P + CM("c1"));
 });
 
 test("a thread the CLI deletes in another block leaves the page's caret in place", async (t) => {
@@ -324,11 +333,11 @@ test("a thread the CLI deletes in another block leaves the page's caret in place
   const { hub, page } = await setup(t, { "a.md": doc });
   await open(page, "a.md");
   await place(page, 3);
-  const out = await cli(hub.port, ["--user", "Ada", "--repo", REPO, "comment", "delete", "a.md", "c1"]);
+  const out = await cli(hub.port, ["--user", "writer", "--repo", REPO, "comment", "delete", "a.md", "c1"]);
   assert.equal(out.code, 0, out.stderr);
   await page.until(async () => (await cards(page)).length === 0, "the card goes");
   await page.quiet();
-  assert.equal(await bytes(hub, "a.md"), "Other line.\n\nSee this now.\n");
+  assert.equal(await bytes(hub, "a.md", "Other line.\n\nSee this now.\n"), "Other line.\n\nSee this now.\n");
   const caret = await page.caret();
   assert.equal(caret.focus, 3, `the caret moved to ${caret.focus}`);
 });
@@ -457,7 +466,7 @@ test("handles: dragging the end handle past now moves only that marker, in one e
   whole(after, "end handle dragged");
   await page.key("z", ["Ctrl"]);
   await page.quiet();
-  assert.equal(await bytes(hub, "a.md"), HDOC, "Ctrl+Z did not put the end marker back");
+  assert.equal(await bytes(hub, "a.md", HDOC), HDOC, "Ctrl+Z did not put the end marker back");
 });
 
 test("handles: dragging the start handle before See moves only that marker, and Ctrl+Z puts it back", async (t) => {
@@ -474,7 +483,7 @@ test("handles: dragging the start handle before See moves only that marker, and 
   whole(after, "start handle dragged");
   await page.key("z", ["Ctrl"]);
   await page.quiet();
-  assert.equal(await bytes(hub, "a.md"), HDOC, "Ctrl+Z did not put the start marker back");
+  assert.equal(await bytes(hub, "a.md", HDOC), HDOC, "Ctrl+Z did not put the start marker back");
 });
 
 test("handles: a drag that would empty the comment, cross another, or reach into a fence or a table writes nothing, and the handle goes back", async (t) => {
@@ -532,7 +541,7 @@ test("handles: a drag into a block another session holds is refused with 409, an
   const answer = A.frames.slice(since).find((frame) => frame.dir === "in" && frame.data && frame.data.type === "error");
   assert.ok(answer, "the hub sent no refusal");
   assert.equal(answer.data.status, 409);
-  assert.equal(await bytes(hub, "a.md"), doc + CM("c1"), "the bytes changed");
+  assert.equal(await bytes(hub, "a.md", doc + CM("c1")), doc + CM("c1"), "the bytes changed");
   whole(await bytes(hub, "a.md"), "refused drag");
   await A.until(() => A.eval(`window.__qa.flashes.some((flash) => flash.name.includes(${JSON.stringify(OTHER)}))`), `${OTHER}'s name flashes`, 3000);
 });
@@ -608,9 +617,10 @@ test("the add-comment button does not cover a comment card on the selection's li
   })()`);
   assert.deepEqual(covered, [], `the add-comment button covers the card at ${covered.length} points, such as ${covered.slice(0, 3).join("; ")}`);
   const corner = await page.eval(`(() => { const r = document.querySelector(".md-comment-card").getBoundingClientRect(); return { x: r.left + 30, y: r.top + 10 }; })()`);
+  const since = page.frames.length;
   await page.click(corner.x, corner.y);
   await page.quiet();
-  await sleep(300);
+  assert.deepEqual(page.frames.slice(since).filter((frame) => frame.dir === "out" && frame.data && frame.data.type === "edit").map((frame) => frame.data.op), [], "a click on the card sent an edit");
   assert.equal((await hub.show("a.md")).text, doc, "a click on the card changed the file");
 });
 
@@ -619,7 +629,7 @@ test("the add-comment button does not cover a comment card on the selection's li
 // the window. The tolerances are QA's reading of the ticket: the top within a quarter line of
 // that place, and the middle of the last highlighted character, in text order, inside the
 // button's left and right edges.
-const NOTE = (id, lines) => `\n\n\`\`\`comment ${id}\n:: 0\n@2026-10-05T16:00:00.000Z Ada\n${Array.from({ length: lines }, (_, i) => `Note ${id} line ${i + 1} with some more words to wrap the card.`).join("\n")}\n\`\`\`\n`;
+const NOTE = (id, lines) => `\n\n\`\`\`comment ${id}\n:: 0\n@2026-10-05T16:00:00.000Z writer\n${Array.from({ length: lines }, (_, i) => `Note ${id} line ${i + 1} with some more words to wrap the card.`).join("\n")}\n\`\`\`\n`;
 const PLACED = [
   "First {c1}paragraph{/c1} has a comment and apple.",
   "Second {c2}paragraph{/c2} has a comment and banana.",
@@ -685,7 +695,7 @@ const PLACEMENTS = [
 ];
 
 for (const [name, how] of PLACEMENTS) {
-  test(`the add-comment button: ${name}, is half a line below the highlight, across its last character (ticket mar9nkqb)`, async (t) => {
+  test(`the add-comment button: ${name}, is half a line below the highlight, across its last character`, async (t) => {
     const { page } = await setup(t, { "a.md": PLACED });
     await open(page, "a.md");
     await page.until(() => page.eval(`document.querySelectorAll(".md-comment-card").length === 3`), "three comment cards");
@@ -710,7 +720,7 @@ for (const [name, how] of PLACEMENTS) {
 
 // The highlight moves when the page scrolls, and the button has to move with it. Left behind, it
 // sits over text away from the highlight and takes the press meant for that text.
-test("the add-comment button: after the page scrolls under the pointer, is half a line below the highlight, across its last character (ticket mar9nkqb)", async (t) => {
+test("the add-comment button: after the page scrolls under the pointer, is half a line below the highlight, across its last character", async (t) => {
   const filler = Array.from({ length: 40 }, (_, i) => `Filler paragraph number ${i + 1} sits here.`).join("\n\n");
   const doc = "First {c1}paragraph{/c1} has a comment.\n\n" + filler + NOTE("c1", 2);
   const { page } = await setup(t, { "a.md": doc });
@@ -755,7 +765,7 @@ function lineToBottom(page, word) {
 }
 
 for (const [name, word] of [["a word on the window's last line", "mark30x"], ["the last word of the document, scrolled to its end", "omega"]]) {
-  test(`the add-comment button: ${name}, double-clicked, the button is half a line below the highlight, and the page extends so a scroll shows it whole (tickets mar9nkqb, jya6tkt4)`, async (t) => {
+  test(`the add-comment button: ${name}, double-clicked, is half a line below the highlight, and the page extends so a scroll shows it whole`, async (t) => {
     const { page } = await setup(t, { "a.md": ROOM });
     await open(page, "a.md");
     await place(page, 0);
@@ -780,7 +790,7 @@ for (const [name, word] of [["a word on the window's last line", "mark30x"], ["t
 
 // QA's reading: the room is made for a selection just made. When the person scrolls the
 // highlight down and out of the window, the page does not scroll it back.
-test("the add-comment button: after the person scrolls the highlight below the window, the page leaves the scroll where the person put it (ticket mar9nkqb)", async (t) => {
+test("the add-comment button: after the person scrolls the highlight below the window, the page leaves the scroll where the person put it", async (t) => {
   const { page } = await setup(t, { "a.md": ROOM });
   await open(page, "a.md");
   await place(page, 0);

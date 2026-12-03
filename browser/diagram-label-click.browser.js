@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser, Page, startHub } from "./harness.js";
 
-// Ticket nd9gvgw7. The drawn node label is the line after flowchart TD.
+// The drawn node label is the line after flowchart TD.
 // A bare id does not draw, so the line is an edge this mermaid renders.
 // A click on that label opens the diagram with the caret on KennelLabel.
 // That click leaves the caret in the fence, so a reload of the same file stays
@@ -61,7 +61,7 @@ async function clickLabel(page) {
   await page.quiet();
 }
 
-test("nd9gvgw7: a click on a diagram label lands on that label", { timeout: 180000 }, async (t) => {
+test("a click on a drawn diagram label, with vim keys off or on, opens the diagram with the caret at the start of that label in the source", { timeout: 180000 }, async (t) => {
   const { page, off, on } = await setup(t);
   const at = TEXT.indexOf(LABEL);
   assert.ok(at > TEXT.indexOf("flowchart TD"));

@@ -61,7 +61,7 @@ async function enterInsert(page) {
   assert.equal(await status(page), "I");
 }
 
-test("ehfygfdk: with vim keys on, an arrow in Insert ends the undo step, so one u takes back yy, the next takes back xx, and Ctrl-R puts xx back, then yy", async (t) => {
+test("with vim keys on, an arrow in Insert ends the undo step, so one u takes back yy, the next takes back xx, and Ctrl-R puts xx back, then yy", async (t) => {
   const { hub, page, file } = await setup(t, LINES, true);
   await at(page, 0, true);
   assert.equal(await status(page), "N");
@@ -71,15 +71,18 @@ test("ehfygfdk: with vim keys on, an arrow in Insert ends the undo step, so one 
   assert.equal((await page.caret()).focus, 2);
   await press(page, "↓");
   assert.equal(await status(page), "I", "an arrow left Insert");
-  assert.notEqual((await page.caret()).focus, 2, "ArrowDown left the caret where xx ended");
+  // ↓ moves one drawn row (R73), and the blank between the paragraphs is not a row (R7), so the
+  // caret lands on beta. Where on beta depends on glyph widths, so the yy is checked at the caret.
+  const beta = "xxalpha\n\n".length;
+  const down = await page.caret();
+  assert.ok(down.focus === down.anchor && down.focus >= beta && down.focus <= beta + "beta".length, `ArrowDown put the caret at ${down.anchor}..${down.focus}, not on beta`);
   assert.equal(await doc(hub, file), "xxalpha\n\nbeta", "ArrowDown wrote text");
   await type(page, "yy");
   await press(page, "Escape");
   assert.equal(await status(page), "N");
   const edited = await doc(hub, file);
-  assert.notEqual(edited, "xxalpha\n\nbeta");
-  assert.equal(edited.includes("xx"), true, edited);
-  assert.equal(edited.includes("yy"), true, edited);
+  const k = down.focus - beta;
+  assert.equal(edited, "xxalpha\n\n" + "beta".slice(0, k) + "yy" + "beta".slice(k));
   await press(page, "u");
   assert.equal(await doc(hub, file), "xxalpha\n\nbeta");
   await press(page, "u");
@@ -90,7 +93,7 @@ test("ehfygfdk: with vim keys on, an arrow in Insert ends the undo step, so one 
   assert.equal(await doc(hub, file), edited);
 });
 
-test("ehfygfdk: with vim keys on, a pause stays in the one Insert undo", async (t) => {
+test("with vim keys on, a pause stays in the one Insert undo", async (t) => {
   const { hub, page, file } = await setup(t, PARA, true);
   await at(page, PARA.length - 1, true);
   await enterInsert(page);
@@ -105,7 +108,7 @@ test("ehfygfdk: with vim keys on, a pause stays in the one Insert undo", async (
   assert.equal(await doc(hub, file), PARA);
 });
 
-test("ehfygfdk: with vim keys on, Enter stays in the one Insert undo", async (t) => {
+test("with vim keys on, Enter stays in the one Insert undo", async (t) => {
   const { hub, page, file } = await setup(t, PARA, true);
   await at(page, PARA.length - 1, true);
   await enterInsert(page);
@@ -122,7 +125,7 @@ test("ehfygfdk: with vim keys on, Enter stays in the one Insert undo", async (t)
   assert.equal(await doc(hub, file), PARA);
 });
 
-test("ehfygfdk: with vim keys on, Backspace stays in the one Insert undo", async (t) => {
+test("with vim keys on, Backspace stays in the one Insert undo", async (t) => {
   const { hub, page, file } = await setup(t, PARA, true);
   await at(page, PARA.length - 1, true);
   await enterInsert(page);
@@ -138,7 +141,7 @@ test("ehfygfdk: with vim keys on, Backspace stays in the one Insert undo", async
   assert.equal(await doc(hub, file), PARA);
 });
 
-test("ehfygfdk: with vim keys off, a pause over one second, an arrow, Enter, and Backspace still end the typing run", async (t) => {
+test("with vim keys off, a pause over one second, an arrow, Enter, and Backspace still end the typing run", async (t) => {
   const { hub, page, file } = await setup(t, PARA, false);
   assert.equal(await page.eval(`localStorage.getItem("viewmark.vim")`), null);
   await at(page, PARA.length - 1, false);

@@ -35,7 +35,7 @@ async function expectFile(page, hub, file, want) {
 }
 
 for (const wait of [0, 300]) {
-  test(`kmc2taym: keys typed ${wait} ms after the connection drops reach the file in order once the page reconnects`, async (t) => {
+  test(`keys typed ${wait} ms after the connection drops reach the file in order once the page reconnects`, async (t) => {
     const { hub, proxy, page, file } = await setup(t);
     await page.type("ab");
     await expectFile(page, hub, file, "one\n\nab\n\ntwo\n");
@@ -46,7 +46,7 @@ for (const wait of [0, 300]) {
   });
 }
 
-test("kmc2taym: typing after the page has reconnected goes on where the caret is", async (t) => {
+test("typing after the page has reconnected goes on where the caret is", async (t) => {
   const { hub, proxy, page, file } = await setup(t);
   await page.type("ab");
   await expectFile(page, hub, file, "one\n\nab\n\ntwo\n");
@@ -61,7 +61,7 @@ test("kmc2taym: typing after the page has reconnected goes on where the caret is
 // R97 and D26: a key on a part another session holds is refused, the text stays, and that
 // session's name flashes on the part. A key held while the page was away is no different. The
 // other session is bea, who talks to the hub directly.
-test("kmc2taym: keys typed while the page is away, on a line another session takes meanwhile, are refused once the page reconnects, the holder's name flashes, and nothing is written", async (t) => {
+test("keys typed while the page is away, on a line another session takes meanwhile, are refused once the page reconnects, the holder's name flashes, and nothing is written", async (t) => {
   const { hub, proxy, page, file } = await setup(t);
   await page.type("ab");
   await expectFile(page, hub, file, "one\n\nab\n\ntwo\n");

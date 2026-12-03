@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { REPO, USER, cli, launchBrowser, Page, startHub } from "./harness.js";
 
-// Ticket 7j8phzux. With vim keys on, gg, G, and a count on G bring the caret's line into the
+// With vim keys on, gg, G, and a count on G bring the caret's line into the
 // window as part of that command, in a document and in a ticket, rendered and raw. A landing line
 // that is already in the window does not scroll. Where the browser has no caret-shape, the block
 // drawn over the caret moves with that scroll.
@@ -80,7 +80,7 @@ function assertShown(v, what) {
 for (const where of ["document", "ticket"]) {
   for (const raw of [false, true]) {
     const label = `${where}, ${raw ? "raw" : "rendered"}`;
-    test(`G, gg, and 60G bring the caret's line into the window on the command itself: ${label} (ticket 7j8phzux)`, async (t) => {
+    test(`with vim keys on, G, gg, and 60G bring the caret's line into the window on the command itself: ${label}`, async (t) => {
       const { page, ticketId } = await setup(t);
       await openAt(page, where === "document" ? `${REPO}/doc/long.md` : `${REPO}/ticket/${ticketId}`, raw);
       await keys(page, ["G"]);
@@ -98,7 +98,7 @@ for (const where of ["document", "ticket"]) {
   }
 }
 
-test("a landing line already in the window does not scroll: 3G from the top (ticket 7j8phzux)", async (t) => {
+test("with vim keys on, a jump to a line already in the window does not scroll: 3G from the top", async (t) => {
   const { page } = await setup(t);
   await openAt(page, `${REPO}/doc/long.md`, false);
   const before = await view(page);

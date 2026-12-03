@@ -144,7 +144,7 @@ async function command(page, hub, file, start, span, expect, { raw = false, mode
   return got;
 }
 
-test("VI.1 (ticket 7vdep2z4)", async (t) => {
+test("VI.1: i enters Insert with no edit, and a then a letter inserts after the character under the caret", async (t) => {
   const { hub, page } = await setup(t, {
     "leave.md": check("al‸pha\n").doc,
     "mid.md": check("al‸pha\n").doc,
@@ -155,7 +155,7 @@ test("VI.1 (ticket 7vdep2z4)", async (t) => {
   await command(page, hub, "end.md", "alpha‸\n", "ax", "alphax‸\n", { mode: "I" });
 });
 
-test("VI.2 (ticket 7vdep2z4)", async (t) => {
+test("VI.2: I inserts at the first non-blank, gI at the first column, and A at the end of the line", async (t) => {
   const { hub, page } = await setup(t, {
     "line.md": check("  al‸pha\n").doc,
     "col.md": check("  al‸pha\n").doc,
@@ -166,7 +166,7 @@ test("VI.2 (ticket 7vdep2z4)", async (t) => {
   await command(page, hub, "end.md", "al‸pha beta\n", "Ax", "alpha betax‸\n", { mode: "I" });
 });
 
-test("VI.3 (ticket 7vdep2z4)", async (t) => {
+test("VI.3: I on a list item or a heading inserts before its marker, the first non-blank of the line", async (t) => {
   const { hub, page } = await setup(t, {
     "item.md": check("- al‸pha\n").doc,
     "head.md": check("# Ti‸tle\n").doc,
@@ -175,21 +175,21 @@ test("VI.3 (ticket 7vdep2z4)", async (t) => {
   await command(page, hub, "head.md", "# Ti‸tle\n", "Ix", "x‸# Title\n", { mode: "I" });
 });
 
-test("VI.4 (ticket 7vdep2z4)", async (t) => {
+test("VI.4: A on a line that ends in a hard break inserts before the trailing spaces", async (t) => {
   const { hub, page } = await setup(t, {
     "break.md": check("r‸ed  \nblue\n").doc,
   });
   await command(page, hub, "break.md", "r‸ed  \nblue\n", "Ax", "redx‸  \nblue\n", { mode: "I" });
 });
 
-test("VI.5 (ticket 7vdep2z4)", async (t) => {
+test("VI.5: diw deletes the word under the caret and stays in Normal", async (t) => {
   const { hub, page } = await setup(t, {
     "word.md": check("‸alpha beta\n").doc,
   });
   await command(page, hub, "word.md", "‸alpha beta\n", "diw", "‸ beta\n", { mode: "N" });
 });
 
-test("VI.6 (ticket 7vdep2z4)", async (t) => {
+test("VI.6: in the raw view o and O open one source line below or above, and a count opens that many", async (t) => {
   const start = "al‸pha\nbeta\n";
   const { hub, page } = await setup(t, {
     "below.md": check(start).doc,
@@ -203,7 +203,7 @@ test("VI.6 (ticket 7vdep2z4)", async (t) => {
   await command(page, hub, "three-above.md", start, "3O", "\n\n‸\nalpha\nbeta\n", { raw: true, mode: "I" });
 });
 
-test("VI.7 (ticket 7vdep2z4)", async (t) => {
+test("VI.7: o under a paragraph, a list item, a heading, or an ordered item opens a new block below, with a blank between and no marker", async (t) => {
   const { hub, page } = await setup(t, {
     "plain.md": check("al‸pha\n").doc,
     "item.md": check("- al‸pha\n").doc,
@@ -217,7 +217,7 @@ test("VI.7 (ticket 7vdep2z4)", async (t) => {
   await command(page, hub, "ordered.md", "1. al‸pha\n2. beta\n", "o", "1. alpha\n\n‸\n2. beta\n", { mode: "I" });
 });
 
-test("VI.8 (ticket 7vdep2z4)", async (t) => {
+test("VI.8: 3o opens three empty lines in one edit, and after Escape one u takes the whole count back", async (t) => {
   const { hub, page } = await setup(t, {
     "count.md": check("al‸pha\n").doc,
   });
@@ -239,14 +239,14 @@ test("VI.8 (ticket 7vdep2z4)", async (t) => {
   assert.equal(await status(page), "N", `u status got ${JSON.stringify(markedFrom(got.text, got))}`);
 });
 
-test("VI.9 (ticket 7vdep2z4)", async (t) => {
+test("VI.9: O on a paragraph opens a new block above it, with a blank between", async (t) => {
   const { hub, page } = await setup(t, {
     "above.md": check("al‸pha\n").doc,
   });
   await command(page, hub, "above.md", "al‸pha\n", "O", "‸\n\nalpha\n", { mode: "I" });
 });
 
-test("VI.10 (ticket 7vdep2z4)", async (t) => {
+test("VI.10: o and O on a paragraph with a single newline open a new block below or above the whole paragraph", async (t) => {
   const start = "al‸pha\nbeta\n";
   const { hub, page } = await setup(t, {
     "below.md": check(start).doc,

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser, Page, startHub } from "./harness.js";
 
-// Ticket vgf3mkb2, the owner's c15 in editing.md: with vim keys on, in Normal, Shift+→ moves
+// The owner's c15 in editing.md: with vim keys on, in Normal, Shift+→ moves
 // where w does and Shift+← where b does, as in stock vim. The positions are stock vim 9.2's, run
 // with no vimrc on `alpha beta gamma`: Shift+→ and w from column 1 go to column 7, 2 then
 // Shift+→ and 2w to column 12, and Shift+← from column 7 back to column 1. With vim keys off,
@@ -44,7 +44,7 @@ const MOVES = [
 ];
 
 for (const move of MOVES) {
-  test(`vgf3mkb2: with vim keys on, in Normal, ${move.name}, the caret stays collapsed, and nothing is written`, async (t) => {
+  test(`with vim keys on, in Normal, ${move.name}, the caret stays collapsed, and nothing is written`, async (t) => {
     const { hub, page, file } = await setup(t, true);
     await at(page, move.from, true);
     const before = await hub.show(file);
@@ -60,7 +60,7 @@ for (const move of MOVES) {
   });
 }
 
-test("vgf3mkb2: with vim keys off, Shift+→ and Shift+← extend the selection (R70)", async (t) => {
+test("with vim keys off, Shift+→ and Shift+← extend the selection one character at a time (R70)", async (t) => {
   const { page } = await setup(t, false);
   await at(page, 6, false);
   await page.key("→", ["Shift"]);

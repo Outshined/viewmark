@@ -4,7 +4,7 @@ import { launchBrowser, Page, startHub } from "./harness.js";
 
 // Leaving Insert puts the caret where stock vim puts the cursor: on the last character typed, or
 // one to the left of where Insert began when nothing was typed, and never left of the line's
-// start. Escape and Ctrl-[ are the same. Ticket s4sgk32f; stock vim is the default (R109).
+// start. Escape and Ctrl-[ are the same. Stock vim is the default (R109).
 
 async function setup(t, text) {
   const hub = await startHub();
@@ -39,7 +39,7 @@ const CASES = [
 ];
 
 for (const c of CASES) {
-  test(`s4sgk32f: ${c.name} leaves the caret where stock vim's cursor is`, async (t) => {
+  test(`with vim keys on, ${c.name} leaves the caret where stock vim's cursor is`, async (t) => {
     const { hub, page, file } = await setup(t, c.text);
     await normalAt(page, c.at);
     for (const k of c.keys) {

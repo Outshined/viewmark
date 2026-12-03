@@ -37,6 +37,13 @@ async function clickFile(page, label) {
 
 const files = (page) => page.eval(`[...document.querySelectorAll(".file-block button.md-file")].map((b) => b.dataset.path + "=" + b.textContent)`);
 
+// Waits for the hub to hold exactly these bytes, and fails with what it holds if it never does.
+async function fileHolds(page, hub, file, want) {
+  await page.until(async () => (await hub.show(file)).text === want, `${file} to hold ${JSON.stringify(want)}`, 3000).catch(async (err) => {
+    assert.fail(`${err.message}: it holds ${JSON.stringify((await hub.show(file)).text)}`);
+  });
+}
+
 // Polls the CLI delete until it goes through or the time runs out.
 async function deleteWithin(hub, file, ms) {
   const started = Date.now();
@@ -132,8 +139,7 @@ test("a move updates the page that has the file open", async (t) => {
   await A.quiet();
   await A.key("y");
   await A.quiet();
-  await sleep(200);
-  assert.equal((await hub.show("keep/m.md")).text, "# Em\n\nmovey me\n");
+  await fileHolds(A, hub, "keep/m.md", "# Em\n\nmovey me\n");
 });
 
 test("a move keeps the caret's place in the text", async (t) => {
@@ -148,8 +154,7 @@ test("a move keeps the caret's place in the text", async (t) => {
   assert.equal((await A.caret()).focus, 8, "the caret moved");
   await A.key("x");
   await A.quiet();
-  await sleep(200);
-  assert.equal((await hub.show("keep/m.md")).text, "# Em\n\nmoxve me\n");
+  await fileHolds(A, hub, "keep/m.md", "# Em\n\nmoxve me\n");
 });
 
 test("a title change shows in the files list of a page on another file", async (t) => {

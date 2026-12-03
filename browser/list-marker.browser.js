@@ -252,7 +252,7 @@ test("a raw list marker hangs in the bullet gutter", async (t) => {
   near(before.rect.x, beforeBoundary.x, "caret before the marker after ←");
 });
 
-test("an empty item caret sits where the next letter is drawn", async (t) => {
+test("the caret on an empty item sits where the next letter is drawn", async (t) => {
   const hub = await startHub();
   let browser;
   t.after(async () => {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser, Page, startHub } from "./harness.js";
 
-// Ticket qvqa6h7q. With vim keys on, in Normal, $, l on a line's last character, and j or k onto
+// With vim keys on, in Normal, $, l on a line's last character, and j or k onto
 // a shorter line put the caret on that line's last character, and the block caret covers it, as
 // stock vim's cursor does. x there deletes that character and nothing else, and x and X never
 // delete a line break (R119). Stock vim is the default (R109).
@@ -50,7 +50,7 @@ const CASES = [
 ];
 
 for (const c of CASES) {
-  test(`qvqa6h7q: with vim keys on, ${c.name} puts the caret on the line's last character under the block, and x deletes only that character`, async (t) => {
+  test(`with vim keys on, ${c.name} puts the caret on the line's last character under the block, and x deletes only that character`, async (t) => {
     const { hub, page, file } = await setup(t, c.text);
     await normalAt(page, c.at);
     for (const key of c.keys) await page.key(key);
@@ -63,7 +63,7 @@ for (const c of CASES) {
   });
 }
 
-test("qvqa6h7q: with vim keys on, x on an empty line and X at the start of a paragraph change nothing", async (t) => {
+test("with vim keys on, x on an empty line and X at the start of a paragraph change nothing", async (t) => {
   const text = "one\n\n\n\ntwo\n\nthree\n";
   const { hub, page, file } = await setup(t, text);
   await normalAt(page, 5);

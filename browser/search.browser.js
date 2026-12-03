@@ -52,7 +52,7 @@ async function openListed(page, selector, file) {
   await page.quiet();
 }
 
-test("search files and tickets", async (t) => {
+test("the Files and Tickets search fields list only the documents or tickets that match, mark each match, show an invalid pattern without sending it, and Escape brings the full list back", async (t) => {
   const hub = await startHub();
   let browser;
   t.after(async () => {

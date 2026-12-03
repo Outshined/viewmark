@@ -5,7 +5,7 @@ import { launchBrowser, Page, startHub } from "../harness.js";
 // The flag is read once, when the editor is created. A later write does not turn keys on.
 const VIM = "viewmark.vim";
 // A marker is a comment only when its thread is stored after the prose.
-const CM = "\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nNote.\n```\n";
+const CM = "\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z writer\nNote.\n```\n";
 
 function marked(text) {
   const bytes = text.replace(/[‸«]/g, "");
@@ -174,7 +174,7 @@ function selectionCover(page, lo, hi) {
   })()`);
 }
 
-test("VW.8 (ticket 7vdep2z4)", async (t) => {
+test("VW.8: motions do not stop inside a comment marker: j stays on a paragraph a single newline joins, l steps over an opening marker, f finds no letter inside one, and % lands past one", async (t) => {
   const starts = {
     "8a.md": marked(`abcdef‸\nSee {c1}this{/c1} now.${CM}`),
     "8b.md": marked(`See ‸{c1}this{/c1} now.${CM}`),
@@ -254,7 +254,7 @@ test("VW.8 (ticket 7vdep2z4)", async (t) => {
   assert.deepEqual(failures, []);
 });
 
-test("VW.9 (ticket 7vdep2z4)", async (t) => {
+test("VW.9: j from a paragraph onto a table lands on the table's first byte and draws the table as source", async (t) => {
   const start = marked("‸x\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n");
   const want = marked("x\n\n‸| a | b |\n| --- | --- |\n| 1 | 2 |\n");
   const file = "9.md";
@@ -275,7 +275,7 @@ test("VW.9 (ticket 7vdep2z4)", async (t) => {
   );
 });
 
-test("VW.10 (ticket 7vdep2z4)", async (t) => {
+test("VW.10: j from a paragraph onto a mermaid fence lands on the fence's first byte and draws it as source", async (t) => {
   const start = marked("‸x\n\n```mermaid\ngraph TD\nA-->B\n```\n");
   const want = marked("x\n\n‸```mermaid\ngraph TD\nA-->B\n```\n");
   const file = "10.md";
@@ -297,7 +297,7 @@ test("VW.10 (ticket 7vdep2z4)", async (t) => {
   );
 });
 
-test("VW.11 (ticket 7vdep2z4)", async (t) => {
+test("VW.11: in the raw view of a CRLF file, a count of l stops on the line's last character, and w crosses the CRLF as one break", async (t) => {
   // l stops on the line's last character, as in stock vim (R109, qvqa6h7q). w crosses the
   // \r\n as one break.
   const start = marked("al‸pha\r\nbeta\r\n");
@@ -318,9 +318,11 @@ test("VW.11 (ticket 7vdep2z4)", async (t) => {
   await press(page, ["w"]);
   const next = await snap(hub, page, file);
   assert.equal(shown(next), withCaret(crossed.bytes, crossed.focus), `VW.11 w\n${shown(next)}`);
+  // w is a motion, so it writes nothing either.
+  assert.equal(next.rev, before.rev, `VW.11 w rev ${before.rev} -> ${next.rev}\n${shown(next)}`);
 });
 
-test("VW.12 (ticket 7vdep2z4)", async (t) => {
+test("VW.12: v then j selects onto the next paragraph at the same column, not onto the blank, and the highlight covers exactly the selected characters", async (t) => {
   const start = marked("al‸pha\n\nbeta\n");
   const file = "12.md";
   const { hub, page } = await setup(t, { [file]: start.bytes });
@@ -331,12 +333,12 @@ test("VW.12 (ticket 7vdep2z4)", async (t) => {
   const after = await snap(hub, page, file);
   const focus = after.caret.focus;
   const anchor = after.caret.anchor;
-  const blank = after.text.indexOf("\n\n") + 1;
+  // The blank is not a vim line, so j keeps column 2 and lands on the t of beta (R112). The
+  // highlight runs from the anchor through that character, as v draws it in VV.1.
+  const want = marked("al«pha\n\nbet‸a\n");
   assert.equal(after.text, start.bytes, `VW.12 bytes\n${shown(after)}`);
   assert.equal(after.rev, before.rev, `VW.12 rev ${before.rev} -> ${after.rev}\n${shown(after)}`);
-  assert.equal(lineText(after.text, focus), "beta", `VW.12 caret is not on beta\n${shown(after)}`);
-  assert.notEqual(focus, blank, `VW.12 caret is on the blank\n${shown(after)}`);
-  assert.notEqual(anchor, focus, `VW.12 selection collapsed\n${shown(after)}`);
+  assert.equal(shown(after), withCaret(want.bytes, want.focus, want.anchor), `VW.12 selection\n${shown(after)}`);
   const lo = Math.min(anchor, focus);
   const hi = Math.max(anchor, focus);
   const cover = await selectionCover(page, lo, hi);

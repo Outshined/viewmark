@@ -213,7 +213,7 @@ function assertCorner(label, row) {
   assert.ok(row.menu.right <= row.eye.left + 2, `${label}: menu is not in the row with the eye`);
 }
 
-test("VC.1 (ticket 7vdep2z4)", async (t) => {
+test("VC.1: the page menu has one Vim keys checkbox item, with an empty slot when off and a green stroke check when on, and the label and slot stay put, on a document and on a ticket", async (t) => {
   const { hub, page } = await setup(t, { vim: false });
   const read = () => page.eval(`(() => {
     const panel = document.querySelector(".md-app-menu-panel");
@@ -350,7 +350,7 @@ test("VC.1 (ticket 7vdep2z4)", async (t) => {
   samePlace(ticket.label, ticketOn.label, "ticket label");
 });
 
-test("VC.2 (ticket 7vdep2z4)", async (t) => {
+test("VC.2: the vim status is one non-editable polite status element after the editor's lines, showing N as plain text", async (t) => {
   const { page } = await setup(t);
   const laid = await page.eval(`(() => {
     const root = document.getElementById("editor");
@@ -385,7 +385,7 @@ test("VC.2 (ticket 7vdep2z4)", async (t) => {
   assert.ok(laid.statusIndex > laid.lineIndices[laid.lineIndices.length - 1], laid.classes.join(" | "));
 });
 
-test("VC.3 (ticket 7vdep2z4)", async (t) => {
+test("VC.3: the status shows N in Normal, I in Insert, V in Visual, and VL in Visual Line", async (t) => {
   const { page } = await setup(t);
   await place(page, 0);
   assertStatus(await page.eval(STATUS), "N");
@@ -401,7 +401,7 @@ test("VC.3 (ticket 7vdep2z4)", async (t) => {
   assertStatus(await page.eval(STATUS), "VL");
 });
 
-test("VC.4 (ticket 7vdep2z4)", async (t) => {
+test("VC.4: the status shows a waiting count, operator, or prefix, such as 3d2, f, g, or di, in place of the mode, and Escape brings back N", async (t) => {
   const { page } = await setup(t);
   await place(page, 0);
   await press(page, "3");
@@ -429,7 +429,7 @@ test("VC.4 (ticket 7vdep2z4)", async (t) => {
   assert.equal((await page.eval(STATUS)).text, "di");
 });
 
-test("VC.5 (ticket 7vdep2z4)", async (t) => {
+test("VC.5: the status stays N through Escape in Normal, both view toggles, a click, and an edit from the CLI", async (t) => {
   const { hub, page } = await setup(t);
   const opened = await hub.show(FILE);
   const beta = opened.text.indexOf("beta");
@@ -455,7 +455,9 @@ test("VC.5 (ticket 7vdep2z4)", async (t) => {
 
   const before = await hub.show(FILE);
   const since = page.frames.length;
-  const edited = await hub.edit(FILE, wholeDiff(before.text, before.text + "T"));
+  // A whole line, so the diff carries no "No newline at end of file" marker, which no written
+  // rule covers. The hub then holds exactly the bytes the agent asked for.
+  const edited = await hub.edit(FILE, wholeDiff(before.text, before.text + "T\n"));
   assert.equal(edited.code, 0, `${edited.stderr}${edited.stdout}`);
   await page.until(
     () => page.frames.slice(since).some((frame) => frame.dir === "in" && frame.data && frame.data.type === "doc" && typeof frame.data.text === "string" && frame.data.text.includes("T")),
@@ -463,12 +465,12 @@ test("VC.5 (ticket 7vdep2z4)", async (t) => {
   );
   await page.quiet();
   const after = await hub.show(FILE);
-  assert.notEqual(after.text, before.text);
-  assert.equal(after.text.includes("T"), true, after.text);
+  assert.equal(after.text, before.text + "T\n");
+  assert.equal(after.rev, before.rev + 1);
   assertStatus(await page.eval(STATUS), "N");
 });
 
-test("VC.6 (ticket 7vdep2z4)", async (t) => {
+test("VC.6: a click on the status writes nothing, keeps the caret, and leaves the focus in the editor", async (t) => {
   const { hub, page } = await setup(t);
   await place(page, 0);
   const before = await hub.show(FILE);
@@ -499,7 +501,7 @@ test("VC.6 (ticket 7vdep2z4)", async (t) => {
   assert.equal(focus.inEditor, true, focus.active);
 });
 
-test("VC.7 (ticket 7vdep2z4)", async (t) => {
+test("VC.7: the status, the document menu, and the view toggle sit in one fixed row at the pane's top right, at rest and with the document scrolled", async (t) => {
   const { page } = await setup(t, { body: FILL });
   await page.until(
     () => page.eval(`[...document.querySelectorAll("#editor .md-line")].some((line) => line.textContent.trim() === "filler 60")`),
@@ -527,7 +529,7 @@ test("VC.7 (ticket 7vdep2z4)", async (t) => {
   assertCorner("while FILL is scrolled", await page.eval(CORNER));
 });
 
-test("VC.8 (ticket 7vdep2z4)", async (t) => {
+test("VC.8: with Vim keys off, no vim status is drawn", async (t) => {
   const { page } = await setup(t, { vim: false });
   assert.equal(await page.eval(`localStorage.getItem(${JSON.stringify(VIM)})`), null);
   assert.equal(await page.eval(`document.querySelectorAll("span.md-vim-status").length`), 0);
@@ -582,7 +584,7 @@ async function assertEditorFocus(page) {
   assert.equal(left.focus, true, left.active);
 }
 
-test("VC.9 (ticket 7vdep2z4)", async (t) => {
+test("VC.9: / and : open a focused command line under the status and outside the editor, typing there writes nothing, and Escape or Enter gives the focus back to the editor", async (t) => {
   const { hub, page } = await setup(t);
   await place(page, 0);
   const before = await hub.show(FILE);
@@ -678,7 +680,7 @@ function assertBlockCaret(probe, block, shown) {
   assert.equal(probe.transparent, true, JSON.stringify(probe));
 }
 
-test("VC.10 (ticket 7vdep2z4)", async (t) => {
+test("VC.10: Normal draws a block caret and Insert the thin caret, and the block is not drawn while the search line has the focus", async (t) => {
   const { page } = await setup(t);
   await place(page, 0);
   const block = () => page.eval(`document.getElementById("editor").classList.contains("md-vim-block")`);

@@ -132,7 +132,7 @@ async function arrowCaret(page) {
   return caret;
 }
 
-test("6a2t6dy5 the caret skips the blank under a fence, a table, a diagram, an image, or a rule", { timeout: 300000 }, async (t) => {
+test("the caret skips the blank under a fence, a table, a diagram, an image, or a rule", { timeout: 300000 }, async (t) => {
   const docs = {};
   for (const [name, doc] of CASES) docs[`${name}.md`] = doc;
   const doubled = {};

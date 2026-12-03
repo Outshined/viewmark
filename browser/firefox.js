@@ -55,7 +55,10 @@ const BRIDGE = String.raw`(qa) => {
   const b64 = (u) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
   const Native = window.WebSocket;
   const send = Native.prototype.send;
+  // A frame is recorded as sent only on an open socket. Firefox drops a send on a closing or
+  // closed socket, so that frame never reaches the hub.
   Native.prototype.send = function (data) {
+    if (this.readyState !== 1) return send.call(this, data);
     if (typeof data === "string") report({ dir: "out", opcode: 1, payload: data });
     else if (ArrayBuffer.isView(data)) report({ dir: "out", opcode: 2, payload: b64(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)) });
     else if (data instanceof ArrayBuffer) report({ dir: "out", opcode: 2, payload: b64(new Uint8Array(data)) });
@@ -67,6 +70,7 @@ const BRIDGE = String.raw`(qa) => {
       socket.addEventListener("message", (event) => {
         report(typeof event.data === "string" ? { dir: "in", opcode: 1, payload: event.data } : { dir: "in", opcode: 2, payload: "" });
       });
+      socket.addEventListener("close", () => report({ dir: "closed", opcode: 0, payload: "" }));
       return socket;
     },
   });
@@ -188,7 +192,8 @@ export class FirefoxSession {
       } catch {
         return;
       }
-      this.emit(frame.dir === "out" ? "Network.webSocketFrameSent" : "Network.webSocketFrameReceived", { response: { opcode: frame.opcode, payloadData: frame.payload } });
+      if (frame.dir === "closed") this.emit("Network.webSocketClosed", {});
+      else this.emit(frame.dir === "out" ? "Network.webSocketFrameSent" : "Network.webSocketFrameReceived", { response: { opcode: frame.opcode, payloadData: frame.payload } });
     } else if (method === "log.entryAdded" && params.type === "javascript") {
       this.emit("Runtime.exceptionThrown", { exceptionDetails: { text: params.text } });
     } else if (method === "network.beforeRequestSent") {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser, Page, startHub } from "./harness.js";
 
-// Ticket 4wch9t9w. With vim keys on, j from the line above an open mermaid fence
+// With vim keys on, j from the line above an open mermaid fence
 // walks the source, and the step off the closer lands on the following prose.
 // The block mark stays on that prose and inside the window. The blank under the
 // fence has no height once the diagram closes, so that step must not stop there.
@@ -35,7 +35,7 @@ async function normalAt(page, offset) {
   assert.equal((await page.caret()).focus, offset, `the click did not put the caret at ${offset}`);
 }
 
-test("4wch9t9w: with vim keys on, j off a mermaid closer lands on the following prose under the block mark", { timeout: 120000 }, async (t) => {
+test("with vim keys on, j off a mermaid fence lands on the prose after it, under the block caret", { timeout: 120000 }, async (t) => {
   const { page } = await setup(t, TEXT);
   const opener = TEXT.indexOf("```mermaid");
   const graph = TEXT.indexOf("graph TD");

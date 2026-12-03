@@ -109,7 +109,7 @@ async function open(page, file, offset) {
   await page.quiet();
 }
 
-test("two paragraphs are P apart, and the blank between them adds nothing (ticket 696d8kue)", async (t) => {
+test("two paragraphs are P apart, and the blank between them adds nothing", async (t) => {
   const DOC = "Lead\n\nAlpha\n\nBeta\n\nGamma\n";
   const page = await setup(t, { "two.md": DOC });
   await open(page, "two.md", 0);
@@ -137,7 +137,7 @@ const LISTS = {
   "bullets with a task item": "Lead\n\nFirst line  \nsecond line\n\n- one\n- [ ] two  \n  cont\n- three\n\nBeta\n",
 };
 
-test("a paragraph, then a list: P to the first item, items and a continuation one line box apart, P after the last item (ticket 696d8kue)", async (t) => {
+test("a paragraph, then a list: P to the first item, items and a continuation one line box apart, P after the last item", async (t) => {
   const lists = Object.entries(LISTS).map(([name, doc], i) => ({ name, doc, file: `list${i}.md` }));
   const page = await setup(t, Object.fromEntries(lists.map(({ file, doc }) => [file, doc])));
   for (const { name, doc: DOC, file } of lists) {
@@ -223,7 +223,7 @@ function headingGaps(page, DOC) {
 const ABOVE = [2, 1.5, 1, 1, 1, 1];
 const BELOW = [1, 1, 0.5, 0.5, 0.5, 0.5];
 
-test("a paragraph, then a heading: 2P before an h1, 1.5P before an h2, P before an h3 to h6, not that plus another P (ticket 696d8kue)", async (t) => {
+test("a paragraph, then a heading: 2P before an h1, 1.5P before an h2, P before an h3 to h6, not that plus another P", async (t) => {
   const forms = { "with a blank line between": headingDoc("\n\n"), "with no blank line between": headingDoc("\n") };
   const page = await setup(t, { "blank.md": forms["with a blank line between"], "tight.md": forms["with no blank line between"] });
   for (const [name, DOC] of Object.entries(forms)) {
@@ -239,7 +239,7 @@ test("a paragraph, then a heading: 2P before an h1, 1.5P before an h2, P before 
   }
 });
 
-test("a heading, then a paragraph: P after an h1 or h2, P/2 after an h3 to h6 (ticket 696d8kue)", async (t) => {
+test("a heading, then a paragraph: P after an h1 or h2, P/2 after an h3 to h6", async (t) => {
   const DOC = headingDoc("\n\n");
   const page = await setup(t, { "under.md": DOC });
   await open(page, "under.md", 0);
@@ -251,7 +251,7 @@ test("a heading, then a paragraph: P after an h1 or h2, P/2 after an h3 to h6 (t
   });
 });
 
-test("a heading, then a list: the heading's space below, once (ticket 696d8kue)", async (t) => {
+test("a heading, then a list: the heading's space below, once", async (t) => {
   // Each list, and the text its first item draws.
   const items = [["- one a\n- one b", "one a"], ["1. two a\n2. two b", "two a"], ["- [ ] three a\n- three b", "three a"], ["1. four a", "four a"], ["- five a", "five a"], ["1. six a", "six a"]];
   let DOC = "Lead\n\nAlpha";
@@ -304,7 +304,7 @@ function edges(page, last) {
   `);
 }
 
-test("an h1 first has the space above a first paragraph has, and a last paragraph or heading has no space below (ticket 696d8kue)", async (t) => {
+test("an h1 first has the space above a first paragraph has, and a last paragraph or heading has no space below", async (t) => {
   const FIRST_H1 = "# Top\nAlpha\n\nBeta\n\nLast words\n";
   const FIRST_P = "Top words\n\nAlpha\n\nBeta\n\nLast words\n";
   const lastHeading = (level) => `Top words\n\nAlpha\n\nBeta\n\n${"#".repeat(level)} End\n`;
@@ -359,7 +359,7 @@ const CONSTRUCTS = {
   "a rule": { doc: "Lead\n\nAlpha\n\n---\nBeta\n", at: "---" },
 };
 
-test("a quote, a fence, a table, a diagram, an image, and a rule between paragraphs: P before and P after, inner lines one line box apart (ticket 696d8kue)", async (t) => {
+test("a quote, a fence, a table, a diagram, an image, and a rule between paragraphs: P before and P after, inner lines one line box apart", async (t) => {
   const constructs = Object.entries(CONSTRUCTS).map(([name, spec]) => ({ name, ...spec, kind: name.split(" ")[1] }));
   const page = await setup(t, Object.fromEntries(constructs.map(({ kind, doc }) => [`${kind}.md`, doc])));
   for (const { name, doc: DOC, at: start, kind } of constructs) {
@@ -428,7 +428,7 @@ test("a quote, a fence, a table, a diagram, an image, and a rule between paragra
   }
 });
 
-test("each construct carries its layout class, and no block carries an inline margin, padding, height, or gap (ticket 696d8kue)", async (t) => {
+test("each construct carries its layout class, and no block carries an inline margin, padding, height, or gap", async (t) => {
   const DOC = [
     "Lead",
     "",

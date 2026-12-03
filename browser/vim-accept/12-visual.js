@@ -137,7 +137,7 @@ async function point(page, offset) {
   return at;
 }
 
-test("VV.1 (ticket 7vdep2z4)", async (t) => {
+test("VV.1: v highlights the character under the caret, and v then d deletes it in one edit", async (t) => {
   const { hub, page } = await setup(t, "alpha\n");
   let rev = await begin(page, hub, "a.md", "al‸pha\n");
   await keys(page, "v");
@@ -148,7 +148,7 @@ test("VV.1 (ticket 7vdep2z4)", async (t) => {
   await expectMark(page, hub, "a.md", "al‸ha\n", "N", rev + 1);
 });
 
-test("VV.2 (ticket 7vdep2z4)", async (t) => {
+test("VV.2: in Visual, e, w, and $ extend the highlight through the character each lands on, with no edit", async (t) => {
   const start = "‸alpha beta gamma\n";
   const { hub, page } = await setup(t, "alpha beta gamma\n");
   let rev = await begin(page, hub, "a.md", start);
@@ -164,14 +164,14 @@ test("VV.2 (ticket 7vdep2z4)", async (t) => {
   await expectMark(page, hub, "a.md", "«alpha beta gamma‸\n", "V", rev);
 });
 
-test("VV.3 (ticket 7vdep2z4)", async (t) => {
+test("VV.3: v, e, then d deletes the highlighted word in one edit and returns to Normal", async (t) => {
   const { hub, page } = await setup(t, "alpha beta\n");
   const rev = await begin(page, hub, "a.md", "‸alpha beta\n");
   await keys(page, "v, e, d");
   await expectMark(page, hub, "a.md", "‸ beta\n", "N", rev + 1);
 });
 
-test("VV.4 (ticket 7vdep2z4)", async (t) => {
+test("VV.4: in Visual, c and s delete the highlight in one edit and enter Insert", async (t) => {
   const doc = "alpha beta\n";
   const { hub, page } = await setup(t, { "c.md": doc, "s.md": doc });
   let rev = await begin(page, hub, "c.md", "‸alpha beta\n");
@@ -183,16 +183,17 @@ test("VV.4 (ticket 7vdep2z4)", async (t) => {
   await expectMark(page, hub, "s.md", "‸ beta\n", "I", rev + 1);
 });
 
-test("VV.5 (ticket 7vdep2z4)", async (t) => {
+// R109: stock vim is the default. A put of characters leaves the caret on the last one put.
+test("VV.5: in Visual, y yanks the highlight with no edit and returns to Normal, and P puts it before the caret and rests on its last letter", async (t) => {
   const { hub, page } = await setup(t, "alpha beta\n");
   const rev = await begin(page, hub, "a.md", "‸alpha beta\n");
   await keys(page, "v, e, y");
   await expectMark(page, hub, "a.md", "‸alpha beta\n", "N", rev);
   await keys(page, "w, P");
-  await expectMark(page, hub, "a.md", "alpha ‸alphabeta\n", "N", rev + 1);
+  await expectMark(page, hub, "a.md", "alpha alph‸abeta\n", "N", rev + 1);
 });
 
-test("VV.6 (ticket 7vdep2z4)", async (t) => {
+test("VV.6: in Visual, o and O swap the ends of the highlight", async (t) => {
   const { hub, page } = await setup(t, "alpha beta\n");
   const start = "‸alpha beta\n";
   let rev = await begin(page, hub, "a.md", start);
@@ -205,7 +206,7 @@ test("VV.6 (ticket 7vdep2z4)", async (t) => {
   assert.ok(got.focus <= got.text.indexOf("\n"), detail(got));
 });
 
-test("VV.7 (ticket 7vdep2z4)", async (t) => {
+test("VV.7: in Visual, U and u change the case of the highlight in one edit, with no undo or redo", async (t) => {
   const { hub, page } = await setup(t, { "up.md": "alpha beta\n", "low.md": "ALPHA beta\n" });
   let rev = await begin(page, hub, "up.md", "‸alpha beta\n");
   let undo = outbound(page, "undo");
@@ -224,7 +225,7 @@ test("VV.7 (ticket 7vdep2z4)", async (t) => {
   assert.equal(outbound(page, "redo"), redo, "u sent a redo frame");
 });
 
-test("VV.8 (ticket 7vdep2z4)", async (t) => {
+test("VV.8: each x is one undo step, Ctrl+Z undoes in Normal and in Visual, Ctrl+R in Visual changes nothing, and Ctrl+Y redoes", async (t) => {
   const { hub, page } = await setup(t, "alpha beta\n");
   const rev = await begin(page, hub, "a.md", "‸alpha beta\n");
   await keys(page, "x");
@@ -266,7 +267,7 @@ test("VV.8 (ticket 7vdep2z4)", async (t) => {
   assert.equal(outbound(page, "redo"), redos2 + 1, "Ctrl+Y did not redo");
 });
 
-test("VV.9 (ticket 7vdep2z4)", async (t) => {
+test("VV.9: V then d deletes the vim line, a paragraph and the blank under it, or one source line in the raw view", async (t) => {
   const { hub, page } = await setup(t, {
     "rendered.md": "alpha\n\nbeta\n\ngamma\n",
     "raw.md": "alpha\nbeta\ngamma\n",
@@ -280,7 +281,7 @@ test("VV.9 (ticket 7vdep2z4)", async (t) => {
   await expectMark(page, hub, "raw.md", "alpha\n‸gamma\n", "N", rev + 1);
 });
 
-test("VV.10 (ticket 7vdep2z4)", async (t) => {
+test("VV.10: in Visual Line, S and R change the highlighted line into one empty line in Insert, keeping the blanks around a paragraph", async (t) => {
   const rendered = "alpha\n\nbeta\n\ngamma\n";
   const raw = "alpha\nbeta\ngamma\n";
   const { hub, page } = await setup(t, {
@@ -306,14 +307,14 @@ test("VV.10 (ticket 7vdep2z4)", async (t) => {
   await expectMark(page, hub, "r-raw.md", "alpha\n‸\ngamma\n", "I", rev + 1);
 });
 
-test("VV.11 (ticket 7vdep2z4)", async (t) => {
+test("VV.11: in Visual, iw extends the highlight over the word", async (t) => {
   const { hub, page } = await setup(t, "alpha beta gamma\n");
   const rev = await begin(page, hub, "a.md", "alpha b‸eta gamma\n");
   await keys(page, "v, iw");
   await expectMark(page, hub, "a.md", "alpha «beta‸ gamma\n", "V", rev);
 });
 
-test("VV.12 (ticket 7vdep2z4)", async (t) => {
+test("VV.12: v in Visual and V in Visual Line return to Normal with no edit, and v and V switch between the two visual modes", async (t) => {
   const { hub, page } = await setup(t, {
     "char.md": "alpha\n",
     "line.md": "alpha\n\nbeta\n",
@@ -357,25 +358,17 @@ test("VV.12 (ticket 7vdep2z4)", async (t) => {
   assert.equal(got.rev, rev, detail(got));
 });
 
-test("VV.13 (ticket 7vdep2z4)", async (t) => {
+test("VV.13: in Visual, Backspace steps the highlight back as h does, and Delete and x delete the highlight", async (t) => {
   const doc = "alpha beta\n";
   const { hub, page } = await setup(t, { "bs.md": doc, "del.md": doc, "x.md": doc });
   let rev = await begin(page, hub, "bs.md", "‸alpha beta\n");
   await keys(page, "v, e");
-  const before = await expectMark(page, hub, "bs.md", "«alpha‸ beta\n", "V", rev);
+  await expectMark(page, hub, "bs.md", "«alpha‸ beta\n", "V", rev);
   await page.key("Backspace");
   await page.quiet();
-  const after = await snap(page, hub, "bs.md");
-  assert.equal(after.text, before.text, detail(after));
-  assert.equal(after.rev, rev, detail(after));
-  assert.equal(after.status, "V", detail(after));
-  assert.equal(after.block, true, detail(after));
-  assert.notEqual(after.anchor, after.focus, `collapsed ${detail(after)}`);
-  const beforeLo = Math.min(before.anchor, before.focus);
-  const beforeHi = Math.max(before.anchor, before.focus);
-  const afterLo = Math.min(after.anchor, after.focus);
-  const afterHi = Math.max(after.anchor, after.focus);
-  assert.ok(afterLo <= beforeLo && afterHi <= beforeHi && (afterLo < beforeLo || afterHi < beforeHi), `selection did not move left: ${before.picture} -> ${detail(after)}`);
+  // Backspace is h (R118): the end of the highlight steps back one character, and nothing is
+  // written.
+  await expectMark(page, hub, "bs.md", "«alph‸a beta\n", "V", rev);
 
   rev = await begin(page, hub, "del.md", "‸alpha beta\n");
   await keys(page, "v, e, Delete");
@@ -386,7 +379,7 @@ test("VV.13 (ticket 7vdep2z4)", async (t) => {
   await expectMark(page, hub, "x.md", "‸ beta\n", "N", rev + 1);
 });
 
-test("VV.14 (ticket 7vdep2z4)", async (t) => {
+test("VV.14: a drag, a double-click, Shift+click, a triple-click, and Ctrl+A make a Visual or Visual Line highlight that d, c, y, and P act on", async (t) => {
   const line = "alpha beta gamma\n";
   const blocks = "alpha\n\nbeta\n\ngamma\n";
   const { hub, page } = await setup(t, {

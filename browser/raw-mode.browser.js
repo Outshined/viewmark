@@ -40,7 +40,7 @@ async function openTicket(page, id) {
   await page.quiet();
 }
 
-test("raw mode draws every byte and edits as plain text", async (t) => {
+test("the raw toggle keeps the caret and sends no edit, sits in the pane's top right corner over no text, and raw text is monospace, wraps, and edits as plain text", async (t) => {
   const hub = await startHub();
   let browser;
   t.after(async () => {

@@ -198,6 +198,9 @@ async function oneSplice(hub, page, file, item) {
   const after = await hub.show(file);
   const caret = await page.caret();
   const got = seen(after.text, caret);
+  // The bytes the rules give, where they settle them, so the check does not take its answer
+  // from the hub's own insert.
+  if (item.want !== undefined) assert.equal(after.text, item.want, `${item.keys} bytes ${got}`);
   assert.equal(after.rev, before.rev + 1, `${item.keys} rev ${got}`);
   const edits = editsSince(page, since);
   assert.equal(edits.length, 1, `${item.keys} ${got}`);
@@ -206,36 +209,36 @@ async function oneSplice(hub, page, file, item) {
   await undoOnce(hub, page, file, before.text, after.text, after.rev);
 }
 
-test("VO.1 (ticket 7vdep2z4)", async (t) => {
+test("VO.1: 3dw, dd, 3x, cc, J, >>, p, and :%s/a/b/g are each one edit, and one u takes it back", async (t) => {
   const { hub, page } = await setup(t);
   const commands = [
-    { keys: "3dw", body: "a b c d e\n", at: 0 },
-    { keys: "dd", body: "alpha\nbeta\n", at: 2 },
-    { keys: "3x", body: "alpha\n", at: 2 },
-    { keys: "cc", body: "alpha\nbeta\n", at: 2 },
-    { keys: "J", body: "one\n\ntwo\n", at: 2 },
-    { keys: ">>", body: "alpha\n", at: 2 },
-    { keys: "p", body: "alpha\n", at: 0 },
-    { keys: ":%s/a/b/g", body: "banana\nalpha\n", at: 0 },
+    { keys: "3dw", body: "a b c d e\n", at: 0, want: "d e\n" },
+    { keys: "dd", body: "alpha\nbeta\n", at: 2, want: "" },
+    { keys: "3x", body: "alpha\n", at: 2, want: "al\n" },
+    { keys: "cc", body: "alpha\nbeta\n", at: 2, want: "\n" },
+    { keys: "J", body: "one\n\ntwo\n", at: 2, want: "one two\n" },
+    { keys: ">>", body: "alpha\n", at: 2, want: "\talpha\n" },
+    { keys: "p", body: "alpha\n", at: 0, want: "alpha\n\nalpha\n" },
+    { keys: ":%s/a/b/g", body: "banana\nalpha\n", at: 0, want: "bbnbnb\nblphb\n" },
   ];
   for (let i = 0; i < commands.length; i += 1) await oneSplice(hub, page, `o${i}.md`, commands[i]);
 });
 
-test("VO.2 (ticket 7vdep2z4)", async (t) => {
+test("VO.2: dw deletes through the spaces to the next word, and on the last word stops at the line's end", async (t) => {
   await cases(t, [
     { start: "alpha ‸beta\n", keys: "dw", expect: "alpha ‸\n" },
     { start: "al‸pha beta\n", keys: "dw", expect: "al‸beta\n" },
   ]);
 });
 
-test("VO.3 (ticket 7vdep2z4)", async (t) => {
+test("VO.3: cw changes to the end of the word without the space after it, and on spaces changes only the spaces", async (t) => {
   await cases(t, [
     { start: "al‸pha beta\n", keys: "cw", expect: "al‸ beta\n" },
     { start: "alpha‸   beta\n", keys: "cw", expect: "alpha‸beta\n" },
   ]);
 });
 
-test("VO.4 (ticket 7vdep2z4)", async (t) => {
+test("VO.4: dw and cw stop at the end of the vim line, which in the formatted view runs past a single newline and stops at a blank, and in the raw view stops at the newline", async (t) => {
   await cases(t, [
     { start: "al‸pha\nbeta\n", keys: "dw", expect: "al‸beta\n" },
     { start: "al‸pha\n\nbeta\n", keys: "dw", expect: "al‸\n\nbeta\n" },
@@ -246,7 +249,7 @@ test("VO.4 (ticket 7vdep2z4)", async (t) => {
   ]);
 });
 
-test("VO.5 (ticket 7vdep2z4)", async (t) => {
+test("VO.5: de, dfb, and d% delete through the character the motion lands on", async (t) => {
   await cases(t, [
     { start: "‸alpha beta\n", keys: "de", expect: "‸ beta\n" },
     { start: "‸alpha beta\n", keys: "dfb", expect: "‸eta\n" },
@@ -269,7 +272,7 @@ test("VO.7 (ticket 7vdep2z4)", async (t) => {
   ]);
 });
 
-test("VO.8 (ticket 7vdep2z4)", async (t) => {
+test("VO.8: d$, D, and C delete from the caret to the end of the line", async (t) => {
   await cases(t, [
     { start: "al‸pha beta\n", keys: "d$", expect: "al‸\n" },
     { start: "al‸pha beta\n", keys: "D", expect: "al‸\n" },
@@ -277,7 +280,7 @@ test("VO.8 (ticket 7vdep2z4)", async (t) => {
   ]);
 });
 
-test("VO.9 (ticket 7vdep2z4)", async (t) => {
+test("VO.9: dj and dk delete two vim lines, two paragraphs with their blanks in the formatted view and two source lines in the raw view", async (t) => {
   await cases(t, [
     { start: "al‸pha\n\nbeta\n\ngamma\n", keys: "dj", expect: "‸gamma\n" },
     { start: "al‸pha\nbeta\ngamma\n", keys: "dj", expect: "‸gamma\n", raw: true },
@@ -285,7 +288,7 @@ test("VO.9 (ticket 7vdep2z4)", async (t) => {
   ]);
 });
 
-test("VO.10 (ticket 7vdep2z4)", async (t) => {
+test("VO.10: dd deletes the vim line, a whole paragraph and the blank under it in the formatted view, and 2dd two source lines in the raw view", async (t) => {
   await cases(t, [
     { start: "al‸pha\nbeta\n", keys: "dd", expect: "‸" },
     { start: "alpha\n\nbe‸ta\n\ngamma\n", keys: "dd", expect: "alpha\n\n‸gamma\n" },
@@ -294,7 +297,7 @@ test("VO.10 (ticket 7vdep2z4)", async (t) => {
   ]);
 });
 
-test("dd then p swaps the line with the one below", async (t) => {
+test("dd then p puts the deleted paragraph after the next one as its own block, so the two swap", async (t) => {
   const { hub, page } = await setup(t);
   const file = "swap.md";
   const { doc, focus } = marked("al‸pha\n\nbeta\n");
@@ -317,13 +320,7 @@ test("dd then p swaps the line with the one below", async (t) => {
   assert.deepEqual(lines, ["beta", "alpha"]);
 });
 
-test("VO.11 (ticket 7vdep2z4)", async (t) => {
-  await cases(t, [
-    { start: "one\n\nt‸wo\n\nthree\n", keys: "dd", expect: "one\n\n‸three\n" },
-  ]);
-});
-
-test("VO.12 (ticket 7vdep2z4)", async (t) => {
+test("VO.12: 2dd deletes two paragraphs and their blanks in the formatted view, and two source lines in the raw view", async (t) => {
   await cases(t, [
     { start: "‸one\n\ntwo\n\nthree\n", keys: "2dd", expect: "‸three\n" },
     { start: "‸one\n\ntwo\n\nthree\n", keys: "2dd", expect: "‸two\n\nthree\n", raw: true },

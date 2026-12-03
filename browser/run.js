@@ -8,7 +8,7 @@ const HISTORY = new Set(["Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z"]);
 const NO_EDIT = new Set(["read", "reconnect", "offline", "online", "walk", "Shift+End", "←", "→", "↑", "↓", "Home", "End", "PageDown", "Escape", "Ctrl+A", "Ctrl+C", "Ctrl+Home", "Ctrl+End", "Ctrl+←", "Ctrl+→", "Ctrl+Shift+←", "Ctrl+Shift+→", "Shift+←", "Shift+→", "Shift+↑", "Shift+↓", "Shift+Home", "Shift+End"]);
 const POINTER = /^(Shift\+click|middle-click|click|dblclick|tripleclick|drag) /;
 
-// Seven BG cells also run every other route the plan names.
+// Four BG cells also run every other route the plan names.
 const WIDE = new Set(["BG.h-p", "BG.tb-p", "BG.p-eof", "BG.fb-fb"]);
 const PREFIX = { remote: "zero\n\n", scrolled: FILL };
 const SUFFIX = { "remote-below": "\n\nlast\n" };
@@ -734,7 +734,7 @@ export async function runCell(suite, cell, routeName, serial) {
     for (const key of walking ? [] : cell.keys) {
       await act(page, key, interval, context);
       await page.quiet();
-      if (suite.hasOther()) await (await suite.other()).settle(sent(page, file).rev);
+      if (usesOther(cell)) await (await suite.other()).settle(file, sent(page, file).rev);
     }
   } catch (err) {
     if (err instanceof NotAutomated || err?.unsupported) return { ...result, status: "BLOCKED", failed: [`not automated: ${err.message}`] };
@@ -869,6 +869,9 @@ export async function runCell(suite, cell, routeName, serial) {
   const broken = brokenComment(held.text);
   if (broken) result.failed.push(`I13 comments: ${broken} in ${JSON.stringify(held.text)}`);
   result.observed.sent = page.frames.filter((frame) => frame.dir === "out" && frame.data && frame.data.type !== "lock").map((frame) => frame.data);
+  // A route whose checks all held but that could not make one of them is not a pass. It is
+  // reported as skipped, with the checks it could not make.
+  if (!result.failed.length && result.unchecked.length) result.status = "UNCHECKED";
   if (result.failed.length) {
     result.status = "FAIL";
     result.observed.html = await page.eval("window.__qaRoot().outerHTML");

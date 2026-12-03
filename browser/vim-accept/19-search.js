@@ -4,7 +4,6 @@ import { launchBrowser, Page, startHub } from "../harness.js";
 
 // The flag is read once, when the editor is created. A later write does not turn keys on.
 const VIM = "viewmark.vim";
-const TICKET = "7vdep2z4";
 
 function marked(text) {
   const bytes = text.replace(/[‸«]/g, "");
@@ -29,8 +28,8 @@ function show(text, caret) {
   return out;
 }
 
-function cell(id, fn, timeout) {
-  const name = `${id} (ticket ${TICKET})`;
+function cell(id, behavior, fn, timeout) {
+  const name = `${id}: ${behavior}`;
   if (timeout) test(name, { timeout }, fn);
   else test(name, fn);
 }
@@ -127,7 +126,7 @@ async function find(page, slash, pattern) {
   assert.equal(await editorFocused(page), true);
 }
 
-cell("VS.1", async (t) => {
+cell("VS.1", "/ then a word and Enter moves the caret to the next hit and writes nothing", async (t) => {
   const file = "a.md";
   const { hub, page } = await boot(t, { [file]: marked("‸alpha beta\n").bytes });
   await page.open(file);
@@ -137,7 +136,7 @@ cell("VS.1", async (t) => {
   await expectState(hub, page, file, "alpha ‸beta\n", "N", rev);
 });
 
-cell("VS.2", async (t) => {
+cell("VS.2", "? then a word and Enter moves the caret back to the hit before it", async (t) => {
   const file = "a.md";
   const start = "alpha beta gam‸ma\n";
   const { hub, page } = await boot(t, { [file]: marked(start).bytes });
@@ -148,7 +147,7 @@ cell("VS.2", async (t) => {
   await expectState(hub, page, file, "‸alpha beta gamma\n", "N", rev);
 });
 
-cell("VS.3", async (t) => {
+cell("VS.3", "/ with no hit after the caret wraps once to the hit before it", async (t) => {
   const file = "a.md";
   const start = "alpha be‸ta\n";
   const { hub, page } = await boot(t, { [file]: marked(start).bytes });
@@ -159,7 +158,7 @@ cell("VS.3", async (t) => {
   await expectState(hub, page, file, "‸alpha beta\n", "N", rev);
 });
 
-cell("VS.4", async (t) => {
+cell("VS.4", "n and N repeat the search forward and back, and n wraps past the last hit", async (t) => {
   const file = "a.md";
   const { hub, page } = await boot(t, { [file]: marked("‸a x b x c x\n").bytes });
   await page.open(file);
@@ -175,7 +174,7 @@ cell("VS.4", async (t) => {
   await expectState(hub, page, file, "a ‸x b x c x\n", "N", rev);
 });
 
-cell("VS.5", async (t) => {
+cell("VS.5", "search text is literal, so a dot matches only a dot and a capital matches only a capital", async (t) => {
   const dot = "dot.md";
   const letters = "case.md";
   const { hub, page } = await boot(t, {
@@ -195,7 +194,7 @@ cell("VS.5", async (t) => {
   await expectState(hub, page, letters, "alpha ‸Alpha\n", "N", letterRev);
 });
 
-cell("VS.6", async (t) => {
+cell("VS.6", "a search with no hit leaves the caret where it is", async (t) => {
   const file = "a.md";
   const spec = "‸alpha\n";
   const { hub, page } = await boot(t, { [file]: marked(spec).bytes });
@@ -206,7 +205,7 @@ cell("VS.6", async (t) => {
   await expectState(hub, page, file, spec, "N", rev);
 });
 
-cell("VS.7", async (t) => {
+cell("VS.7", "a pattern of 1000 characters is searched, and one of 1001 leaves the caret where it is", async (t) => {
   const accepted = "x".repeat(1000);
   const refused = "x".repeat(1001);
   const yes = "yes.md";
@@ -228,7 +227,7 @@ cell("VS.7", async (t) => {
   await expectState(hub, page, no, `‸${noBody}`, "N", noRev);
 }, 180000);
 
-cell("VS.8", async (t) => {
+cell("VS.8", "Escape closes the search line without moving the caret", async (t) => {
   const file = "a.md";
   const spec = "‸alpha beta\n";
   const { hub, page } = await boot(t, { [file]: marked(spec).bytes });
@@ -244,7 +243,7 @@ cell("VS.8", async (t) => {
   await expectState(hub, page, file, spec, "N", rev);
 });
 
-cell("VS.9", async (t) => {
+cell("VS.9", "Ctrl-W and Command-W in the search line are taken, and they leave the pattern and the text as they were", async (t) => {
   const file = "a.md";
   const spec = "‸alpha beta\n";
   const { hub, page } = await boot(t, { [file]: marked(spec).bytes });
@@ -283,7 +282,7 @@ cell("VS.9", async (t) => {
   assert.equal(shown.rev, rev);
 });
 
-cell("VS.10", async (t) => {
+cell("VS.10", "* and # search the word under the caret as a whole word, and g* and g# search it without that limit", async (t) => {
   const word = "alpha alphabet alpha\n";
   const star = "star.md";
   const gsub = "gsub.md";
@@ -324,7 +323,8 @@ cell("VS.10", async (t) => {
   await expectState(hub, page, comma, "alpha, alpha ‸alpha,\n", "N", commaRev);
 });
 
-cell("VS.11", async (t) => {
+// R109: stock vim is the default. dgn deletes the next hit, as one edit.
+cell("VS.11", "gn and gN select the next or previous hit, and dgn deletes the next hit", async (t) => {
   const body = "one two one\n";
   const gn = "gn.md";
   const dgn = "dgn.md";
@@ -343,7 +343,7 @@ cell("VS.11", async (t) => {
   const dgnRev = (await hub.show(dgn)).rev;
   await find(page, "/", "two");
   await press(page, "0", "d", "g", "n");
-  await expectState(hub, page, dgn, "‸one two one\n", "N", dgnRev);
+  await expectState(hub, page, dgn, "one ‸ one\n", "N", dgnRev + 1);
 
   await page.open(gN);
   await at(page, 0);
@@ -370,7 +370,7 @@ function matchBoxes(page) {
 }
 
 // k38q42bt paints the matches and recalls the pattern on this page.
-cell("VS.12", async (t) => {
+cell("VS.12", "hits are painted while the pattern is typed and after Enter, ↑ recalls the last pattern, and :noh clears the paint while n still repeats", async (t) => {
   const file = "a.md";
   const { hub, page } = await boot(t, { [file]: marked("‸alpha beta\n").bytes });
   await page.open(file);
