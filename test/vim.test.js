@@ -3441,7 +3441,9 @@ function ex(start, line, opts = {}) {
   return submit(start, { line, kind: "ex" }, { from: base, raw: opts.raw === true });
 }
 
-test("VE.1", () => {
+// R121: without %, delete, yank, and substitute use the source line, and join
+// joins the way J does.
+test("VE.1: :s, :d, :j, :y, :u, and :red act on the source line or the file, and other commands change nothing", () => {
   const once = ex("‸banana\nalpha\n", "s/a/o/");
   assert.equal(once.doc, "bonana\nalpha\n");
   assert.equal(once.vim.mode, "normal");
@@ -3495,14 +3497,14 @@ test("VE.1", () => {
   assert.deepEqual(vimMatchStarts("alpha alphabet alpha\n", "alpha", true), [0, 15]);
 
   const rendered = ex("alpha\nbe‸ta\ngamma\n", "d");
-  const dd = run("alpha\nbe‸ta\ngamma\n", ["d", "d"]);
-  assert.equal(rendered.doc, dd.doc);
-  assert.equal(rendered.show, dd.show);
+  assert.equal(rendered.show, "alpha\n‸gamma\n");
+  assert.equal(rendered.vim.register.text, "beta\n");
+  assert.equal(rendered.vim.register.linewise, true);
   const raw = ex("alpha\nbe‸ta\ngamma\n", "d", { raw: true });
-  const rawDd = run("alpha\nbe‸ta\ngamma\n", ["d", "d"], { raw: true });
-  assert.equal(raw.doc, rawDd.doc);
-  assert.equal(raw.show, rawDd.show);
   assert.equal(raw.show, "alpha\n‸gamma\n");
+  const renderedYank = ex("alpha\nbe‸ta\ngamma\n", "y");
+  assert.equal(renderedYank.doc, "alpha\nbeta\ngamma\n");
+  assert.equal(renderedYank.vim.register.text, "beta\n");
   const emptied = ex("alpha\nbe‸ta\ngamma\n", "%d");
   assert.equal(emptied.doc, "");
   assert.equal(emptied.show, "‸");
@@ -3511,10 +3513,7 @@ test("VE.1", () => {
   assert.equal(emptied.effect.to, "alpha\nbeta\ngamma\n".length);
 
   const joined = ex("al‸pha\nbeta\n", "j");
-  const jay = run("al‸pha\nbeta\n", ["J"]);
-  assert.equal(joined.doc, jay.doc);
-  assert.equal(joined.show, jay.show);
-  assert.equal(joined.doc, "alpha beta\n");
+  assert.equal(joined.show, "alpha‸ beta\n");
 
   const yanked = ex("‸alpha\n", "y");
   assert.equal(yanked.doc, "alpha\n");
@@ -3536,9 +3535,11 @@ test("VE.1", () => {
   assert.equal(visual.show, "alpha‸ beta\n");
 });
 
-test("ex command prefixes", () => {
+test("an ex name works as any prefix at least as long as its short form", () => {
   const line = "alpha\nbe‸ta\ngamma\n";
   const brief = ex(line, "d");
+  assert.equal(brief.show, "alpha\n‸gamma\n");
+  assert.equal(brief.vim.register.text, "beta\n");
   for (const name of ["delete", "del", "de"]) {
     const full = ex(line, name);
     assert.equal(full.doc, brief.doc, name);
@@ -3562,20 +3563,15 @@ test("ex command prefixes", () => {
   assert.equal(bare.effect.to, "alpha\nbeta".length);
   assert.equal(bare.effect.yank.text, "alpha\nbeta\n");
   assert.equal(bare.vim.register.text, "alpha\nbeta\n");
-  const joined = ex("al‸pha\nbeta\n", "join");
-  const jay = ex("al‸pha\nbeta\n", "j");
-  assert.equal(joined.doc, jay.doc);
-  assert.equal(joined.show, jay.show);
+  assert.equal(ex("al‸pha\nbeta\n", "join").show, "alpha‸ beta\n");
   const yanked = ex("‸alpha\n", "yank");
-  const briefY = ex("‸alpha\n", "y");
-  assert.equal(yanked.doc, briefY.doc);
-  assert.equal(yanked.vim.register.text, briefY.vim.register.text);
+  assert.equal(yanked.doc, "alpha\n");
+  assert.equal(yanked.vim.register.text, "alpha\n");
   assert.equal(yanked.vim.register.linewise, true);
   const undone = ex("‸alpha\n", "un");
-  const briefU = ex("‸alpha\n", "u");
-  assert.equal(undone.effect.type, briefU.effect.type);
-  assert.equal(undone.effect.direction, briefU.effect.direction);
-  assert.equal(undone.doc, briefU.doc);
+  assert.equal(undone.effect.type, "history");
+  assert.equal(undone.effect.direction, "undo");
+  assert.equal(undone.doc, "alpha\n");
   assert.equal(ex("‸alpha\n", "re").effect, null);
   assert.equal(ex("‸alpha\n", "re").doc, "alpha\n");
   assert.equal(ex(line, "delete x").effect, null);

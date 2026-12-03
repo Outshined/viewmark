@@ -2046,8 +2046,9 @@ function dispatchResolved(vim, doc, anchor, cursor, raw, layout, id, extra) {
   return runAction(vim, doc, anchor, cursor, raw, layout, id);
 }
 
-function repeatedLine(vim, doc, cursor, raw, operator) {
-  const range = countedLines(doc, cursor, repeatOf(vim), indentOp(operator) ? true : raw);
+// source counts source lines in either view, as :delete and :yank do.
+function repeatedLine(vim, doc, cursor, raw, operator, source = false) {
+  const range = countedLines(doc, cursor, repeatOf(vim), indentOp(operator) || source ? true : raw);
   if (caseOp(operator)) return spliceCase(vim, doc, range.from, range.to, operator);
   if (indentOp(operator)) return applyIndent(vim, doc, range.from, range.to, operator);
   let to = range.to;
@@ -2752,13 +2753,13 @@ function submitEx(vim, doc, cursor, raw, line) {
   if (matchesEx(name, "delete", "d") && rest === "") {
     if (range === "%") return deleteAll(vim, doc);
     if (range) return exIdle(vim);
-    return repeatedLine(clearInput(vim), doc, cursor, raw, "d");
+    return repeatedLine(clearInput(vim), doc, cursor, raw, "d", true);
   }
   if (matchesEx(name, "join", "j") && rest === "" && range === "") {
     return joinLines(clearInput(vim), doc, cursor, cursor, raw, true);
   }
   if (matchesEx(name, "yank", "y") && rest === "" && range === "") {
-    return repeatedLine(clearInput(vim), doc, cursor, raw, "y");
+    return repeatedLine(clearInput(vim), doc, cursor, raw, "y", true);
   }
   if (matchesEx(name, "undo", "u") && rest === "" && range === "") return exHistory(vim, "undo");
   if (matchesEx(name, "redo", "red") && rest === "" && range === "") return exHistory(vim, "redo");
