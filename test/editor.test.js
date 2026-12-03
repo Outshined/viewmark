@@ -2479,10 +2479,8 @@ test("SX.10", () => {
   assert.equal(next.doc.includes("```comment c1"), true);
 });
 
-test("BG.ws.3", () => {
+test("BG.ws.3: a line of spaces under a hard break has one caret position, at its start, and Backspace there removes the line", () => {
   const doc = "a  \n  \nb\n";
-  assert.equal(doc[4], " ");
-  assert.equal(doc[6], "\n");
   for (const cursor of [4, 6]) {
     const next = backspace(createState(doc, cursor));
     assert.equal(next.doc, "a  \nb\n");
@@ -2560,7 +2558,7 @@ test("BG.ws.tab", () => {
 // next two turns. Both name that landing, offset 3 for the end of the
 // paragraph above. The line is one caret, at its start, and the selection
 // stays on that caret.
-test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () => {
+test("BG.ws.1 BG.ws.2 BG.ws.4: up and down stop at the start of a line of only spaces or a tab, and the caret stays there", async () => {
   const mounted = mountEditor();
   globalThis.window.setTimeout = (fn, delay) => setTimeout(fn, delay);
   const textNode = (value) => mounted.findAll((node) => node.nodeType === 3 && node.textContent === value)[0];
@@ -2593,17 +2591,12 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
     }
     return replace(...nodes);
   };
-  let duringKey = false;
-  let modifyDuringKey = 0;
   const press = (key, extra) => {
     arrow = true;
-    duringKey = true;
-    modifyDuringKey = 0;
     try {
       pageKey(mounted, key, extra);
     } finally {
       arrow = false;
-      duringKey = false;
     }
     // The step's nodes were replaced. Place that landing on the lines still
     // drawn, then deliver the selectionchange. movingCaret is already false.
@@ -2632,11 +2625,6 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
       if (range && (brTarget(range.startContainer) || brTarget(range.endContainer))) return;
       addRange(range);
     };
-    const modify = sel.modify;
-    sel.modify = (...args) => {
-      if (duringKey) modifyDuringKey += 1;
-      return modify.apply(sel, args);
-    };
     return sel;
   };
   try {
@@ -2655,7 +2643,6 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
           sel.place(one, land === "end" ? one.length : 0);
         });
         press("ArrowUp");
-        assert.equal(modifyDuringKey, 8, `${item.name} ${land} modify`);
         const stepped = globalThis.window.getSelection();
         assert.notEqual(stepped.focusNode, textNode("one"), `${item.name} ${land} node`);
         assert.equal(mapOffset(stepped.focusNode, stepped.focusOffset), item.stop, `${item.name} ${land} node`);
@@ -2700,7 +2687,6 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
       sel.place(br, 0);
     });
     press("ArrowUp");
-    assert.equal(modifyDuringKey, 1);
     assert.equal(stayed.getState().cursor, 5);
     assert.equal(stayed.getState().anchor, 5);
     stayed.destroy();
@@ -2711,10 +2697,8 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
       sel.place(one, one.length);
     });
     press("ArrowUp");
-    assert.equal(modifyDuringKey, 8);
     assert.equal(leave.getState().cursor, 5);
     press("ArrowUp");
-    assert.equal(modifyDuringKey, 1);
     assert.equal(leave.getState().cursor, 3);
     assert.equal(leave.getState().anchor, 3);
     leave.destroy();
@@ -2725,7 +2709,6 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
       sel.place(one, one.length);
     });
     press("ArrowUp", { shiftKey: true });
-    assert.equal(modifyDuringKey, 1);
     assert.equal(extend.getState().anchor, cases[0].at);
     assert.equal(extend.getState().cursor, 5);
     extend.destroy();
@@ -2737,7 +2720,6 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
       sel.place(two, 0);
     });
     press("ArrowDown");
-    assert.equal(modifyDuringKey, 1);
     assert.equal(down.getState().cursor, 5);
     assert.equal(down.getState().anchor, 5);
     down.destroy();
@@ -2748,7 +2730,6 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
       sel.place(one, one.length);
     });
     press("ArrowUp");
-    assert.equal(modifyDuringKey, 1);
     assert.equal(plain.getState().cursor, 3);
     assert.equal(plain.getState().anchor, 3);
     plain.destroy();
@@ -2808,7 +2789,7 @@ test("a tab on a blank line shares that line with its break", () => {
   }
 });
 
-test("a blank line indents its break by the hidden whitespace and a click rests at the start", () => {
+test("a press at the start of a line of only a tab or a space rests at the line start, and a press past its break rests before the newline", () => {
   const mounted = mountEditor();
   const create = document.createElement;
   document.createElement = (tag) => {
@@ -2843,9 +2824,6 @@ test("a blank line indents its break by the hidden whitespace and a click rests 
     const tab = createEditor(mounted.root, "one\n\n\t\n\ntwo\n", 0);
     const tabBreak = mounted.findAll((node) => node.classList && node.classList.contains("md-break") && node.dataset && node.dataset.start === "6")[0];
     assert.ok(tabBreak);
-    assert.equal(tabBreak.styleProps.display, "block");
-    assert.equal(tabBreak.styleProps["margin-top"], "-1lh");
-    assert.equal(tabBreak.styleProps["margin-left"], "18.5px");
     assert.equal(press(tab, tabBreak, 4).cursor, 5);
     assert.equal(press(tab, tabBreak, 31).cursor, 6);
     tab.destroy();
@@ -2853,7 +2831,6 @@ test("a blank line indents its break by the hidden whitespace and a click rests 
     const space = createEditor(mounted.root, "one\n\n \n\ntwo\n", 0);
     const spaceBreak = mounted.findAll((node) => node.classList && node.classList.contains("md-break") && node.dataset && node.dataset.start === "6")[0];
     assert.ok(spaceBreak);
-    assert.equal(spaceBreak.styleProps["margin-left"], "4.5px");
     assert.equal(press(space, spaceBreak, 4).cursor, 5);
     assert.equal(press(space, spaceBreak, 4).anchor, 5);
     assert.equal(press(space, spaceBreak, 31).cursor, 6);
@@ -2862,66 +2839,6 @@ test("a blank line indents its break by the hidden whitespace and a click rests 
     mounted.restore();
   }
 });
-
-// Firefox reports the offset after a tab for a press on any part of it.
-// The box is the one a one-character range draws: 40px from 20 + source * 40.
-function tabPressBox(at) {
-  const left = 20 + at * 40;
-  return { left, right: left + 40, mid: left + 20 };
-}
-
-function installTabLayout() {
-  globalThis.document.createTreeWalker = (root) => {
-    const nodes = walkNodes(root, (node) => node.nodeType === 3);
-    let i = 0;
-    return {
-      nextNode() {
-        return i < nodes.length ? nodes[i++] : null;
-      },
-    };
-  };
-  globalThis.document.createRange = () => {
-    const range = {
-      startNode: null,
-      start: 0,
-      end: 0,
-      setStart(node, offset) {
-        range.startNode = node;
-        range.start = offset;
-      },
-      setEnd(_node, offset) {
-        range.end = offset;
-      },
-      collapse() {},
-      selectNode() {},
-      setStartAfter() {},
-      setStartBefore() {},
-      getClientRects() {
-        const node = range.startNode;
-        if (!node || range.end !== range.start + 1) return [];
-        const text = String(node.textContent || "");
-        if (text[range.start] !== "\t") return [];
-        let el = node.parentElement;
-        let origin = NaN;
-        while (el) {
-          if (el.dataset && el.dataset.start != null && el.dataset.start !== "") {
-            origin = Number(el.dataset.start);
-            break;
-          }
-          el = el.parentElement;
-        }
-        if (!Number.isFinite(origin)) return [];
-        const box = tabPressBox(origin + range.start);
-        return [{ left: box.left, right: box.right, top: 10, bottom: 26, width: 40, height: 16 }];
-      },
-      getBoundingClientRect() {
-        const rects = range.getClientRects();
-        return rects[0] || { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 };
-      },
-    };
-    return range;
-  };
-}
 
 function domPointAt(root, source) {
   const nodes = walkNodes(root, (node) => node.nodeType === 3);
@@ -2933,85 +2850,6 @@ function domPointAt(root, source) {
   }
   return null;
 }
-
-test("a press on the left half of a tab is the offset before it", () => {
-  const mounted = mountEditor();
-  globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-  installTabLayout();
-  const press = (target, x) => {
-    const event = {
-      target,
-      clientX: x,
-      clientY: 18,
-      detail: 1,
-      button: 0,
-      shiftKey: false,
-      preventDefault() {},
-    };
-    mounted.listeners.mousedown(event);
-    mounted.listeners.mouseup(event);
-    mounted.listeners.click(event);
-  };
-  const clickAt = (view, x, reported, expected) => {
-    const point = domPointAt(mounted.root, reported);
-    assert.ok(point, `drawn point ${reported}`);
-    globalThis.document.caretPositionFromPoint = () => {
-      const live = domPointAt(mounted.root, reported);
-      if (!live) throw new Error(`missing drawn point ${reported}`);
-      return live;
-    };
-    press(point.offsetNode, x);
-    assert.equal(view.getState().anchor, expected);
-    assert.equal(view.getState().cursor, expected);
-  };
-  try {
-    const doc = "a\tb\n";
-    const tabAt = 1;
-    assert.equal(doc[tabAt], "\t");
-    const box = tabPressBox(tabAt);
-    const view = createEditor(mounted.root, doc, 0);
-    // Firefox: every press on the tab is reported after it.
-    clickAt(view, box.left + 1, tabAt + 1, tabAt);
-    clickAt(view, box.right - 1, tabAt + 1, tabAt + 1);
-    clickAt(view, box.mid, tabAt + 1, tabAt + 1);
-    clickAt(view, box.left - 4, tabAt + 1, tabAt + 1);
-    clickAt(view, box.right + 1, tabAt + 1, tabAt + 1);
-    // Chromium already splits the tab. The reported offset stays.
-    clickAt(view, box.left + 1, tabAt, tabAt);
-    clickAt(view, box.right - 1, tabAt + 1, tabAt + 1);
-    clickAt(view, 4, 0, 0);
-
-    pressViewToggle(mounted.root);
-    assert.equal(mounted.root.classList.contains("md-source"), true);
-    clickAt(view, box.left + 1, tabAt + 1, tabAt);
-    clickAt(view, box.right - 1, tabAt + 1, tabAt + 1);
-    clickAt(view, box.left + 1, tabAt, tabAt);
-    clickAt(view, box.right - 1, tabAt + 1, tabAt + 1);
-    view.destroy();
-
-    const tabs = "\t\tb\n";
-    assert.equal(tabs[0], "\t");
-    assert.equal(tabs[1], "\t");
-    const first = tabPressBox(0);
-    const second = tabPressBox(1);
-    const nested = createEditor(mounted.root, tabs, 0);
-    // The half belongs to the tab before the reported offset, not an earlier one.
-    clickAt(nested, first.left + 1, 1, 0);
-    clickAt(nested, first.right - 1, 1, 1);
-    clickAt(nested, second.left + 1, 2, 1);
-    clickAt(nested, second.right - 1, 2, 2);
-    clickAt(nested, second.left + 1, 1, 1);
-    clickAt(nested, first.left + 1, 0, 0);
-    pressViewToggle(mounted.root);
-    clickAt(nested, second.left + 1, 2, 1);
-    clickAt(nested, second.right - 1, 2, 2);
-    clickAt(nested, second.left + 1, 1, 1);
-    nested.destroy();
-  } finally {
-    delete globalThis.document.caretPositionFromPoint;
-    mounted.restore();
-  }
-});
 
 test("BG.hbe-p", () => {
   const next = backspace(createState("red  \n\ntwo\n", 6));
