@@ -481,19 +481,19 @@ test("T-cli-delete", async () => {
   }
 
   await withDocs(async ({ dir, port }) => {
-    const holder = await hello(port, "Ada");
-    await openDoc(holder, "Ada", "hello.md");
+    const holder = await hello(port, "Writer");
+    await openDoc(holder, "Writer", "hello.md");
     const held = await run(["--port", String(port), "--user", "user", "--repo", "docs", "delete", "hello.md"]);
     assert.equal(held.code, shellStatus(409));
     assert.equal(held.stdout, "");
-    assert.equal(held.stderr, "error 409\nheld by Ada\n");
+    assert.equal(held.stderr, "error 409\nheld by Writer\n");
     assert.equal(await fs.readFile(path.join(dir, "hello.md"), "utf8"), HELLO);
-    const witness = await hello(port, "Bea");
-    await openDoc(witness, "Bea", "hello.md");
+    const witness = await hello(port, "Reader");
+    await openDoc(witness, "Reader", "hello.md");
     const released = witness.next((msg) => msg.type === "locks" && msg.path === "hello.md");
     holder.ws.close();
     await released;
-    await openDoc(witness, "Bea", "notes/draft.md");
+    await openDoc(witness, "Reader", "notes/draft.md");
 
     const bare = await run(["--port", String(port), "--user", "user", "--repo", "docs", "delete", "hello"]);
     assert.equal(bare.code, shellStatus(404));
@@ -536,7 +536,7 @@ test("T-cli-delete", async () => {
     assert.equal(ticketPath.stderr, "error 400\n");
 
     await fs.writeFile(path.join(dir, "other.md"), "other\n");
-    await openDoc(witness, "Bea", "other.md");
+    await openDoc(witness, "Reader", "other.md");
     const json = await run([
       "--json",
       "--port", String(port),
@@ -1287,7 +1287,7 @@ test("T-cli-noop", async () => {
 test("T-cli-user", async () => {
   assert.equal(validUsername("a\0b"), false);
   assert.equal(validUsername(""), false);
-  assert.equal(validUsername("ada"), true);
+  assert.equal(validUsername("writer"), true);
 
   const gate = await trap();
   try {
@@ -2362,24 +2362,24 @@ test("ticket assignee is optional text", async () => {
     assert.equal(parseTicket(id, renamed).title, "Renamed");
     assert.equal(parseTicket(id, renamed).assignee, "");
 
-    const tabbed = await runFast(ticketArgs(port, ["ticket", "set", id, "--assignee", "ada\t"]));
+    const tabbed = await runFast(ticketArgs(port, ["ticket", "set", id, "--assignee", "writer\t"]));
     assert.equal(tabbed.code, shellStatus(400));
     assert.equal(await fs.readFile(full, "utf8"), renamed);
-    const broken = await runFast(ticketArgs(port, ["ticket", "set", id, "--assignee", "ada\nbea"]));
+    const broken = await runFast(ticketArgs(port, ["ticket", "set", id, "--assignee", "writer\nreader"]));
     assert.equal(broken.code, shellStatus(400));
     assert.equal(await fs.readFile(full, "utf8"), renamed);
 
-    const set = await runFast(ticketArgs(port, ["ticket", "set", id, "--assignee", "  ada  "]));
+    const set = await runFast(ticketArgs(port, ["ticket", "set", id, "--assignee", "  writer  "]));
     assert.equal(set.code, 0);
-    assert.match(set.stderr, /assignee ada\n/);
+    assert.match(set.stderr, /assignee writer\n/);
     const stored = await fs.readFile(full, "utf8");
-    assert.match(stored, /priority: medium\nassignee: ada\nparent:\n/);
-    assert.equal(parseTicket(id, stored).assignee, "ada");
+    assert.match(stored, /priority: medium\nassignee: writer\nparent:\n/);
+    assert.equal(parseTicket(id, stored).assignee, "writer");
     assert.equal(parseTicket(id, stored).title, "Renamed");
 
     const listed = await runFast(["--json", ...ticketArgs(port, ["ticket", "list"])]);
     const row = JSON.parse(listed.stdout).tickets.find((ticket) => ticket.id === id);
-    assert.equal(row.assignee, "ada");
+    assert.equal(row.assignee, "writer");
 
     const cleared = await runFast(ticketArgs(port, ["ticket", "set", id, "--assignee", ""]));
     assert.equal(cleared.code, 0);
@@ -2388,12 +2388,12 @@ test("ticket assignee is optional text", async () => {
     assert.equal(empty.includes("assignee:"), false);
     assert.equal(parseTicket(id, empty).assignee, "");
 
-    const made = await runFast(ticketArgs(port, ["ticket", "create", "--title", "Owned", "--assignee", "bea"]), {}, "");
+    const made = await runFast(ticketArgs(port, ["ticket", "create", "--title", "Owned", "--assignee", "reader"]), {}, "");
     assert.equal(made.code, 0);
     const owned = made.stdout.trim();
-    assert.match(await fs.readFile(path.join(dir, "tickets", `${owned}.md`), "utf8"), /assignee: bea\n/);
+    assert.match(await fs.readFile(path.join(dir, "tickets", `${owned}.md`), "utf8"), /assignee: reader\n/);
     const ownedShow = await runFast(ticketArgs(port, ["ticket", "show", owned]));
-    assert.match(ownedShow.stderr, /assignee bea\n/);
+    assert.match(ownedShow.stderr, /assignee reader\n/);
   });
 });
 
@@ -2533,19 +2533,19 @@ test("T-cli-ticket-delete", async () => {
     assert.equal(absent.stdout, "");
     assert.equal(absent.stderr, "error 404\n");
 
-    const holder = await hello(port, "Ada");
-    await openDoc(holder, "Ada", `tickets/${B}.md`);
+    const holder = await hello(port, "Writer");
+    await openDoc(holder, "Writer", `tickets/${B}.md`);
     const held = await runFast(ticketArgs(port, ["ticket", "delete", B]));
     assert.equal(held.code, shellStatus(409));
     assert.equal(held.stdout, "");
-    assert.equal(held.stderr, "error 409\nheld by Ada\n");
+    assert.equal(held.stderr, "error 409\nheld by Writer\n");
     assert.equal(await fs.readFile(path.join(dir, "tickets", `${B}.md`), "utf8"), parentText);
-    const witness = await hello(port, "Bea");
-    await openDoc(witness, "Bea", `tickets/${B}.md`);
+    const witness = await hello(port, "Reader");
+    await openDoc(witness, "Reader", `tickets/${B}.md`);
     const released = witness.next((msg) => msg.type === "locks" && msg.path === `tickets/${B}.md`);
     holder.ws.close();
     await released;
-    await openDoc(witness, "Bea", `tickets/${C}.md`);
+    await openDoc(witness, "Reader", `tickets/${C}.md`);
 
     const removed = await runFast(ticketArgs(port, ["ticket", "delete", B]));
     assert.equal(removed.code, 0);
@@ -2557,7 +2557,7 @@ test("T-cli-ticket-delete", async () => {
     assert.deepEqual(child.depends, []);
     assert.equal(child.body, "see\n");
 
-    await openDoc(witness, "Bea", `tickets/${E}.md`);
+    await openDoc(witness, "Reader", `tickets/${E}.md`);
     const json = await runFast(["--json", ...ticketArgs(port, ["ticket", "delete", C])]);
     assert.equal(json.code, 0);
     assert.equal(json.stderr, "");
@@ -2841,7 +2841,7 @@ test("T-cli-serve", async () => {
       ["serve", "--priority", "high"],
       ["serve", "--parent", "none"],
       ["serve", "--depends", "none"],
-      ["serve", "--assignee", "ada"],
+      ["serve", "--assignee", "writer"],
       ["serve", "--name", "n"],
       ["serve", "--description", "d"],
       ["serve", "--path", "p"],
@@ -2852,7 +2852,7 @@ test("T-cli-serve", async () => {
       ["serve", "--port", "nope"],
       ["serve", "--port", "65536"],
     ]) {
-      const res = await run(args, { VIEWMARK_PORT: String(gate.port), VIEWMARK_USER: "alice" });
+      const res = await run(args, { VIEWMARK_PORT: String(gate.port), VIEWMARK_USER: "writer" });
       assert.equal(res.code, 2, args.join(" "));
       assert.equal(res.stdout, "", args.join(" "));
     }
@@ -2891,7 +2891,7 @@ test("T-cli-serve", async () => {
   }
 });
 
-const GROK_LINE = "@2026-10-05T04:14:24.392Z Grok";
+const GROK_LINE = "@2026-10-05T04:14:24.392Z Helper";
 const THREAD_BODY = ["How?", "::", GROK_LINE, "Because."].join("\n");
 const THREAD_DOC = `See {c1}this{/c1}.\n\n\`\`\`comment c1\n${THREAD_BODY}\n\`\`\`\n`;
 const THREAD_REL = "notes/thread.md";
@@ -2921,13 +2921,13 @@ test("T-comment-reply", async () => {
       "See {c2}that{/c2}.\n\n```comment c2 resolved\ndone\n```\n",
     );
 
-    const plain = await run(commentArgs(port, "Grok", ["list", THREAD_REL]));
+    const plain = await run(commentArgs(port, "Helper", ["list", THREAD_REL]));
     assert.equal(plain.code, 0);
     assert.equal(plain.stdout, "c1\n");
     assert.equal(plain.stderr, "");
     assert.equal(await fs.readFile(full, "utf8"), THREAD_DOC);
 
-    const json = await run(["--json", ...commentArgs(port, "Grok", ["list", THREAD_REL])]);
+    const json = await run(["--json", ...commentArgs(port, "Helper", ["list", THREAD_REL])]);
     assert.equal(json.code, 0);
     assert.equal(json.stderr, "");
     const listed = JSON.parse(json.stdout);
@@ -2939,23 +2939,23 @@ test("T-comment-reply", async () => {
       resolved: false,
       notes: [
         { id: 0, author: "", time: "", text: "How?" },
-        { id: 1, author: "Grok", time: "2026-10-05T04:14:24.392Z", text: "Because." },
+        { id: 1, author: "Helper", time: "2026-10-05T04:14:24.392Z", text: "Because." },
       ],
     }]);
     assert.deepEqual(listed.threads[0].notes.map((note) => note.id), [0, 1]);
     assert.deepEqual(Object.keys(listed.threads[0]), ["id", "resolved", "notes"]);
     assert.deepEqual(Object.keys(listed.threads[0].notes[0]), ["id", "author", "time", "text"]);
 
-    const resolved = await run(commentArgs(port, "Grok", ["list", "notes/done.md"]));
+    const resolved = await run(commentArgs(port, "Helper", ["list", "notes/done.md"]));
     assert.equal(resolved.code, 0);
     assert.equal(resolved.stdout, "c2 resolved\n");
     assert.equal(resolved.stderr, "");
 
-    const shown = await run(commentArgs(port, "Grok", ["show", THREAD_REL, "c1"]));
+    const shown = await run(commentArgs(port, "Helper", ["show", THREAD_REL, "c1"]));
     assert.equal(shown.code, 0);
     assert.equal(shown.stdout, `${THREAD_BODY}\n`);
     assert.equal(shown.stderr, "rev 0\n");
-    const shownJson = await run(["--json", ...commentArgs(port, "Grok", ["show", THREAD_REL, "c1"])]);
+    const shownJson = await run(["--json", ...commentArgs(port, "Helper", ["show", THREAD_REL, "c1"])]);
     assert.equal(shownJson.code, 0);
     assert.equal(shownJson.stderr, "");
     const one = JSON.parse(shownJson.stdout);
@@ -2967,12 +2967,12 @@ test("T-comment-reply", async () => {
       notes: listed.threads[0].notes,
     });
 
-    const empty = await run(commentArgs(port, "Grok", ["list", "hello.md"]));
+    const empty = await run(commentArgs(port, "Helper", ["list", "hello.md"]));
     assert.equal(empty.code, 0);
     assert.equal(empty.stdout, "");
     assert.equal(empty.stderr, "");
 
-    const separator = await run(commentArgs(port, "Grok", ["reply", THREAD_REL, "c1"]), {}, "Yes.\n::\nno");
+    const separator = await run(commentArgs(port, "Helper", ["reply", THREAD_REL, "c1"]), {}, "Yes.\n::\nno");
     assert.equal(separator.code, shellStatus(400));
     assert.equal(separator.stdout, "");
     assert.equal(separator.stderr, "error 400\n");
@@ -2981,7 +2981,7 @@ test("T-comment-reply", async () => {
     const watcher = await hello(port, "watcher");
     try {
       await openDoc(watcher, "watcher", THREAD_REL);
-      const replied = await run(commentArgs(port, "Grok", ["reply", THREAD_REL, "c1"]), {}, "Yes.\n");
+      const replied = await run(commentArgs(port, "Helper", ["reply", THREAD_REL, "c1"]), {}, "Yes.\n");
       assert.equal(replied.code, 0);
       assert.equal(replied.stdout, "note 2\n");
       assert.equal(replied.stderr, "rev 1\n");
@@ -2991,14 +2991,14 @@ test("T-comment-reply", async () => {
       assert.equal(live[0].raw, "How?");
       assert.equal(live[1].raw, ORIGINAL_NOTE);
       assert.equal(live[2].id, 2);
-      assert.match(live[2].raw, /^@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z Grok\nYes\.\n$/);
+      assert.match(live[2].raw, /^@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z Helper\nYes\.\n$/);
       const stored = notesOf(await fs.readFile(full, "utf8"));
       assert.equal(stored[0].raw, "How?");
       assert.equal(stored[1].raw, ORIGINAL_NOTE);
       assert.equal(stored[2].raw, live[2].raw);
 
       const replyJson = await run(
-        ["--json", ...commentArgs(port, "Grok", ["reply", THREAD_REL, "c1"])],
+        ["--json", ...commentArgs(port, "Helper", ["reply", THREAD_REL, "c1"])],
         {},
         "And.\n",
       );
@@ -3011,11 +3011,11 @@ test("T-comment-reply", async () => {
         rev: 2,
       });
 
-      const stale = await hello(port, "Grok");
+      const stale = await hello(port, "Helper");
       try {
         stale.send({
           type: "comment.reply",
-          username: "Grok",
+          username: "Helper",
           path: THREAD_REL,
           id: "c1",
           rev: 0,
@@ -3040,37 +3040,37 @@ test("T-comment-reply", async () => {
 test("T-comment-edit", async () => {
   await withDocs(async ({ dir, port }) => {
     const full = await writeThread(dir);
-    const grok = await hello(port, "Grok");
+    const helper = await hello(port, "Helper");
     try {
-      grok.send({
+      helper.send({
         type: "comment.edit",
-        username: "Grok",
+        username: "Helper",
         path: THREAD_REL,
         id: "c1",
         note: "1",
         rev: 99,
         text: "Updated.",
       });
-      const badNote = await grok.next((msg) => msg.type === "error" || msg.type === "comment");
+      const badNote = await helper.next((msg) => msg.type === "error" || msg.type === "comment");
       assert.equal(badNote.status, 400);
-      grok.send({
+      helper.send({
         type: "comment.edit",
-        username: "Grok",
+        username: "Helper",
         path: THREAD_REL,
         id: "c1",
         note: -1,
         rev: 0,
         text: "Updated.",
       });
-      const negative = await grok.next((msg) => msg.type === "error" || msg.type === "comment");
+      const negative = await helper.next((msg) => msg.type === "error" || msg.type === "comment");
       assert.equal(negative.status, 400);
       assert.equal(await fs.readFile(full, "utf8"), THREAD_DOC);
     } finally {
-      grok.ws.close();
+      helper.ws.close();
     }
 
     const same = await run(
-      commentArgs(port, "Grok", ["edit", THREAD_REL, "c1", "1", "--expect", "Because."]),
+      commentArgs(port, "Helper", ["edit", THREAD_REL, "c1", "1", "--expect", "Because."]),
       {},
       "Because.",
     );
@@ -3080,7 +3080,7 @@ test("T-comment-edit", async () => {
     assert.equal(await fs.readFile(full, "utf8"), THREAD_DOC);
 
     const edited = await run(
-      commentArgs(port, "Grok", ["edit", THREAD_REL, "c1", "1", "--expect", "Because."]),
+      commentArgs(port, "Helper", ["edit", THREAD_REL, "c1", "1", "--expect", "Because."]),
       {},
       "Updated.",
     );
@@ -3094,7 +3094,7 @@ test("T-comment-edit", async () => {
     const changed = await fs.readFile(full, "utf8");
 
     const again = await run(
-      commentArgs(port, "Grok", ["edit", THREAD_REL, "c1", "1", "--expect", "Updated."]),
+      commentArgs(port, "Helper", ["edit", THREAD_REL, "c1", "1", "--expect", "Updated."]),
       {},
       "Updated.",
     );
@@ -3104,7 +3104,7 @@ test("T-comment-edit", async () => {
     assert.equal(await fs.readFile(full, "utf8"), changed);
 
     const json = await run(
-      ["--json", ...commentArgs(port, "Grok", ["edit", THREAD_REL, "c1", "1", "--expect", "Updated."])],
+      ["--json", ...commentArgs(port, "Helper", ["edit", THREAD_REL, "c1", "1", "--expect", "Updated."])],
       {},
       "Updated. again",
     );
@@ -3114,7 +3114,7 @@ test("T-comment-edit", async () => {
     assert.equal(notesOf(await fs.readFile(full, "utf8"))[1].raw, `${GROK_LINE}\nUpdated. again`);
 
     const separator = await run(
-      commentArgs(port, "Grok", ["edit", THREAD_REL, "c1", "1", "--expect", "Updated. again"]),
+      commentArgs(port, "Helper", ["edit", THREAD_REL, "c1", "1", "--expect", "Updated. again"]),
       {},
       "no\n::\n",
     );
@@ -3126,22 +3126,22 @@ test("T-comment-edit", async () => {
 
   await withDocs(async ({ dir, port }) => {
     const full = await writeThread(dir);
-    const grok = await hello(port, "Grok");
+    const helper = await hello(port, "Helper");
     try {
-      grok.send({
+      helper.send({
         type: "comment.edit",
-        username: "Grok",
+        username: "Helper",
         path: THREAD_REL,
         id: "c1",
         note: 1,
         rev: 99,
         text: "Updated.",
       });
-      const stale = await grok.next((msg) => msg.type === "error" || msg.type === "comment");
+      const stale = await helper.next((msg) => msg.type === "error" || msg.type === "comment");
       assert.equal(stale.status, 409);
       assert.equal(await fs.readFile(full, "utf8"), THREAD_DOC);
     } finally {
-      grok.ws.close();
+      helper.ws.close();
     }
 
     const saw = await run(
@@ -3151,7 +3151,7 @@ test("T-comment-edit", async () => {
     );
     assert.equal(saw.code, 0);
     const later = await run(
-      commentArgs(port, "Grok", ["edit", THREAD_REL, "c1", "1", "--expect", "Because."]),
+      commentArgs(port, "Helper", ["edit", THREAD_REL, "c1", "1", "--expect", "Because."]),
       {},
       "Later.",
     );
@@ -3168,16 +3168,16 @@ test("T-comment-auth", async () => {
     const watcher = await hello(port, "watcher");
     try {
       await openDoc(watcher, "watcher", THREAD_REL);
-      const ada = await run(
-        commentArgs(port, "Ada", ["edit", THREAD_REL, "c1", "1", "--expect", "Because."]),
+      const writer = await run(
+        commentArgs(port, "Writer", ["edit", THREAD_REL, "c1", "1", "--expect", "Because."]),
         {},
         "Updated.",
       );
-      assert.equal(ada.code, shellStatus(403));
-      assert.equal(ada.stdout, "");
-      assert.equal(ada.stderr, "error 403\n");
+      assert.equal(writer.code, shellStatus(403));
+      assert.equal(writer.stdout, "");
+      assert.equal(writer.stderr, "error 403\n");
       const note0 = await run(
-        commentArgs(port, "Grok", ["edit", THREAD_REL, "c1", "0", "--expect", "How?"]),
+        commentArgs(port, "Helper", ["edit", THREAD_REL, "c1", "0", "--expect", "How?"]),
         {},
         "Updated.",
       );
@@ -3196,31 +3196,31 @@ test("T-comment-auth", async () => {
 test("T-comment-conflict", async () => {
   await withDocs(async ({ dir, port }) => {
     const full = await writeThread(dir);
-    const holder = await hello(port, "Ada");
+    const holder = await hello(port, "Writer");
     const witness = await hello(port, "witness");
     try {
       await openDoc(witness, "witness", THREAD_REL);
-      const opened = await openDoc(holder, "Ada", THREAD_REL);
+      const opened = await openDoc(holder, "Writer", THREAD_REL);
       holder.send({
         type: "lock",
-        username: "Ada",
+        username: "Writer",
         path: THREAD_REL,
         rev: opened.rev,
         anchor: 0,
         cursor: opened.text.length,
       });
       const locks = await holder.next((msg) => msg.type === "locks" && msg.path === THREAD_REL);
-      assert.ok(locks.lines.some((line) => line && line.username === "Ada" && line.index === 0));
-      const blocked = await run(commentArgs(port, "Grok", ["reply", THREAD_REL, "c1"]), {}, "Yes.\n");
+      assert.ok(locks.lines.some((line) => line && line.username === "Writer" && line.index === 0));
+      const blocked = await run(commentArgs(port, "Helper", ["reply", THREAD_REL, "c1"]), {}, "Yes.\n");
       assert.equal(blocked.code, shellStatus(409));
       assert.equal(blocked.stdout, "");
-      assert.equal(blocked.stderr, "error 409\nheld by Ada\n");
+      assert.equal(blocked.stderr, "error 409\nheld by Writer\n");
       assert.equal(await fs.readFile(full, "utf8"), THREAD_DOC);
       await delay(50);
       assert.equal(witness.queue.some((msg) => msg.type === "doc"), false);
 
       const released = witness.next((msg) => (
-        msg.type === "locks" && msg.path === THREAD_REL && !msg.lines.some((line) => line && line.username === "Ada")
+        msg.type === "locks" && msg.path === THREAD_REL && !msg.lines.some((line) => line && line.username === "Writer")
       ));
       holder.ws.close();
       await released;
@@ -3230,7 +3230,7 @@ test("T-comment-conflict", async () => {
     }
 
     const edited = await run(
-      commentArgs(port, "Grok", ["edit", THREAD_REL, "c1", "1", "--expect", "Because."]),
+      commentArgs(port, "Helper", ["edit", THREAD_REL, "c1", "1", "--expect", "Because."]),
       {},
       "Updated.",
     );
@@ -3239,7 +3239,7 @@ test("T-comment-conflict", async () => {
     const changed = await fs.readFile(full, "utf8");
     assert.notEqual(changed, THREAD_DOC);
     const stale = await run(
-      commentArgs(port, "Grok", ["edit", THREAD_REL, "c1", "1", "--expect", "Because."]),
+      commentArgs(port, "Helper", ["edit", THREAD_REL, "c1", "1", "--expect", "Because."]),
       {},
       "Nope.",
     );
@@ -3248,7 +3248,7 @@ test("T-comment-conflict", async () => {
     assert.equal(stale.stderr, "error 409\ncontext\n");
     assert.equal(await fs.readFile(full, "utf8"), changed);
     const moved = await run(
-      commentArgs(port, "Grok", ["edit", THREAD_REL, "c1", "1", "--expect", "Updated."]),
+      commentArgs(port, "Helper", ["edit", THREAD_REL, "c1", "1", "--expect", "Updated."]),
       {},
       "Nope.",
     );
@@ -3281,7 +3281,7 @@ test("T-comment-usage", async () => {
 
   const gate = await trap();
   try {
-    const noRepo = await run(["--port", String(gate.port), "--user", "Grok", "comment", "list", THREAD_REL]);
+    const noRepo = await run(["--port", String(gate.port), "--user", "Helper", "comment", "list", THREAD_REL]);
     assert.equal(noRepo.code, 2);
     assert.equal(noRepo.stdout, "");
     assert.equal(noRepo.stderr, "viewmark: --repo is required\n");
@@ -3335,7 +3335,7 @@ test("T-comment-usage", async () => {
       [["show", "hello.md", "--end", "1:0"], "unexpected flag"],
     ];
     for (const [args, message] of cases) {
-      const res = await run(["--port", String(gate.port), "--user", "Grok", "--repo", "docs", ...args]);
+      const res = await run(["--port", String(gate.port), "--user", "Helper", "--repo", "docs", ...args]);
       assert.equal(res.code, 2, args.join(" "));
       assert.equal(res.stdout, "", args.join(" "));
       assert.equal(res.stderr, `viewmark: ${message}\n`, args.join(" "));
@@ -3343,7 +3343,7 @@ test("T-comment-usage", async () => {
 
     const negative = await run([
       "--port", String(gate.port),
-      "--user", "Grok",
+      "--user", "Helper",
       "--repo", "docs",
       "comment", "edit",
       THREAD_REL,
@@ -3361,46 +3361,46 @@ test("T-comment-usage", async () => {
   await withDocs(async ({ dir, port }) => {
     const full = await writeThread(dir);
     await fs.writeFile(path.join(dir, "notes", "keep.markdown"), "See {k}k{/k}.\n\n```comment k\nhi\n```\n");
-    const markdown = await run(commentArgs(port, "Grok", ["list", "notes/keep.markdown"]));
+    const markdown = await run(commentArgs(port, "Helper", ["list", "notes/keep.markdown"]));
     assert.equal(markdown.code, 0);
     assert.equal(markdown.stdout, "k\n");
 
-    const missingThread = await run(commentArgs(port, "Grok", ["show", THREAD_REL, "missing"]));
+    const missingThread = await run(commentArgs(port, "Helper", ["show", THREAD_REL, "missing"]));
     assert.equal(missingThread.code, shellStatus(404));
     assert.equal(missingThread.stdout, "");
     assert.equal(missingThread.stderr, "error 404\n");
-    const missingReply = await run(commentArgs(port, "Grok", ["reply", THREAD_REL, "missing"]), {}, "Yes.\n");
+    const missingReply = await run(commentArgs(port, "Helper", ["reply", THREAD_REL, "missing"]), {}, "Yes.\n");
     assert.equal(missingReply.code, shellStatus(404));
     assert.equal(missingReply.stderr, "error 404\n");
     assert.equal(await fs.readFile(full, "utf8"), THREAD_DOC);
 
-    const badId = await run(commentArgs(port, "Grok", ["reply", THREAD_REL, "1c"]), {}, "Yes.\n");
+    const badId = await run(commentArgs(port, "Helper", ["reply", THREAD_REL, "1c"]), {}, "Yes.\n");
     assert.equal(badId.code, shellStatus(400));
     assert.equal(badId.stderr, "error 400\n");
 
-    const ticket = await run(commentArgs(port, "Grok", ["list", "tickets/x.md"]));
+    const ticket = await run(commentArgs(port, "Helper", ["list", "tickets/x.md"]));
     assert.equal(ticket.code, shellStatus(400));
     assert.equal(ticket.stdout, "");
     assert.equal(ticket.stderr, "error 400\n");
-    const text = await run(commentArgs(port, "Grok", ["list", "skip.txt"]));
+    const text = await run(commentArgs(port, "Helper", ["list", "skip.txt"]));
     assert.equal(text.code, shellStatus(400));
     assert.equal(text.stderr, "error 400\n");
-    const bare = await run(commentArgs(port, "Grok", ["reply", "hello", "c1"]), {}, "Yes.\n");
+    const bare = await run(commentArgs(port, "Helper", ["reply", "hello", "c1"]), {}, "Yes.\n");
     assert.equal(bare.code, shellStatus(400));
     assert.equal(bare.stderr, "error 400\n");
-    const missing = await run(commentArgs(port, "Grok", ["list", "missing.md"]));
+    const missing = await run(commentArgs(port, "Helper", ["list", "missing.md"]));
     assert.equal(missing.code, shellStatus(404));
     assert.equal(missing.stderr, "error 404\n");
-    const parent = await run(commentArgs(port, "Grok", ["list", "../hello.md"]));
+    const parent = await run(commentArgs(port, "Helper", ["list", "../hello.md"]));
     assert.equal(parent.code, shellStatus(404));
     assert.equal(parent.stderr, "error 404\n");
-    const rooted = await run(commentArgs(port, "Grok", ["show", "/hello.md", "c1"]));
+    const rooted = await run(commentArgs(port, "Helper", ["show", "/hello.md", "c1"]));
     assert.equal(rooted.code, shellStatus(404));
     assert.equal(await fs.readFile(full, "utf8"), THREAD_DOC);
 
-    const alone = await hello(port, "Grok", null);
+    const alone = await hello(port, "Helper", null);
     try {
-      alone.send({ type: "comment.threads", username: "Grok", path: "hello.md" });
+      alone.send({ type: "comment.threads", username: "Helper", path: "hello.md" });
       const msg = await alone.next((item) => item.type === "error" || item.type === "comments");
       assert.equal(msg.type, "error");
       assert.equal(msg.status, 400);
@@ -3452,7 +3452,7 @@ async function captureComment(args, input, text, rev = 4) {
   await listen(server);
   try {
     const res = await run(
-      ["--port", String(server.address().port), "--user", "Ada", "--repo", "docs", ...args],
+      ["--port", String(server.address().port), "--user", "Writer", "--repo", "docs", ...args],
       {},
       input,
     );
@@ -3494,7 +3494,7 @@ test("T-comment-add", async () => {
     ];
     for (const [args, input] of silent) {
       const res = await run(
-        ["--port", String(gate.port), "--user", "Ada", "--repo", "docs", ...args],
+        ["--port", String(gate.port), "--user", "Writer", "--repo", "docs", ...args],
         {},
         input,
       );
@@ -3518,7 +3518,7 @@ test("T-comment-add", async () => {
   assert.deepEqual(sent.messages.map((msg) => msg.type), ["hello", "repo", "comment.add"]);
   assert.deepEqual(addedMessage(sent.messages), {
     type: "comment.add",
-    username: "Ada",
+    username: "Writer",
     path: "notes/fox.md",
     start: { line: 1, offset: 8 },
     end: { line: 1, offset: 11 },
@@ -3574,7 +3574,7 @@ test("T-comment-add", async () => {
     const full = path.join(dir, rel);
     await fs.writeFile(full, fox);
     const wrong = await run(
-      commentArgs(port, "Ada", ["add", rel, "--start", "1:8", "--end", "1:11", "--expect", "cat"]),
+      commentArgs(port, "Writer", ["add", rel, "--start", "1:8", "--end", "1:11", "--expect", "cat"]),
       {},
       question,
     );
@@ -3586,7 +3586,7 @@ test("T-comment-add", async () => {
     try {
       await openDoc(witness, "witness", rel);
       const added = await run(
-        commentArgs(port, "Ada", ["add", rel, "--start", "1:8", "--end", "1:11", "--expect", "fox"]),
+        commentArgs(port, "Writer", ["add", rel, "--start", "1:8", "--end", "1:11", "--expect", "fox"]),
         {},
         question,
       );
@@ -3600,12 +3600,12 @@ test("T-comment-add", async () => {
       assert.equal(notes.length, 1);
       assert.equal(notes[0].id, 0);
       const parts = splitCommentNote(notes[0].raw);
-      assert.equal(parts.author, "Ada");
+      assert.equal(parts.author, "Writer");
       assert.equal(parts.text, question);
       assert.match(parts.time, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
       const doc = await witness.next((msg) => msg.type === "doc" && msg.path === rel);
       assert.equal(doc.rev, 1);
-      assert.equal(doc.actor, "Ada");
+      assert.equal(doc.actor, "Writer");
       assert.equal(doc.text, stored);
       await delay(50);
       assert.equal(witness.queue.filter((msg) => msg.type === "doc").length, 0);
@@ -3616,7 +3616,7 @@ test("T-comment-add", async () => {
     const revFull = path.join(dir, "notes/rev.md");
     await fs.writeFile(revFull, fox);
     const backward = await run(
-      commentArgs(port, "Ada", ["add", "notes/rev.md", "--start", "1:11", "--end", "1:8", "--expect", "fox"]),
+      commentArgs(port, "Writer", ["add", "notes/rev.md", "--start", "1:11", "--end", "1:8", "--expect", "fox"]),
       {},
       question,
     );
@@ -3627,7 +3627,7 @@ test("T-comment-add", async () => {
     const dotFull = path.join(dir, "notes/dot.md");
     await fs.writeFile(dotFull, fox);
     const dotted = await run(
-      commentArgs(port, "Ada", ["add", "notes/dot.md", "--start", "1:8", "--end", "1:12", "--expect", "fox."]),
+      commentArgs(port, "Writer", ["add", "notes/dot.md", "--start", "1:8", "--end", "1:12", "--expect", "fox."]),
       {},
       question,
     );
@@ -3637,7 +3637,7 @@ test("T-comment-add", async () => {
     const pairFull = path.join(dir, "notes/pair.md");
     await fs.writeFile(pairFull, "one\ntwo\n");
     const pair = await run(
-      commentArgs(port, "Ada", ["add", "notes/pair.md", "--start", "1:0", "--end", "2:0", "--expect", "one\n"]),
+      commentArgs(port, "Writer", ["add", "notes/pair.md", "--start", "1:0", "--end", "2:0", "--expect", "one\n"]),
       {},
       question,
     );
@@ -3651,7 +3651,7 @@ test("T-comment-add", async () => {
     try {
       await openDoc(watcher, "witness", "notes/short.md");
       const missing = await run(
-        commentArgs(port, "Ada", ["add", "notes/short.md", "--start", "9:0", "--end", "9:1", "--expect", "x"]),
+        commentArgs(port, "Writer", ["add", "notes/short.md", "--start", "9:0", "--end", "9:1", "--expect", "x"]),
         {},
         question,
       );
@@ -3666,7 +3666,7 @@ test("T-comment-add", async () => {
     }
 
     const over = await run(
-      commentArgs(port, "Ada", ["add", "notes/short.md", "--start", "1:0", "--end", "1:13", "--expect", "x"]),
+      commentArgs(port, "Writer", ["add", "notes/short.md", "--start", "1:0", "--end", "1:13", "--expect", "x"]),
       {},
       question,
     );
@@ -3677,7 +3677,7 @@ test("T-comment-add", async () => {
     const jsonFull = path.join(dir, "notes/json.md");
     await fs.writeFile(jsonFull, fox);
     const json = await run(
-      ["--json", ...commentArgs(port, "Ada", ["add", "notes/json.md", "--start", "1:8", "--end", "1:11", "--expect", "fox"])],
+      ["--json", ...commentArgs(port, "Writer", ["add", "notes/json.md", "--start", "1:8", "--end", "1:11", "--expect", "fox"])],
       {},
       question,
     );
@@ -3687,14 +3687,14 @@ test("T-comment-add", async () => {
     const jsonDoc = await fs.readFile(jsonFull, "utf8");
     assert.equal(jsonDoc.startsWith("See the {c1}fox{/c1}.\n"), true);
     const jsonNote = splitCommentNote(parseCommentNotes(commentThreads(jsonDoc)[0].body)[0].raw);
-    assert.equal(jsonNote.author, "Ada");
+    assert.equal(jsonNote.author, "Writer");
     assert.equal(jsonNote.text, question);
 
     const fence = "```\ncode\n```\n";
     const fenceFull = path.join(dir, "notes/fence.md");
     await fs.writeFile(fenceFull, fence);
     const fenced = await run(
-      commentArgs(port, "Ada", ["add", "notes/fence.md", "--start", "1:0", "--end", "1:3", "--expect", "```"]),
+      commentArgs(port, "Writer", ["add", "notes/fence.md", "--start", "1:0", "--end", "1:3", "--expect", "```"]),
       {},
       question,
     );
@@ -3707,7 +3707,7 @@ test("T-comment-add", async () => {
     const tableFull = path.join(dir, "notes/table.md");
     await fs.writeFile(tableFull, table);
     const row = await run(
-      commentArgs(port, "Ada", ["add", "notes/table.md", "--start", "3:2", "--end", "3:9", "--expect", "yes | n"]),
+      commentArgs(port, "Writer", ["add", "notes/table.md", "--start", "3:2", "--end", "3:9", "--expect", "yes | n"]),
       {},
       question,
     );
@@ -3716,7 +3716,7 @@ test("T-comment-add", async () => {
     assert.equal(row.stderr, "error 409\noverlaps a table\n");
     assert.equal(await fs.readFile(tableFull, "utf8"), table);
     const cell = await run(
-      commentArgs(port, "Ada", ["add", "notes/table.md", "--start", "3:2", "--end", "3:5", "--expect", "yes"]),
+      commentArgs(port, "Writer", ["add", "notes/table.md", "--start", "3:2", "--end", "3:5", "--expect", "yes"]),
       {},
       question,
     );
@@ -3727,7 +3727,7 @@ test("T-comment-add", async () => {
     const splitFull = path.join(dir, "notes/split.md");
     await fs.writeFile(splitFull, marked);
     const split = await run(
-      commentArgs(port, "Ada", ["add", "notes/split.md", "--start", "1:9", "--end", "1:16", "--expect", "ox{/c1}"]),
+      commentArgs(port, "Writer", ["add", "notes/split.md", "--start", "1:9", "--end", "1:16", "--expect", "ox{/c1}"]),
       {},
       question,
     );
@@ -3738,14 +3738,14 @@ test("T-comment-add", async () => {
 
     const holdFull = path.join(dir, "notes/hold.md");
     await fs.writeFile(holdFull, fox);
-    const holder = await hello(port, "Ada");
+    const holder = await hello(port, "Writer");
     const seeing = await hello(port, "witness");
     try {
       await openDoc(seeing, "witness", "notes/hold.md");
-      const opened = await openDoc(holder, "Ada", "notes/hold.md");
+      const opened = await openDoc(holder, "Writer", "notes/hold.md");
       holder.send({
         type: "lock",
-        username: "Ada",
+        username: "Writer",
         path: "notes/hold.md",
         rev: opened.rev,
         anchor: 0,
@@ -3754,13 +3754,13 @@ test("T-comment-add", async () => {
       await holder.next((msg) => msg.type === "locks" && msg.path === "notes/hold.md");
       await seeing.next((msg) => msg.type === "locks" && msg.path === "notes/hold.md");
       const blocked = await run(
-        commentArgs(port, "Bea", ["add", "notes/hold.md", "--start", "1:8", "--end", "1:11", "--expect", "fox"]),
+        commentArgs(port, "Reader", ["add", "notes/hold.md", "--start", "1:8", "--end", "1:11", "--expect", "fox"]),
         {},
         question,
       );
       assert.equal(blocked.code, shellStatus(409));
       assert.equal(blocked.stdout, "");
-      assert.equal(blocked.stderr, "error 409\nheld by Ada\n");
+      assert.equal(blocked.stderr, "error 409\nheld by Writer\n");
       assert.equal(await fs.readFile(holdFull, "utf8"), fox);
       await delay(50);
       assert.equal(seeing.queue.some((msg) => msg.type === "doc"), false);
@@ -3770,7 +3770,7 @@ test("T-comment-add", async () => {
     }
 
     const gone = await run(
-      commentArgs(port, "Ada", ["add", "notes/missing.md", "--start", "1:0", "--end", "1:1", "--expect", "x"]),
+      commentArgs(port, "Writer", ["add", "notes/missing.md", "--start", "1:0", "--end", "1:1", "--expect", "x"]),
       {},
       question,
     );
@@ -3822,9 +3822,9 @@ test("a caret in one paragraph does not hold the next paragraph or the blank lin
 
     async function place(rel, caret) {
       await fs.writeFile(path.join(dir, rel), PARAS);
-      const ada = await hello(port, "Ada");
+      const writer = await hello(port, "Writer");
       const witness = await hello(port, "witness");
-      const opened = await openDoc(ada, "Ada", rel);
+      const opened = await openDoc(writer, "Writer", rel);
       await openDoc(witness, "witness", rel);
       assert.equal(opened.text, PARAS);
       assert.equal(opened.rev, 0);
@@ -3832,29 +3832,29 @@ test("a caret in one paragraph does not hold the next paragraph or the blank lin
       const heldIndex = lockIndexAt(PARAS, caret);
       assert.notEqual(heldIndex, lockIndexAt(PARAS, lineEnd + 1));
       assert.notEqual(heldIndex, lockIndexAt(PARAS, lineEnd + 2));
-      ada.send({
+      writer.send({
         type: "lock",
-        username: "Ada",
+        username: "Writer",
         path: rel,
         anchor: caret,
         cursor: caret,
         rev: 0,
       });
-      const locks = await ada.next((msg) => msg.type === "locks" && msg.path === rel);
-      assert.deepEqual(locks.lines, [{ index: heldIndex, username: "Ada" }]);
+      const locks = await writer.next((msg) => msg.type === "locks" && msg.path === rel);
+      assert.deepEqual(locks.lines, [{ index: heldIndex, username: "Writer" }]);
       await witness.next((msg) => msg.type === "locks" && msg.path === rel);
-      return { ada, witness };
+      return { writer, witness };
     }
 
     async function rejectBot(rel) {
       const blocked = await run(botEditArgs(port, rel), {}, tailDiff());
       assert.equal(blocked.code, shellStatus(409));
       assert.equal(blocked.stdout, PARAS);
-      assert.equal(blocked.stderr, "rev 0\nconflict\nheld by Ada\n");
+      assert.equal(blocked.stderr, "rev 0\nconflict\nheld by Writer\n");
       const comment = await run(tailComment(port, rel), {}, TAIL_QUESTION);
       assert.equal(comment.code, shellStatus(409));
       assert.equal(comment.stdout, "");
-      assert.equal(comment.stderr, "error 409\nheld by Ada\n");
+      assert.equal(comment.stderr, "error 409\nheld by Writer\n");
       assert.equal(await fs.readFile(path.join(dir, rel), "utf8"), PARAS);
       assert.equal((await fs.readFile(path.join(dir, rel), "utf8")).includes("```comment"), false);
     }
@@ -3866,9 +3866,9 @@ test("a caret in one paragraph does not hold the next paragraph or the blank lin
       await delay(50);
       assert.equal(held.witness.queue.some((msg) => msg.type === "doc"), false);
 
-      held.ada.send({
+      held.writer.send({
         type: "edit",
-        username: "Ada",
+        username: "Writer",
         path: "held.md",
         rev: 0,
         op: "insert",
@@ -3876,15 +3876,15 @@ test("a caret in one paragraph does not hold the next paragraph or the blank lin
         anchor: heldAt,
         cursor: heldAt,
       });
-      const inserted = await held.ada.next((msg) => msg.type === "doc" || msg.type === "error");
+      const inserted = await held.writer.next((msg) => msg.type === "doc" || msg.type === "error");
       assert.equal(inserted.type, "doc");
       const xBody = `${PARAS.slice(0, heldAt)}X${PARAS.slice(heldAt)}`;
       assert.equal(xBody.split("\n")[2].startsWith("X"), true);
-      assert.equal(inserted.actor, "Ada");
+      assert.equal(inserted.actor, "Writer");
       assert.equal(inserted.inserted, "X");
       assert.equal(inserted.text, xBody);
       const seen = await held.witness.next((msg) => msg.type === "doc" && msg.path === "held.md");
-      assert.equal(seen.actor, "Ada");
+      assert.equal(seen.actor, "Writer");
       assert.equal(seen.inserted, "X");
       assert.equal(seen.text, xBody);
       assert.equal(await fs.readFile(path.join(dir, "held.md"), "utf8"), xBody);
@@ -3899,7 +3899,7 @@ test("a caret in one paragraph does not hold the next paragraph or the blank lin
       );
       assert.equal(again.code, shellStatus(409));
       assert.equal(again.stdout, xBody);
-      assert.equal(again.stderr, "rev 1\nconflict\nheld by Ada\n");
+      assert.equal(again.stderr, "rev 1\nconflict\nheld by Writer\n");
       const shifted = linePos(xBody, "would change");
       const commented = await run(
         commentArgs(port, "bot", [
@@ -3914,13 +3914,13 @@ test("a caret in one paragraph does not hold the next paragraph or the blank lin
       );
       assert.equal(commented.code, shellStatus(409));
       assert.equal(commented.stdout, "");
-      assert.equal(commented.stderr, "error 409\nheld by Ada\n");
+      assert.equal(commented.stderr, "error 409\nheld by Writer\n");
       assert.equal(await fs.readFile(path.join(dir, "held.md"), "utf8"), xBody);
       assert.equal(xBody.includes("```comment"), false);
       await delay(50);
       assert.equal(held.witness.queue.some((msg) => msg.type === "doc"), false);
     } finally {
-      held.ada.ws.close();
+      held.writer.ws.close();
       held.witness.ws.close();
     }
 
@@ -3930,7 +3930,7 @@ test("a caret in one paragraph does not hold the next paragraph or the blank lin
       await delay(50);
       assert.equal(inside.witness.queue.some((msg) => msg.type === "doc"), false);
     } finally {
-      inside.ada.ws.close();
+      inside.writer.ws.close();
       inside.witness.ws.close();
     }
 
@@ -3967,7 +3967,7 @@ test("a caret in one paragraph does not hold the next paragraph or the blank lin
       assert.equal(note.text, TAIL_QUESTION);
       assert.equal(stored.split("\n")[2], "Beta paragraph has a tail the bot did change.");
     } finally {
-      other.ada.ws.close();
+      other.writer.ws.close();
       other.witness.ws.close();
     }
 
@@ -3996,7 +3996,7 @@ test("a caret in one paragraph does not hold the next paragraph or the blank lin
       assert.equal(stored.split("\n")[0], "Alpha paragraph stays put.");
       assert.match(stored, /\{c1\}Gamma\{\/c1\}/);
     } finally {
-      gap.ada.ws.close();
+      gap.writer.ws.close();
       gap.witness.ws.close();
     }
   });
@@ -4071,7 +4071,7 @@ async function captureCommentCommand(args, replyFor) {
   await listen(server);
   try {
     const res = await run(
-      ["--port", String(server.address().port), "--user", "Ada", "--repo", "docs", ...args],
+      ["--port", String(server.address().port), "--user", "Writer", "--repo", "docs", ...args],
     );
     return { res, messages };
   } finally {
@@ -4109,7 +4109,7 @@ test("T-comment-resolve", async () => {
   assert.deepEqual(resolvedWire.messages.map((msg) => msg.type), ["hello", "repo", "comment.resolve"]);
   assert.deepEqual(resolvedWire.messages[2], {
     type: "comment.resolve",
-    username: "Ada",
+    username: "Writer",
     path: "notes/thread.md",
     id: "c1",
     resolved: true,
@@ -4138,7 +4138,7 @@ test("T-comment-resolve", async () => {
   assert.equal(openedWire.res.stderr, "rev 5\n");
   assert.deepEqual(openedWire.messages[2], {
     type: "comment.resolve",
-    username: "Ada",
+    username: "Writer",
     path: "notes/thread.md",
     id: "c1",
     resolved: false,
@@ -4182,7 +4182,7 @@ test("T-comment-resolve", async () => {
   assert.deepEqual(deletedWire.messages.map((msg) => msg.type), ["hello", "repo", "comment.delete"]);
   assert.deepEqual(deletedWire.messages[2], {
     type: "comment.delete",
-    username: "Ada",
+    username: "Writer",
     path: "notes/thread.md",
     id: "c1",
   });
@@ -4195,19 +4195,19 @@ test("T-comment-resolve", async () => {
   assert.deepEqual(JSON.parse(deleteJson.res.stdout), { path: "notes/thread.md", id: "c1", rev: 6 });
   assert.deepEqual(Object.keys(JSON.parse(deleteJson.res.stdout)), ["path", "id", "rev"]);
 
-  const adaLine = "@2026-10-05T16:00:00.000Z Ada";
+  const writerLine = "@2026-10-05T16:00:00.000Z Writer";
   const doc = [
     "See {c1}this{/c1} and {c2}that{/c2}.",
     "",
     "```comment c1",
     ":: 0",
-    adaLine,
+    writerLine,
     "Question.",
     "```",
     "",
     "```comment c2",
     ":: 0",
-    adaLine,
+    writerLine,
     "Other.",
     "```",
     "",
@@ -4220,58 +4220,58 @@ test("T-comment-resolve", async () => {
     await writeThread(dir);
     const anon = path.join(dir, THREAD_REL);
 
-    const grok = await run(commentArgs(port, "Grok", ["resolve", rel, "c1"]));
-    assert.equal(grok.code, shellStatus(403));
-    assert.equal(grok.stdout, "");
-    assert.equal(grok.stderr, "error 403\n");
-    const grokJson = await run(["--json", ...commentArgs(port, "Grok", ["delete", rel, "c1"])]);
-    assert.equal(grokJson.code, shellStatus(403));
-    assert.equal(grokJson.stdout, "");
-    assert.equal(grokJson.stderr, "error 403\n");
-    const grokOpen = await run(commentArgs(port, "Grok", ["open", rel, "c1"]));
-    assert.equal(grokOpen.code, shellStatus(403));
-    assert.equal(grokOpen.stdout, "");
+    const helper = await run(commentArgs(port, "Helper", ["resolve", rel, "c1"]));
+    assert.equal(helper.code, shellStatus(403));
+    assert.equal(helper.stdout, "");
+    assert.equal(helper.stderr, "error 403\n");
+    const helperJson = await run(["--json", ...commentArgs(port, "Helper", ["delete", rel, "c1"])]);
+    assert.equal(helperJson.code, shellStatus(403));
+    assert.equal(helperJson.stdout, "");
+    assert.equal(helperJson.stderr, "error 403\n");
+    const helperOpen = await run(commentArgs(port, "Helper", ["open", rel, "c1"]));
+    assert.equal(helperOpen.code, shellStatus(403));
+    assert.equal(helperOpen.stdout, "");
     assert.equal(await fs.readFile(full, "utf8"), doc);
 
-    const anonResolve = await run(commentArgs(port, "Grok", ["resolve", THREAD_REL, "c1"]));
+    const anonResolve = await run(commentArgs(port, "Helper", ["resolve", THREAD_REL, "c1"]));
     assert.equal(anonResolve.code, shellStatus(403));
     assert.equal(anonResolve.stdout, "");
     assert.equal(anonResolve.stderr, "error 403\n");
     assert.equal(await fs.readFile(anon, "utf8"), THREAD_DOC);
 
-    const probe = await hello(port, "Ada");
+    const probe = await hello(port, "Writer");
     const witness = await hello(port, "witness");
     try {
       await openDoc(witness, "witness", rel);
-      probe.send({ type: "comment.resolve", username: "Ada", path: rel, id: "c1", resolved: "yes" });
+      probe.send({ type: "comment.resolve", username: "Writer", path: rel, id: "c1", resolved: "yes" });
       assert.equal((await probe.next((msg) => msg.type === "error" || msg.type === "comment")).status, 400);
-      probe.send({ type: "comment.delete", username: "Ada", path: rel, id: "missing" });
+      probe.send({ type: "comment.delete", username: "Writer", path: rel, id: "missing" });
       assert.equal((await probe.next((msg) => msg.type === "error" || msg.type === "comment")).status, 404);
       assert.equal(await fs.readFile(full, "utf8"), doc);
 
-      const resolved = await run(commentArgs(port, "Ada", ["resolve", rel, "c1"]));
+      const resolved = await run(commentArgs(port, "Writer", ["resolve", rel, "c1"]));
       assert.equal(resolved.code, 0);
       assert.equal(resolved.stdout, "c1 resolved\n");
       assert.equal(resolved.stderr, "rev 1\n");
       const resolvedDoc = await witness.next((msg) => msg.type === "doc" && msg.path === rel && msg.rev === 1);
-      assert.equal(resolvedDoc.actor, "Ada");
+      assert.equal(resolvedDoc.actor, "Writer");
       assert.match(resolvedDoc.text, /```comment c1 resolved\n/);
       assert.equal(await fs.readFile(full, "utf8"), resolvedDoc.text);
       const resolvedBytes = resolvedDoc.text;
-      assert.equal((await run(commentArgs(port, "Ada", ["list", rel]))).stdout, "c1 resolved\nc2\n");
+      assert.equal((await run(commentArgs(port, "Writer", ["list", rel]))).stdout, "c1 resolved\nc2\n");
 
-      probe.send({ type: "comment.resolve", username: "Ada", path: rel, id: "c1", resolved: true });
+      probe.send({ type: "comment.resolve", username: "Writer", path: rel, id: "c1", resolved: true });
       const unchanged = await probe.next((msg) => msg.type === "comment" || msg.type === "error");
       assert.equal(unchanged.type, "comment");
       assert.equal(unchanged.unchanged, true);
       assert.equal(unchanged.resolved, true);
       assert.equal(unchanged.rev, 1);
       assert.equal(unchanged.id, "c1");
-      const again = await run(commentArgs(port, "Ada", ["resolve", rel, "c1"]));
+      const again = await run(commentArgs(port, "Writer", ["resolve", rel, "c1"]));
       assert.equal(again.code, 0);
       assert.equal(again.stdout, "");
       assert.equal(again.stderr, "");
-      const againJson = await run(["--json", ...commentArgs(port, "Ada", ["resolve", rel, "c1"])]);
+      const againJson = await run(["--json", ...commentArgs(port, "Writer", ["resolve", rel, "c1"])]);
       assert.equal(againJson.code, 0);
       assert.equal(againJson.stdout, "");
       assert.equal(againJson.stderr, "");
@@ -4281,20 +4281,20 @@ test("T-comment-resolve", async () => {
       await delay(50);
       assert.equal(witness.queue.some((msg) => msg.type === "doc" && msg.path === rel), false);
 
-      const holder = await lockWhole(port, "Bea", rel);
+      const holder = await lockWhole(port, "Reader", rel);
       try {
-        const blocked = await run(["--json", ...commentArgs(port, "Ada", ["open", rel, "c1"])]);
+        const blocked = await run(["--json", ...commentArgs(port, "Writer", ["open", rel, "c1"])]);
         assert.equal(blocked.code, shellStatus(409));
         assert.equal(blocked.stdout, "");
-        assert.equal(blocked.stderr, "error 409\nheld by Bea\n");
+        assert.equal(blocked.stderr, "error 409\nheld by Reader\n");
         assert.equal(await fs.readFile(full, "utf8"), resolvedBytes);
         await delay(50);
         assert.equal(witness.queue.some((msg) => msg.type === "doc" && msg.path === rel), false);
       } finally {
-        await releaseHold(holder, witness, rel, "Bea");
+        await releaseHold(holder, witness, rel, "Reader");
       }
 
-      const opened = await run(commentArgs(port, "Ada", ["open", rel, "c1"]));
+      const opened = await run(commentArgs(port, "Writer", ["open", rel, "c1"]));
       assert.equal(opened.code, 0);
       assert.equal(opened.stdout, "c1 open\n");
       assert.equal(opened.stderr, "rev 2\n");
@@ -4303,70 +4303,70 @@ test("T-comment-resolve", async () => {
       assert.equal(commentThreads(openedDoc.text).find((item) => item.id === "c1").resolved, false);
       assert.equal(commentThreads(openedDoc.text).find((item) => item.id === "c2").resolved, false);
       const openedBytes = openedDoc.text;
-      const openedAgain = await run(commentArgs(port, "Ada", ["open", rel, "c1"]));
+      const openedAgain = await run(commentArgs(port, "Writer", ["open", rel, "c1"]));
       assert.equal(openedAgain.code, 0);
       assert.equal(openedAgain.stdout, "");
       assert.equal(openedAgain.stderr, "");
-      const openedJson = await run(["--json", ...commentArgs(port, "Ada", ["open", rel, "c1"])]);
+      const openedJson = await run(["--json", ...commentArgs(port, "Writer", ["open", rel, "c1"])]);
       assert.equal(openedJson.code, 0);
       assert.equal(openedJson.stdout, "");
       assert.equal(openedJson.stderr, "");
       assert.equal(await fs.readFile(full, "utf8"), openedBytes);
 
-      const resolveSecond = await run(["--json", ...commentArgs(port, "Ada", ["resolve", rel, "c2"])]);
+      const resolveSecond = await run(["--json", ...commentArgs(port, "Writer", ["resolve", rel, "c2"])]);
       assert.equal(resolveSecond.code, 0);
       assert.equal(resolveSecond.stderr, "");
       assert.deepEqual(JSON.parse(resolveSecond.stdout), { path: rel, id: "c2", resolved: true, rev: 3 });
-      const openSecond = await run(["--json", ...commentArgs(port, "Ada", ["open", rel, "c2"])]);
+      const openSecond = await run(["--json", ...commentArgs(port, "Writer", ["open", rel, "c2"])]);
       assert.equal(openSecond.code, 0);
       assert.equal(openSecond.stderr, "");
       assert.deepEqual(JSON.parse(openSecond.stdout), { path: rel, id: "c2", resolved: false, rev: 4 });
       assert.equal(await fs.readFile(full, "utf8"), openedBytes);
-      const openSecondAgain = await run(["--json", ...commentArgs(port, "Ada", ["open", rel, "c2"])]);
+      const openSecondAgain = await run(["--json", ...commentArgs(port, "Writer", ["open", rel, "c2"])]);
       assert.equal(openSecondAgain.code, 0);
       assert.equal(openSecondAgain.stdout, "");
       assert.equal(openSecondAgain.stderr, "");
 
-      const foreignDelete = await run(commentArgs(port, "Bea", ["delete", rel, "c1"]));
+      const foreignDelete = await run(commentArgs(port, "Reader", ["delete", rel, "c1"]));
       assert.equal(foreignDelete.code, shellStatus(403));
       assert.equal(foreignDelete.stdout, "");
       assert.equal(foreignDelete.stderr, "error 403\n");
       assert.equal(await fs.readFile(full, "utf8"), openedBytes);
 
-      const deleter = await lockWhole(port, "Bea", rel);
+      const deleter = await lockWhole(port, "Reader", rel);
       try {
-        const blocked = await run(commentArgs(port, "Ada", ["delete", rel, "c1"]));
+        const blocked = await run(commentArgs(port, "Writer", ["delete", rel, "c1"]));
         assert.equal(blocked.code, shellStatus(409));
         assert.equal(blocked.stdout, "");
-        assert.equal(blocked.stderr, "error 409\nheld by Bea\n");
+        assert.equal(blocked.stderr, "error 409\nheld by Reader\n");
         assert.equal(await fs.readFile(full, "utf8"), openedBytes);
       } finally {
-        await releaseHold(deleter, witness, rel, "Bea");
+        await releaseHold(deleter, witness, rel, "Reader");
       }
 
-      const deletedSecond = await run(["--json", ...commentArgs(port, "Ada", ["delete", rel, "c2"])]);
+      const deletedSecond = await run(["--json", ...commentArgs(port, "Writer", ["delete", rel, "c2"])]);
       assert.equal(deletedSecond.code, 0);
       assert.equal(deletedSecond.stderr, "");
       assert.deepEqual(JSON.parse(deletedSecond.stdout), { path: rel, id: "c2", rev: 5 });
       const withoutSecond = await fs.readFile(full, "utf8");
-      assert.equal(withoutSecond, "See {c1}this{/c1} and that.\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nQuestion.\n```\n");
-      const deleted = await run(commentArgs(port, "Ada", ["delete", rel, "c1"]));
+      assert.equal(withoutSecond, "See {c1}this{/c1} and that.\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Writer\nQuestion.\n```\n");
+      const deleted = await run(commentArgs(port, "Writer", ["delete", rel, "c1"]));
       assert.equal(deleted.code, 0);
       assert.equal(deleted.stdout, "c1\n");
       assert.equal(deleted.stderr, "rev 6\n");
       assert.equal(await fs.readFile(full, "utf8"), "See this and that.\n");
-      const gone = await run(commentArgs(port, "Ada", ["delete", rel, "c1"]));
+      const gone = await run(commentArgs(port, "Writer", ["delete", rel, "c1"]));
       assert.equal(gone.code, shellStatus(404));
       assert.equal(gone.stdout, "");
       assert.equal(gone.stderr, "error 404\n");
-      const missingPath = await run(commentArgs(port, "Ada", ["resolve", "notes/missing.md", "c1"]));
+      const missingPath = await run(commentArgs(port, "Writer", ["resolve", "notes/missing.md", "c1"]));
       assert.equal(missingPath.code, shellStatus(404));
       assert.equal(missingPath.stdout, "");
       assert.equal(missingPath.stderr, "error 404\n");
-      const missingThread = await run(commentArgs(port, "Ada", ["open", "hello.md", "c1"]));
+      const missingThread = await run(commentArgs(port, "Writer", ["open", "hello.md", "c1"]));
       assert.equal(missingThread.code, shellStatus(404));
       assert.equal(missingThread.stderr, "error 404\n");
-      const badId = await run(commentArgs(port, "Ada", ["delete", rel, "1c"]));
+      const badId = await run(commentArgs(port, "Writer", ["delete", rel, "1c"]));
       assert.equal(badId.code, shellStatus(400));
       assert.equal(badId.stdout, "");
       assert.equal(badId.stderr, "error 400\n");
@@ -4414,48 +4414,48 @@ test("T-comment-ticket", async () => {
       ["open", "tickets", "c1"],
     ];
     for (const args of rejected) {
-      const res = await run(commentArgs(port, "Ada", args), {}, "No.\n");
+      const res = await run(commentArgs(port, "Writer", args), {}, "No.\n");
       assert.equal(res.code, shellStatus(400), args.join(" "));
       assert.equal(res.stdout, "", args.join(" "));
       assert.equal(res.stderr, "error 400\n", args.join(" "));
     }
     assert.equal(await fs.readFile(path.join(dir, "tickets", "readme.md"), "utf8"), "x\n");
     assert.equal(await fs.readFile(path.join(dir, "tickets", "nested", "yyyyyyyy.md"), "utf8"), "x\n");
-    const missingTicket = await run(commentArgs(port, "Ada", ["resolve", "tickets/yyyyyyyy.md", "c1"]));
+    const missingTicket = await run(commentArgs(port, "Writer", ["resolve", "tickets/yyyyyyyy.md", "c1"]));
     assert.equal(missingTicket.code, shellStatus(404));
     assert.equal(missingTicket.stdout, "");
     assert.equal(missingTicket.stderr, "error 404\n");
-    const garbage = await run(commentArgs(port, "Ada", ["reply", "tickets/zzzzzzzz.md", "c1"]), {}, "No.\n");
+    const garbage = await run(commentArgs(port, "Writer", ["reply", "tickets/zzzzzzzz.md", "c1"]), {}, "No.\n");
     assert.equal(garbage.code, shellStatus(404));
     assert.equal(garbage.stdout, "");
     assert.equal(await fs.readFile(path.join(dir, "tickets", "zzzzzzzz.md"), "utf8"), "nope\n");
 
-    const ada = await hello(port, "Ada");
+    const writer = await hello(port, "Writer");
     const witness = await hello(port, "witness");
     try {
       await openDoc(witness, "witness", rel);
-      const opened = await openDoc(ada, "Ada", rel);
+      const opened = await openDoc(writer, "Writer", rel);
       assert.equal(opened.text, body);
       assert.equal(opened.rev, 0);
-      ada.send({
+      writer.send({
         type: "lock",
-        username: "Ada",
+        username: "Writer",
         path: rel,
         rev: opened.rev,
         anchor: 0,
         cursor: opened.text.length,
       });
-      await ada.next((msg) => msg.type === "locks" && msg.path === rel);
-      ada.send({
+      await writer.next((msg) => msg.type === "locks" && msg.path === rel);
+      writer.send({
         type: "edit",
-        username: "Ada",
+        username: "Writer",
         path: rel,
         rev: opened.rev,
         op: "comment.add",
         anchor: 0,
         cursor: 5,
       });
-      const added = await ada.next((msg) => msg.type === "doc" && msg.path === rel);
+      const added = await writer.next((msg) => msg.type === "doc" && msg.path === rel);
       assert.equal(added.rev, 1);
       assert.match(added.text, /\{c1\}Alpha\{\/c1\}/);
       const parked = parseTicket(id, await fs.readFile(full, "utf8"));
@@ -4466,12 +4466,12 @@ test("T-comment-ticket", async () => {
       assert.equal(empty.body, "");
       assert.equal(empty.resolved, false);
 
-      const replied = await run(commentArgs(port, "Ada", ["reply", rel, "c1"]), {}, "A note.\n");
+      const replied = await run(commentArgs(port, "Writer", ["reply", rel, "c1"]), {}, "A note.\n");
       assert.equal(replied.code, 0);
       assert.equal(replied.stdout, "note 0\n");
       assert.equal(replied.stderr, "rev 2\n");
       const noted = await witness.next((msg) => msg.type === "doc" && msg.path === rel && msg.rev === 2);
-      assert.equal(noted.actor, "Ada");
+      assert.equal(noted.actor, "Writer");
       const stored = parseTicket(id, await fs.readFile(full, "utf8"));
       assert.equal(stored.body, noted.text);
       assert.equal(stored.title, fields.title);
@@ -4484,54 +4484,54 @@ test("T-comment-ticket", async () => {
       assert.equal(stored.created, fields.created);
       assert.equal(await fs.readFile(full, "utf8"), composeTicket(stored));
       const thread = commentThreads(stored.body).find((item) => item.id === "c1");
-      assert.match(thread.body, /^:: 0\n@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z Ada\nA note\.\n$/);
+      assert.match(thread.body, /^:: 0\n@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z Writer\nA note\.\n$/);
       const notes = parseCommentNotes(thread.body);
       assert.equal(notes.length, 1);
       assert.equal(notes[0].id, 0);
-      assert.match(notes[0].raw, /^@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z Ada\nA note\.\n$/);
+      assert.match(notes[0].raw, /^@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z Writer\nA note\.\n$/);
       const parts = splitCommentNote(notes[0].raw);
-      assert.equal(parts.author, "Ada");
+      assert.equal(parts.author, "Writer");
       assert.equal(parts.text, "A note.\n");
       assert.match(parts.time, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
-      assert.equal((await run(commentArgs(port, "Ada", ["list", rel]))).stdout, "c1\n");
+      assert.equal((await run(commentArgs(port, "Writer", ["list", rel]))).stdout, "c1\n");
 
-      const second = await run(commentArgs(port, "Bea", ["reply", rel, "c1"]), {}, "Second.\n");
+      const second = await run(commentArgs(port, "Reader", ["reply", rel, "c1"]), {}, "Second.\n");
       assert.equal(second.code, 0);
       assert.equal(second.stdout, "note 1\n");
       assert.equal(second.stderr, "rev 3\n");
       const both = parseTicket(id, await fs.readFile(full, "utf8"));
       const bothNotes = parseCommentNotes(commentThreads(both.body).find((item) => item.id === "c1").body);
-      assert.equal(splitCommentNote(bothNotes[0].raw).author, "Ada");
-      assert.match(bothNotes[1].raw, /^@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z Bea\nSecond\.\n$/);
+      assert.equal(splitCommentNote(bothNotes[0].raw).author, "Writer");
+      assert.match(bothNotes[1].raw, /^@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z Reader\nSecond\.\n$/);
       const afterReplies = await fs.readFile(full, "utf8");
 
-      await releaseHold(ada, witness, rel, "Ada");
+      await releaseHold(writer, witness, rel, "Writer");
 
-      const foreign = await run(commentArgs(port, "Bea", ["resolve", rel, "c1"]));
+      const foreign = await run(commentArgs(port, "Reader", ["resolve", rel, "c1"]));
       assert.equal(foreign.code, shellStatus(403));
       assert.equal(foreign.stdout, "");
       assert.equal(foreign.stderr, "error 403\n");
       assert.equal(await fs.readFile(full, "utf8"), afterReplies);
-      const missingOnTicket = await run(commentArgs(port, "Ada", ["open", rel, "missing"]));
+      const missingOnTicket = await run(commentArgs(port, "Writer", ["open", rel, "missing"]));
       assert.equal(missingOnTicket.code, shellStatus(404));
       assert.equal(missingOnTicket.stderr, "error 404\n");
 
-      const resolved = await run(commentArgs(port, "Ada", ["resolve", rel, "c1"]));
+      const resolved = await run(commentArgs(port, "Writer", ["resolve", rel, "c1"]));
       assert.equal(resolved.code, 0);
       assert.equal(resolved.stdout, "c1 resolved\n");
       assert.equal(resolved.stderr, "rev 4\n");
       const resolvedTicket = parseTicket(id, await fs.readFile(full, "utf8"));
       assert.equal(resolvedTicket.title, "Door");
       assert.equal(commentThreads(resolvedTicket.body).find((item) => item.id === "c1").resolved, true);
-      assert.equal(splitCommentNote(parseCommentNotes(commentThreads(resolvedTicket.body)[0].body)[0].raw).author, "Ada");
+      assert.equal(splitCommentNote(parseCommentNotes(commentThreads(resolvedTicket.body)[0].body)[0].raw).author, "Writer");
       const resolvedBytes = await fs.readFile(full, "utf8");
-      const resolvedAgain = await run(["--json", ...commentArgs(port, "Ada", ["resolve", rel, "c1"])]);
+      const resolvedAgain = await run(["--json", ...commentArgs(port, "Writer", ["resolve", rel, "c1"])]);
       assert.equal(resolvedAgain.code, 0);
       assert.equal(resolvedAgain.stdout, "");
       assert.equal(resolvedAgain.stderr, "");
       assert.equal(await fs.readFile(full, "utf8"), resolvedBytes);
 
-      const openedCmd = await run(commentArgs(port, "Ada", ["open", rel, "c1"]));
+      const openedCmd = await run(commentArgs(port, "Writer", ["open", rel, "c1"]));
       assert.equal(openedCmd.code, 0);
       assert.equal(openedCmd.stdout, "c1 open\n");
       assert.equal(openedCmd.stderr, "rev 5\n");
@@ -4539,29 +4539,29 @@ test("T-comment-ticket", async () => {
       assert.equal(commentThreads(openedTicket.body).find((item) => item.id === "c1").resolved, false);
       assert.equal(openedTicket.reporter, "indexer");
       const openedBytes = await fs.readFile(full, "utf8");
-      const openedAgain = await run(commentArgs(port, "Ada", ["open", rel, "c1"]));
+      const openedAgain = await run(commentArgs(port, "Writer", ["open", rel, "c1"]));
       assert.equal(openedAgain.code, 0);
       assert.equal(openedAgain.stdout, "");
       assert.equal(openedAgain.stderr, "");
       assert.equal(await fs.readFile(full, "utf8"), openedBytes);
 
-      const holder = await lockWhole(port, "Bea", rel);
+      const holder = await lockWhole(port, "Reader", rel);
       try {
-        const blocked = await run(commentArgs(port, "Ada", ["delete", rel, "c1"]));
+        const blocked = await run(commentArgs(port, "Writer", ["delete", rel, "c1"]));
         assert.equal(blocked.code, shellStatus(409));
         assert.equal(blocked.stdout, "");
-        assert.equal(blocked.stderr, "error 409\nheld by Bea\n");
+        assert.equal(blocked.stderr, "error 409\nheld by Reader\n");
         assert.equal(await fs.readFile(full, "utf8"), openedBytes);
       } finally {
-        await releaseHold(holder, witness, rel, "Bea");
+        await releaseHold(holder, witness, rel, "Reader");
       }
 
-      const foreignDelete = await run(commentArgs(port, "Bea", ["delete", rel, "c1"]));
+      const foreignDelete = await run(commentArgs(port, "Reader", ["delete", rel, "c1"]));
       assert.equal(foreignDelete.code, shellStatus(403));
       assert.equal(foreignDelete.stdout, "");
       assert.equal(await fs.readFile(full, "utf8"), openedBytes);
 
-      const deleted = await run(["--json", ...commentArgs(port, "Ada", ["delete", rel, "c1"])]);
+      const deleted = await run(["--json", ...commentArgs(port, "Writer", ["delete", rel, "c1"])]);
       assert.equal(deleted.code, 0);
       assert.equal(deleted.stderr, "");
       assert.deepEqual(JSON.parse(deleted.stdout), { path: rel, id: "c1", rev: 6 });
@@ -4573,7 +4573,7 @@ test("T-comment-ticket", async () => {
       assert.equal(commentThreads(after.body).length, 0);
       assert.equal(await fs.readFile(full, "utf8"), composeTicket(after));
     } finally {
-      ada.ws.close();
+      writer.ws.close();
       witness.ws.close();
     }
   });
@@ -4603,13 +4603,13 @@ function rawGet(port, requestPath) {
 
 test("picture: empty and oversized stdin do not open a socket", async () => {
   const place = ["--start", "1:0", "--end", "1:5", "--expect", "alpha"];
-  const empty = await run(["--port", "1", "--user", "Ada", "--repo", "docs", "attach", "pic.md", ...place], {}, Buffer.alloc(0));
+  const empty = await run(["--port", "1", "--user", "Writer", "--repo", "docs", "attach", "pic.md", ...place], {}, Buffer.alloc(0));
   assert.equal(empty.code, shellStatus(400));
   assert.equal(empty.stdout, "");
   assert.equal(empty.stderr, "error 400\nempty image\n");
 
   const over = await run(
-    ["--port", "1", "--user", "Ada", "--repo", "docs", "attach", "pic.md", ...place],
+    ["--port", "1", "--user", "Writer", "--repo", "docs", "attach", "pic.md", ...place],
     {},
     Buffer.alloc(MAX_PAYLOAD + 1),
   );
@@ -4617,13 +4617,13 @@ test("picture: empty and oversized stdin do not open a socket", async () => {
   assert.equal(over.stdout, "");
   assert.equal(over.stderr, "error 400\nimage is too large\n");
 
-  const bare = await run(["--port", "1", "--user", "Ada", "--repo", "docs", "attach", "pic.md"], {}, PNG_BYTES);
+  const bare = await run(["--port", "1", "--user", "Writer", "--repo", "docs", "attach", "pic.md"], {}, PNG_BYTES);
   assert.equal(bare.code, 2);
   assert.equal(bare.stdout, "");
   assert.equal(bare.stderr, "viewmark: attach requires --start and --end\n");
 
   const onlyStart = await run(
-    ["--port", "1", "--user", "Ada", "--repo", "docs", "attach", "pic.md", "--start", "1:0"],
+    ["--port", "1", "--user", "Writer", "--repo", "docs", "attach", "pic.md", "--start", "1:0"],
     {},
     PNG_BYTES,
   );
@@ -4632,7 +4632,7 @@ test("picture: empty and oversized stdin do not open a socket", async () => {
   assert.equal(onlyStart.stderr, "viewmark: attach requires --start and --end\n");
 
   const noExpect = await run(
-    ["--port", "1", "--user", "Ada", "--repo", "docs", "attach", "pic.md", "--start", "1:0", "--end", "1:5"],
+    ["--port", "1", "--user", "Writer", "--repo", "docs", "attach", "pic.md", "--start", "1:0", "--end", "1:5"],
     {},
     PNG_BYTES,
   );
@@ -4644,7 +4644,7 @@ test("picture: empty and oversized stdin do not open a socket", async () => {
 test("picture: attach stores the paragraph and a refusal writes nothing", async () => {
   await withDocs(async ({ dir, port }) => {
     await fs.writeFile(path.join(dir, "pic.md"), "alpha beta\n");
-    const args = ["--port", String(port), "--user", "Ada", "--repo", "docs"];
+    const args = ["--port", String(port), "--user", "Writer", "--repo", "docs"];
     const attached = await run(
       [...args, "attach", "pic.md", "--start", "1:6", "--end", "1:8", "--expect", "be"],
       {},
@@ -4703,7 +4703,7 @@ test("picture: attach stores the paragraph and a refusal writes nothing", async 
     assert.equal(missing.stdout, "");
     assert.equal(missing.stderr, "error 404\n");
 
-    const holder = await lockWhole(port, "Bea", "plain.md");
+    const holder = await lockWhole(port, "Reader", "plain.md");
     try {
       const blocked = await run(
         [...args, "attach", "plain.md", "--start", "1:0", "--end", "1:5", "--expect", "alpha"],
@@ -4712,7 +4712,7 @@ test("picture: attach stores the paragraph and a refusal writes nothing", async 
       );
       assert.equal(blocked.code, shellStatus(409));
       assert.equal(blocked.stdout, "");
-      assert.equal(blocked.stderr, "error 409\nheld by Bea\n");
+      assert.equal(blocked.stderr, "error 409\nheld by Reader\n");
       assert.equal(await fs.readFile(path.join(dir, "plain.md"), "utf8"), "alpha beta\n");
       await assert.rejects(fs.lstat(path.join(dir, "plain")), (err) => err.code === "ENOENT");
     } finally {
@@ -4726,7 +4726,7 @@ test("picture: a range follows its block and a bad range writes nothing", async 
     await fs.writeFile(path.join(dir, "pic.md"), "alpha beta\n");
     await fs.writeFile(path.join(dir, "gap.md"), "alpha\n\nbeta\n");
     await fs.writeFile(path.join(dir, "wide.md"), "alpha\n\nbeta\n");
-    const args = ["--port", String(port), "--user", "Ada", "--repo", "docs"];
+    const args = ["--port", String(port), "--user", "Writer", "--repo", "docs"];
     const attached = await run(
       [...args, "attach", "pic.md", "--start", "1:6", "--end", "1:8", "--expect", "be"],
       {},

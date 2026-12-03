@@ -2426,19 +2426,19 @@ test("T-ticket-cycle", async () => {
 
 test("T-ticket-body", async () => {
   await withDocs(async ({ server, port, dir }) => {
-    const a = await hello(port, "Ada");
-    const b = await hello(port, "Bea");
-    const created = await createTicket(a, "Ada", "Body", "triaged");
+    const a = await hello(port, "Writer");
+    const b = await hello(port, "Reader");
+    const created = await createTicket(a, "Writer", "Body", "triaged");
     await b.next((msg) => msg.type === "tickets");
     const rel = created.file.path;
     const id = created.file.ticket.id;
-    const opened = await openDoc(b, "Bea", rel);
+    const opened = await openDoc(b, "Reader", rel);
     assert.equal(opened.text, "");
     assert.deepEqual(opened.ticket, created.file.ticket);
 
-    await syncLock(a, [b], "Ada", rel, 0, 0);
+    await syncLock(a, [b], "Writer", rel, 0, 0);
     const inserted = "Hello\n\ntitle: not a header\n";
-    a.send({ type: "edit", username: "Ada", path: rel, rev: 0, op: "insert", text: inserted });
+    a.send({ type: "edit", username: "Writer", path: rel, rev: 0, op: "insert", text: inserted });
     const docA = await takeDoc(a);
     const docB = await takeDoc(b);
     assert.deepEqual(docA, docB);
@@ -2451,19 +2451,19 @@ test("T-ticket-body", async () => {
     assert.equal(parsed.body, inserted);
     assert.equal(parsed.title, "Body");
     assert.equal(parsed.state, "triaged");
-    assert.equal(parsed.reporter, "Ada");
+    assert.equal(parsed.reporter, "Writer");
 
-    a.send({ type: "undo", username: "Ada", path: rel, rev: docA.rev });
+    a.send({ type: "undo", username: "Writer", path: rel, rev: docA.rev });
     const undone = await takeDoc(a);
     await takeDoc(b);
     assert.equal(undone.text, "");
     assert.equal(parseTicket(id, await readDoc(dir, rel)).body, "");
-    a.send({ type: "redo", username: "Ada", path: rel, rev: undone.rev });
+    a.send({ type: "redo", username: "Writer", path: rel, rev: undone.rev });
     const redone = await takeDoc(a);
     await takeDoc(b);
     assert.equal(redone.text, inserted);
 
-    a.send({ type: "ticket.set", username: "Ada", path: rel, rev: redone.rev, title: "Body 2" });
+    a.send({ type: "ticket.set", username: "Writer", path: rel, rev: redone.rev, title: "Body 2" });
     const listed = await a.next((msg) => msg.type === "tickets");
     const meta = await a.next((msg) => msg.type === "ticket");
     await b.next((msg) => msg.type === "tickets");
@@ -2479,7 +2479,7 @@ test("T-ticket-body", async () => {
     assert.equal(after.body, inserted);
     assert.equal(after.type, "task");
 
-    a.send({ type: "ticket.set", username: "Ada", path: rel, rev: meta.rev, ticketType: "enhancement" });
+    a.send({ type: "ticket.set", username: "Writer", path: rel, rev: meta.rev, ticketType: "enhancement" });
     const typeMeta = await a.next((msg) => msg.type === "ticket");
     await a.next((msg) => msg.type === "tickets");
     await b.next((msg) => msg.type === "tickets");
@@ -2496,14 +2496,14 @@ test("T-ticket-body", async () => {
     assert.equal(a.all.some((msg) => msg.type === "doc"), false);
 
     const beforeBadType = await readDoc(dir, rel);
-    a.send({ type: "ticket.set", username: "Ada", path: rel, rev: typeMeta.rev, ticketType: "nope" });
+    a.send({ type: "ticket.set", username: "Writer", path: rel, rev: typeMeta.rev, ticketType: "nope" });
     assert.deepEqual(
       await a.next((msg) => msg.type === "error" || msg.type === "ticket" || msg.type === "tickets"),
       { type: "error", status: 400 },
     );
     assert.equal(await readDoc(dir, rel), beforeBadType);
 
-    const again = await openDoc(a, "Ada", rel);
+    const again = await openDoc(a, "Writer", rel);
     assert.equal(again.text, inserted);
     assert.equal(again.rev, typeMeta.rev);
     assert.equal(again.ticket.title, "Body 2");
@@ -2688,49 +2688,49 @@ test("T-hub-delete", async () => {
     await fs.writeFile(path.join(dir, "b.md"), "bee\n");
     await fs.mkdir(path.join(dir, "sub"), { recursive: true });
     await fs.writeFile(path.join(dir, "sub", "a.md"), "ay\n");
-    const ada = await hello(port, "Ada");
-    const bea = await hello(port, "Bea");
-    ada.send({ type: "delete", username: "Ada", path: "tickets/aaaaaaaa.md" });
-    assert.deepEqual(await ada.next((msg) => msg.type === "error"), { type: "error", status: 400 });
-    ada.send({ type: "delete", username: "Ada", path: ".." });
-    assert.deepEqual(await ada.next((msg) => msg.type === "error"), { type: "error", status: 404 });
-    ada.send({ type: "delete", username: "Ada", path: "sub" });
-    assert.deepEqual(await ada.next((msg) => msg.type === "error"), { type: "error", status: 404 });
-    ada.send({ type: "delete", username: "Ada", path: "missing.md" });
-    assert.deepEqual(await ada.next((msg) => msg.type === "error"), { type: "error", status: 404 });
+    const writer = await hello(port, "Writer");
+    const reader = await hello(port, "Reader");
+    writer.send({ type: "delete", username: "Writer", path: "tickets/aaaaaaaa.md" });
+    assert.deepEqual(await writer.next((msg) => msg.type === "error"), { type: "error", status: 400 });
+    writer.send({ type: "delete", username: "Writer", path: ".." });
+    assert.deepEqual(await writer.next((msg) => msg.type === "error"), { type: "error", status: 404 });
+    writer.send({ type: "delete", username: "Writer", path: "sub" });
+    assert.deepEqual(await writer.next((msg) => msg.type === "error"), { type: "error", status: 404 });
+    writer.send({ type: "delete", username: "Writer", path: "missing.md" });
+    assert.deepEqual(await writer.next((msg) => msg.type === "error"), { type: "error", status: 404 });
     assert.equal(await readDoc(dir, "b.md"), "bee\n");
     assert.equal(await readDoc(dir, "sub/a.md"), "ay\n");
 
-    await openDoc(bea, "Bea", "b.md");
-    await syncLock(bea, [], "Bea", "b.md", 0, 0);
-    ada.send({ type: "delete", username: "Ada", path: "b.md" });
-    assert.deepEqual(await ada.next((msg) => msg.type === "error" || msg.type === "deleted"), { type: "error", status: 409, heldBy: "Bea" });
+    await openDoc(reader, "Reader", "b.md");
+    await syncLock(reader, [], "Reader", "b.md", 0, 0);
+    writer.send({ type: "delete", username: "Writer", path: "b.md" });
+    assert.deepEqual(await writer.next((msg) => msg.type === "error" || msg.type === "deleted"), { type: "error", status: 409, heldBy: "Reader" });
     assert.equal(await readDoc(dir, "b.md"), "bee\n");
 
-    bea.send({ type: "edit", username: "Bea", path: "b.md", rev: 0, anchor: 0, cursor: 0, op: "insert", text: "Z" });
-    const edited = await takeDoc(bea);
+    reader.send({ type: "edit", username: "Reader", path: "b.md", rev: 0, anchor: 0, cursor: 0, op: "insert", text: "Z" });
+    const edited = await takeDoc(reader);
     assert.equal(edited.text, "Zbee\n");
-    bea.send({ type: "delete", username: "Bea", path: "b.md" });
-    assert.deepEqual(await bea.next((msg) => msg.type === "deleted" || msg.type === "error"), { type: "deleted", path: "b.md" });
-    const docs = await bea.next((msg) => msg.type === "docs");
+    reader.send({ type: "delete", username: "Reader", path: "b.md" });
+    assert.deepEqual(await reader.next((msg) => msg.type === "deleted" || msg.type === "error"), { type: "deleted", path: "b.md" });
+    const docs = await reader.next((msg) => msg.type === "docs");
     assert.equal(docs.files.includes("b.md"), false);
     assert.equal(docs.files.includes("sub/a.md"), true);
-    const adaDocs = await ada.next((msg) => msg.type === "docs" || msg.type === "deleted");
-    assert.equal(adaDocs.type, "docs");
-    assert.equal(adaDocs.files.includes("b.md"), false);
-    assert.equal(ada.all.some((msg) => msg.type === "deleted"), false);
+    const writerDocs = await writer.next((msg) => msg.type === "docs" || msg.type === "deleted");
+    assert.equal(writerDocs.type, "docs");
+    assert.equal(writerDocs.files.includes("b.md"), false);
+    assert.equal(writer.all.some((msg) => msg.type === "deleted"), false);
     await assert.rejects(() => fs.lstat(path.join(dir, "b.md")));
     assert.equal(await readDoc(dir, "sub/a.md"), "ay\n");
     const subInfo = await fs.lstat(path.join(dir, "sub"));
     assert.equal(subInfo.isDirectory(), true);
 
-    bea.send({ type: "undo", username: "Bea", path: "b.md", rev: edited.rev });
-    assert.deepEqual(await bea.next((msg) => msg.type === "error" || msg.type === "doc"), { type: "error", status: 409 });
+    reader.send({ type: "undo", username: "Reader", path: "b.md", rev: edited.rev });
+    assert.deepEqual(await reader.next((msg) => msg.type === "error" || msg.type === "doc"), { type: "error", status: 409 });
     await assert.rejects(() => fs.lstat(path.join(dir, "b.md")));
 
     await fs.writeFile(path.join(dir, "b.md"), "back\n");
-    ada.send({ type: "delete", username: "Ada", path: "b.md" });
-    assert.deepEqual(await ada.next((msg) => msg.type === "deleted" || msg.type === "error"), { type: "deleted", path: "b.md" });
+    writer.send({ type: "delete", username: "Writer", path: "b.md" });
+    assert.deepEqual(await writer.next((msg) => msg.type === "deleted" || msg.type === "error"), { type: "deleted", path: "b.md" });
     await assert.rejects(() => fs.lstat(path.join(dir, "b.md")));
   });
 });
@@ -2755,24 +2755,24 @@ test("T-hub-ticket-delete", async () => {
       created: T1,
       body: "alpha\n",
     });
-    const ada = await hello(port, "Ada");
-    const bea = await hello(port, "Bea");
-    ada.send({ type: "delete", username: "Ada", path: "tickets/aaaaaaaa.md" });
-    assert.deepEqual(await ada.next((msg) => msg.type === "error"), { type: "error", status: 400 });
+    const writer = await hello(port, "Writer");
+    const reader = await hello(port, "Reader");
+    writer.send({ type: "delete", username: "Writer", path: "tickets/aaaaaaaa.md" });
+    assert.deepEqual(await writer.next((msg) => msg.type === "error"), { type: "error", status: 400 });
     assert.equal(await readDoc(dir, "tickets/aaaaaaaa.md"), alpha);
 
-    await openDoc(bea, "Bea", "tickets/aaaaaaaa.md");
-    ada.send({ type: "ticket.delete", username: "Ada", id: "aaaaaaaa" });
-    assert.deepEqual(await ada.next((msg) => msg.type === "error" || msg.type === "deleted"), { type: "error", status: 409, heldBy: "Bea" });
+    await openDoc(reader, "Reader", "tickets/aaaaaaaa.md");
+    writer.send({ type: "ticket.delete", username: "Writer", id: "aaaaaaaa" });
+    assert.deepEqual(await writer.next((msg) => msg.type === "error" || msg.type === "deleted"), { type: "error", status: 409, heldBy: "Reader" });
     assert.equal(await readDoc(dir, "tickets/aaaaaaaa.md"), alpha);
     assert.equal(await readDoc(dir, "tickets/bbbbbbbb.md"), beta);
 
-    bea.send({ type: "ticket.delete", username: "Bea", id: "aaaaaaaa" });
-    assert.deepEqual(await bea.next((msg) => msg.type === "deleted" || msg.type === "error"), {
+    reader.send({ type: "ticket.delete", username: "Reader", id: "aaaaaaaa" });
+    assert.deepEqual(await reader.next((msg) => msg.type === "deleted" || msg.type === "error"), {
       type: "deleted",
       path: "tickets/aaaaaaaa.md",
     });
-    const listed = await bea.next((msg) => msg.type === "tickets");
+    const listed = await reader.next((msg) => msg.type === "tickets");
     assert.equal(listed.tickets.some((ticket) => ticket.id === "aaaaaaaa"), false);
     const survivor = listed.tickets.find((ticket) => ticket.id === "bbbbbbbb");
     assert.ok(survivor);
@@ -2784,10 +2784,10 @@ test("T-hub-ticket-delete", async () => {
     assert.deepEqual(disk.depends, ["cccccccc"]);
     await assert.rejects(() => fs.lstat(path.join(dir, "tickets", "aaaaaaaa.md")));
 
-    bea.send({ type: "ticket.delete", username: "Bea", id: "cccccccc" });
-    assert.deepEqual(await bea.next((msg) => msg.type === "error"), { type: "error", status: 404 });
-    bea.send({ type: "ticket.delete", username: "Bea", id: "nope" });
-    assert.deepEqual(await bea.next((msg) => msg.type === "error"), { type: "error", status: 404 });
+    reader.send({ type: "ticket.delete", username: "Reader", id: "cccccccc" });
+    assert.deepEqual(await reader.next((msg) => msg.type === "error"), { type: "error", status: 404 });
+    reader.send({ type: "ticket.delete", username: "Reader", id: "nope" });
+    assert.deepEqual(await reader.next((msg) => msg.type === "error"), { type: "error", status: 404 });
 
     await writeTicket(dir, {
       id: "aaaaaaaa",
@@ -2796,8 +2796,8 @@ test("T-hub-ticket-delete", async () => {
       created: T1,
       body: "alpha\n",
     });
-    ada.send({ type: "ticket.delete", username: "Ada", id: "aaaaaaaa" });
-    assert.deepEqual(await ada.next((msg) => msg.type === "deleted" || msg.type === "error"), {
+    writer.send({ type: "ticket.delete", username: "Writer", id: "aaaaaaaa" });
+    assert.deepEqual(await writer.next((msg) => msg.type === "deleted" || msg.type === "error"), {
       type: "deleted",
       path: "tickets/aaaaaaaa.md",
     });
@@ -3280,7 +3280,7 @@ test("the served build is the hash of the page sources", async () => {
     assert.equal(raw.body.includes("viewmark-build"), false);
     const client = connect(port);
     await client.ready;
-    client.send({ type: "hello", username: "Ada" });
+    client.send({ type: "hello", username: "Writer" });
     const greeted = await client.next((msg) => msg.type === "hello" || msg.type === "error");
     assert.deepEqual(greeted, { type: "hello", build: head });
     client.ws.close();
@@ -3320,19 +3320,19 @@ test("T-comment-add", async () => {
     const rel = "fox.md";
     await fs.writeFile(path.join(dir, rel), fox);
     const witness = await hello(port, "witness");
-    const ada = await hello(port, "Ada");
+    const writer = await hello(port, "Writer");
     try {
       await openDoc(witness, "witness", rel);
-      ada.send({
+      writer.send({
         type: "comment.add",
-        username: "Ada",
+        username: "Writer",
         path: rel,
         rev: 0,
         anchor: 8,
         cursor: 11,
         text: question,
       });
-      const msg = await ada.next((item) => item.type === "comment" || item.type === "error");
+      const msg = await writer.next((item) => item.type === "comment" || item.type === "error");
       assert.equal(msg.type, "comment");
       assert.equal(msg.path, rel);
       assert.equal(msg.id, "c1");
@@ -3345,45 +3345,45 @@ test("T-comment-add", async () => {
       assert.equal(notes.length, 1);
       assert.equal(notes[0].id, 0);
       const parts = splitCommentNote(notes[0].raw);
-      assert.equal(parts.author, "Ada");
+      assert.equal(parts.author, "Writer");
       assert.equal(parts.text, question);
       assert.match(parts.time, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
       const doc = await witness.next((item) => item.type === "doc" && item.path === rel);
       assert.equal(doc.rev, 1);
       assert.equal(doc.text, stored);
-      assert.equal(doc.actor, "Ada");
+      assert.equal(doc.actor, "Writer");
       await delay(50);
       assert.equal(witness.all.filter((item) => item.type === "doc").length, 0);
 
-      ada.send({
+      writer.send({
         type: "comment.add",
-        username: "Ada",
+        username: "Writer",
         path: rel,
         rev: 0,
         anchor: 0,
         cursor: 3,
         text: "Later.\n",
       });
-      const stale = await ada.next((item) => item.type === "comment" || item.type === "error");
+      const stale = await writer.next((item) => item.type === "comment" || item.type === "error");
       assert.deepEqual(stale, { type: "error", status: 409 });
       assert.equal(await readDoc(dir, rel), stored);
       await delay(50);
       assert.equal(witness.all.filter((item) => item.type === "doc").length, 0);
     } finally {
-      ada.ws.close();
+      writer.ws.close();
       witness.ws.close();
     }
 
     const plain = "plain.md";
     await fs.writeFile(path.join(dir, plain), fox);
-    const quiet = await hello(port, "Ada");
+    const quiet = await hello(port, "Writer");
     const seeing = await hello(port, "witness");
     try {
       await openDoc(seeing, "witness", plain);
       for (const text of ["", "no\n::\n", ":: 0\n"]) {
         quiet.send({
           type: "comment.add",
-          username: "Ada",
+          username: "Writer",
           path: plain,
           rev: 0,
           anchor: 8,
@@ -3396,7 +3396,7 @@ test("T-comment-add", async () => {
       }
       quiet.send({
         type: "comment.add",
-        username: "Ada",
+        username: "Writer",
         path: plain,
         rev: 0,
         anchor: 8,
@@ -3409,7 +3409,7 @@ test("T-comment-add", async () => {
       );
       quiet.send({
         type: "comment.add",
-        username: "Ada",
+        username: "Writer",
         path: plain,
         rev: 0,
         anchor: "8",
@@ -3422,7 +3422,7 @@ test("T-comment-add", async () => {
       );
       quiet.send({
         type: "comment.add",
-        username: "Ada",
+        username: "Writer",
         path: plain,
         anchor: 8,
         cursor: 11,
@@ -3442,11 +3442,11 @@ test("T-comment-add", async () => {
 
     const fence = "```\ncode\n```\n";
     await fs.writeFile(path.join(dir, "fence.md"), fence);
-    const coder = await hello(port, "Ada");
+    const coder = await hello(port, "Writer");
     try {
       coder.send({
         type: "comment.add",
-        username: "Ada",
+        username: "Writer",
         path: "fence.md",
         rev: 0,
         anchor: 0,
@@ -3459,7 +3459,7 @@ test("T-comment-add", async () => {
       );
       coder.send({
         type: "comment.add",
-        username: "Ada",
+        username: "Writer",
         path: "fence.md",
         rev: 0,
         anchor: 0,
@@ -3477,13 +3477,13 @@ test("T-comment-add", async () => {
 
     const table = "| Login stalls | Ends the character |\n| --- | --- |\n| yes | no |\n";
     await fs.writeFile(path.join(dir, "table.md"), table);
-    const tabler = await hello(port, "Ada");
+    const tabler = await hello(port, "Writer");
     try {
       const yes = table.indexOf("yes");
       const no = table.indexOf("no");
       tabler.send({
         type: "comment.add",
-        username: "Ada",
+        username: "Writer",
         path: "table.md",
         rev: 0,
         anchor: yes,
@@ -3497,7 +3497,7 @@ test("T-comment-add", async () => {
       assert.equal(await readDoc(dir, "table.md"), table);
       tabler.send({
         type: "comment.add",
-        username: "Ada",
+        username: "Writer",
         path: "table.md",
         rev: 0,
         anchor: yes,
@@ -3517,11 +3517,11 @@ test("T-comment-add", async () => {
 
     const marked = "See {c1}fox{/c1}.\n";
     await fs.writeFile(path.join(dir, "split.md"), marked);
-    const splitter = await hello(port, "Ada");
+    const splitter = await hello(port, "Writer");
     try {
       splitter.send({
         type: "comment.add",
-        username: "Ada",
+        username: "Writer",
         path: "split.md",
         rev: 0,
         anchor: marked.indexOf("ox"),
@@ -3539,11 +3539,11 @@ test("T-comment-add", async () => {
 
     const back = "back.md";
     await fs.writeFile(path.join(dir, back), fox);
-    const reverser = await hello(port, "Ada");
+    const reverser = await hello(port, "Writer");
     try {
       reverser.send({
         type: "comment.add",
-        username: "Ada",
+        username: "Writer",
         path: back,
         rev: 0,
         anchor: 11,
@@ -3560,11 +3560,11 @@ test("T-comment-add", async () => {
 
     const pair = "pair.md";
     await fs.writeFile(path.join(dir, pair), "one\ntwo\n");
-    const liner = await hello(port, "Ada");
+    const liner = await hello(port, "Writer");
     try {
       liner.send({
         type: "comment.add",
-        username: "Ada",
+        username: "Writer",
         path: pair,
         rev: 0,
         anchor: 0,
@@ -3581,13 +3581,13 @@ test("T-comment-add", async () => {
     const para = "aaa\n\nbbb\n";
     await fs.writeFile(path.join(dir, "para.md"), para);
     const holder = await hello(port, "Hold");
-    const other = await hello(port, "Ada");
+    const other = await hello(port, "Writer");
     try {
       const opened = await openDoc(holder, "Hold", "para.md");
       await syncLock(holder, [], "Hold", "para.md", 0, opened.rev, 3);
       other.send({
         type: "comment.add",
-        username: "Ada",
+        username: "Writer",
         path: "para.md",
         rev: opened.rev,
         anchor: 5,
@@ -3607,7 +3607,7 @@ test("T-comment-add", async () => {
     const held = "held.md";
     await fs.writeFile(path.join(dir, held), fox);
     const owner = await hello(port, "Hold");
-    const blocked = await hello(port, "Ada");
+    const blocked = await hello(port, "Writer");
     const watcher = await hello(port, "witness");
     try {
       await openDoc(watcher, "witness", held);
@@ -3615,7 +3615,7 @@ test("T-comment-add", async () => {
       await syncLock(owner, [watcher], "Hold", held, 0, opened.rev, opened.text.length);
       blocked.send({
         type: "comment.add",
-        username: "Ada",
+        username: "Writer",
         path: held,
         rev: opened.rev,
         anchor: 8,
@@ -4061,34 +4061,34 @@ test("kmc2taym: a reconnect does not take a line another session holds", async (
     const token = "page-token";
     const caret = text.indexOf("ab") + 2;
     const line = lockIndexAt(text, caret);
-    const page = await hello(port, "Ada", "docs", token);
-    const bea = await hello(port, "Bea", "docs", "bea-token");
-    const rev = (await openDoc(page, "Ada", "a.md")).rev;
-    await openDoc(bea, "Bea", "a.md");
-    await syncLock(page, [bea], "Ada", "a.md", caret, rev);
+    const page = await hello(port, "Writer", "docs", token);
+    const reader = await hello(port, "Reader", "docs", "reader-token");
+    const rev = (await openDoc(page, "Writer", "a.md")).rev;
+    await openDoc(reader, "Reader", "a.md");
+    await syncLock(page, [reader], "Writer", "a.md", caret, rev);
     await waitClosed(page.ws);
-    const freed = await bea.next((msg) => msg.type === "locks" && msg.path === "a.md");
-    assert.equal(freed.lines.some((item) => item.username === "Ada"), false);
-    await syncLock(bea, [], "Bea", "a.md", caret, rev);
-    const again = await hello(port, "Ada", "docs", token);
-    again.send({ type: "open", username: "Ada", path: "a.md" });
+    const freed = await reader.next((msg) => msg.type === "locks" && msg.path === "a.md");
+    assert.equal(freed.lines.some((item) => item.username === "Writer"), false);
+    await syncLock(reader, [], "Reader", "a.md", caret, rev);
+    const again = await hello(port, "Writer", "docs", token);
+    again.send({ type: "open", username: "Writer", path: "a.md" });
     const file = await again.next((msg) => msg.type === "file" && msg.path === "a.md");
     assert.equal(file.cursor, caret);
     assert.equal(file.anchor, caret);
-    assert.equal(file.locks.some((item) => item.index === line && item.username === "Ada"), false);
+    assert.equal(file.locks.some((item) => item.index === line && item.username === "Writer"), false);
     assert.deepEqual(
       file.locks.find((item) => item.index === line),
-      { index: line, username: "Bea", token: "bea-token" },
+      { index: line, username: "Reader", token: "reader-token" },
     );
-    again.send({ type: "lock", username: "Ada", path: "a.md", anchor: caret, cursor: caret, rev: file.rev });
+    again.send({ type: "lock", username: "Writer", path: "a.md", anchor: caret, cursor: caret, rev: file.rev });
     assert.deepEqual(await again.next((msg) => msg.type === "locks" || msg.type === "error"), {
       type: "error",
       status: 409,
-      heldBy: "Bea",
+      heldBy: "Reader",
     });
     again.send({
       type: "edit",
-      username: "Ada",
+      username: "Writer",
       path: "a.md",
       rev: file.rev,
       anchor: caret,
@@ -4099,17 +4099,17 @@ test("kmc2taym: a reconnect does not take a line another session holds", async (
     assert.deepEqual(await again.next((msg) => msg.type === "doc" || msg.type === "error"), {
       type: "error",
       status: 409,
-      heldBy: "Bea",
+      heldBy: "Reader",
     });
     assert.equal(await readDoc(dir, "a.md"), text);
-    bea.send({ type: "lock", username: "Bea", path: "a.md", anchor: caret, cursor: caret, rev: file.rev });
-    const still = await bea.next((msg) => msg.type === "locks" || msg.type === "error");
+    reader.send({ type: "lock", username: "Reader", path: "a.md", anchor: caret, cursor: caret, rev: file.rev });
+    const still = await reader.next((msg) => msg.type === "locks" || msg.type === "error");
     assert.equal(still.type, "locks");
     assert.deepEqual(
       still.lines.find((item) => item.index === line),
-      { index: line, username: "Bea", token: "bea-token" },
+      { index: line, username: "Reader", token: "reader-token" },
     );
-    bea.ws.close();
+    reader.ws.close();
     again.ws.close();
   });
 });
@@ -4147,86 +4147,86 @@ test("the hub ignores a session token outside the accepted pattern", async () =>
 test("a gone token leaves the lock and the last close deletes an unreferenced picture", async () => {
   await withDocs(async ({ port, dir }) => {
     await fs.writeFile(path.join(dir, "pic.md"), "alpha beta\n");
-    const ada = await hello(port, "Ada", "docs", "ada-tab");
-    const attached = await attachBytes(ada, "Ada", "pic.md", PNG, { cursor: 8 });
+    const writer = await hello(port, "Writer", "docs", "writer-tab");
+    const attached = await attachBytes(writer, "Writer", "pic.md", PNG, { cursor: 8 });
     const name = imageFile(attached.file.text, "pic", "png");
     const full = path.join(dir, "pic", name);
-    const extra = await attachBytes(ada, "Ada", "pic.md", PNG, { cursor: 8 });
+    const extra = await attachBytes(writer, "Writer", "pic.md", PNG, { cursor: 8 });
     const kept = imageFiles(extra.file.text, "pic", "png").find((file) => file !== name);
     const keptFull = path.join(dir, "pic", kept);
     const start = extra.file.text.indexOf(`![${name}]`);
     const end = extra.file.text.indexOf("\n", start) + 1;
-    ada.send({
+    writer.send({
       type: "edit",
-      username: "Ada",
+      username: "Writer",
       path: "pic.md",
       rev: extra.file.rev,
       anchor: start,
       cursor: end,
       op: "delete",
     });
-    const removed = await takeDoc(ada);
+    const removed = await takeDoc(writer);
     assert.equal(removed.text.includes(`![${name}]`), false);
     assert.equal(removed.text.includes(`![${kept}]`), true);
     assert.ok((await fs.readFile(full)).equals(PNG));
     const caret = removed.cursor;
-    await waitClosed(ada.ws);
+    await waitClosed(writer.ws);
     await waitAbsent(full);
     assert.ok((await fs.readFile(keptFull)).equals(PNG));
 
-    const bea = await hello(port, "Bea", "docs", "bea-tab");
-    const opened = await openDoc(bea, "Bea", "pic.md");
-    bea.send({ type: "lock", username: "Bea", path: "pic.md", anchor: caret, cursor: caret, rev: opened.rev });
-    const locks = await bea.next((msg) => msg.type === "locks" || msg.type === "error");
+    const reader = await hello(port, "Reader", "docs", "reader-tab");
+    const opened = await openDoc(reader, "Reader", "pic.md");
+    reader.send({ type: "lock", username: "Reader", path: "pic.md", anchor: caret, cursor: caret, rev: opened.rev });
+    const locks = await reader.next((msg) => msg.type === "locks" || msg.type === "error");
     assert.equal(locks.type, "locks");
-    assert.equal(locks.lines.some((line) => line.username === "Ada"), false);
-    bea.ws.close();
+    assert.equal(locks.lines.some((line) => line.username === "Writer"), false);
+    reader.ws.close();
   });
 });
 
 test("a different token is another session, and its document keeps the picture until that tab leaves", async () => {
   await withDocs(async ({ port, dir }) => {
     await fs.writeFile(path.join(dir, "pic.md"), "alpha beta\n\ngamma\n");
-    const ada = await hello(port, "Ada", "docs", "ada-tab");
-    const attached = await attachBytes(ada, "Ada", "pic.md", PNG, { cursor: 8 });
+    const writer = await hello(port, "Writer", "docs", "writer-tab");
+    const attached = await attachBytes(writer, "Writer", "pic.md", PNG, { cursor: 8 });
     const name = imageFile(attached.file.text, "pic", "png");
     const full = path.join(dir, "pic", name);
     const start = attached.file.text.indexOf(`![${name}]`);
     const end = attached.file.text.indexOf("\n", start) + 1;
-    ada.send({
+    writer.send({
       type: "edit",
-      username: "Ada",
+      username: "Writer",
       path: "pic.md",
       rev: attached.file.rev,
       anchor: start,
       cursor: end,
       op: "delete",
     });
-    const removed = await takeDoc(ada);
+    const removed = await takeDoc(writer);
     assert.equal(removed.text.includes(`![${name}]`), false);
     assert.ok((await fs.readFile(full)).equals(PNG));
-    const bea = await hello(port, "Ada", "docs", "bea-tab");
-    const opened = await openDoc(bea, "Ada", "pic.md");
+    const reader = await hello(port, "Writer", "docs", "reader-tab");
+    const opened = await openDoc(reader, "Writer", "pic.md");
     const caret = opened.text.indexOf("gamma");
-    await syncLock(ada, [bea], "Ada", "pic.md", caret, opened.rev);
-    bea.send({ type: "lock", username: "Ada", path: "pic.md", anchor: caret, cursor: caret, rev: opened.rev });
-    assert.deepEqual(await bea.next((msg) => msg.type === "error" || msg.type === "locks"), {
+    await syncLock(writer, [reader], "Writer", "pic.md", caret, opened.rev);
+    reader.send({ type: "lock", username: "Writer", path: "pic.md", anchor: caret, cursor: caret, rev: opened.rev });
+    assert.deepEqual(await reader.next((msg) => msg.type === "error" || msg.type === "locks"), {
       type: "error",
       status: 409,
-      heldBy: "Ada",
+      heldBy: "Writer",
     });
-    await waitClosed(ada.ws);
+    await waitClosed(writer.ws);
     await stays(full);
-    const freed = await bea.next((msg) => msg.type === "locks" && msg.path === "pic.md");
-    assert.equal(freed.lines.some((line) => line.token === "ada-tab"), false);
-    bea.send({ type: "lock", username: "Ada", path: "pic.md", anchor: caret, cursor: caret, rev: freed.rev });
-    const took = await bea.next((msg) => msg.type === "locks" || msg.type === "error");
+    const freed = await reader.next((msg) => msg.type === "locks" && msg.path === "pic.md");
+    assert.equal(freed.lines.some((line) => line.token === "writer-tab"), false);
+    reader.send({ type: "lock", username: "Writer", path: "pic.md", anchor: caret, cursor: caret, rev: freed.rev });
+    const took = await reader.next((msg) => msg.type === "locks" || msg.type === "error");
     assert.equal(took.type, "locks");
     assert.equal(
-      took.lines.some((line) => line.token === "bea-tab" && line.index === lockIndexAt(opened.text, caret)),
+      took.lines.some((line) => line.token === "reader-tab" && line.index === lockIndexAt(opened.text, caret)),
       true,
     );
-    await waitClosed(bea.ws);
+    await waitClosed(reader.ws);
     await waitAbsent(full);
   });
 });
@@ -4235,14 +4235,14 @@ test("a second open with the same token is not held by that user", async () => {
   await withDocs(async ({ port, dir }) => {
     await fs.writeFile(path.join(dir, "again.md"), "alpha beta\n\ngamma delta\n");
     const token = "same-tab";
-    const ada = await hello(port, "Ada", "docs", token);
-    const opened = await openDoc(ada, "Ada", "again.md");
-    await syncLock(ada, [], "Ada", "again.md", 3, opened.rev);
-    await waitClosed(ada.ws);
-    const again = await hello(port, "Ada", "docs", token);
-    const file = await openDoc(again, "Ada", "again.md");
+    const writer = await hello(port, "Writer", "docs", token);
+    const opened = await openDoc(writer, "Writer", "again.md");
+    await syncLock(writer, [], "Writer", "again.md", 3, opened.rev);
+    await waitClosed(writer.ws);
+    const again = await hello(port, "Writer", "docs", token);
+    const file = await openDoc(again, "Writer", "again.md");
     assert.equal(file.cursor, 3);
-    const attached = await attachBytes(again, "Ada", "again.md", PNG, { cursor: 3 });
+    const attached = await attachBytes(again, "Writer", "again.md", PNG, { cursor: 3 });
     assert.notEqual(attached.status, 409, attached.heldBy || JSON.stringify(attached));
     assert.equal(attached.file.text.includes("!["), true);
     assert.notEqual(attached.file.text, file.text);
@@ -4256,28 +4256,28 @@ test("a live socket with the same token does not hold a paste, and opening anoth
     await fs.writeFile(path.join(dir, "away.md"), "Away.\n");
     await fs.writeFile(path.join(dir, "pic.md"), "alpha beta\n");
     const token = "same-tab";
-    const first = await hello(port, "Ada", "docs", token);
-    const opened = await openDoc(first, "Ada", "again.md");
-    await syncLock(first, [], "Ada", "again.md", 3, opened.rev);
-    const second = await hello(port, "Ada", "docs", token);
-    await openDoc(second, "Ada", "again.md");
-    const attached = await attachBytes(second, "Ada", "again.md", PNG, { cursor: 3 });
+    const first = await hello(port, "Writer", "docs", token);
+    const opened = await openDoc(first, "Writer", "again.md");
+    await syncLock(first, [], "Writer", "again.md", 3, opened.rev);
+    const second = await hello(port, "Writer", "docs", token);
+    await openDoc(second, "Writer", "again.md");
+    const attached = await attachBytes(second, "Writer", "again.md", PNG, { cursor: 3 });
     assert.notEqual(attached.status, 409, attached.heldBy || JSON.stringify(attached));
     assert.equal(attached.file.text.includes("!["), true);
     first.ws.close();
     second.ws.close();
 
-    const holder = await hello(port, "Ada", "docs", token);
-    const shot = await attachBytes(holder, "Ada", "pic.md", PNG, { cursor: 8 });
+    const holder = await hello(port, "Writer", "docs", token);
+    const shot = await attachBytes(holder, "Writer", "pic.md", PNG, { cursor: 8 });
     const name = imageFile(shot.file.text, "pic", "png");
     const full = path.join(dir, "pic", name);
-    const extra = await attachBytes(holder, "Ada", "pic.md", PNG, { cursor: 8 });
+    const extra = await attachBytes(holder, "Writer", "pic.md", PNG, { cursor: 8 });
     const kept = imageFiles(extra.file.text, "pic", "png").find((file) => file !== name);
     const start = extra.file.text.indexOf(`![${name}]`);
     const end = extra.file.text.indexOf("\n", start) + 1;
     holder.send({
       type: "edit",
-      username: "Ada",
+      username: "Writer",
       path: "pic.md",
       rev: extra.file.rev,
       anchor: start,
@@ -4287,8 +4287,8 @@ test("a live socket with the same token does not hold a paste, and opening anoth
     const removed = await takeDoc(holder);
     assert.equal(removed.text.includes(`![${name}]`), false);
     assert.ok((await fs.readFile(full)).equals(PNG));
-    const later = await hello(port, "Ada", "docs", token);
-    later.send({ type: "open", username: "Ada", path: "away.md" });
+    const later = await hello(port, "Writer", "docs", token);
+    later.send({ type: "open", username: "Writer", path: "away.md" });
     const away = await later.next((msg) => msg.type === "file" && msg.path === "away.md");
     assert.equal(away.text, "Away.\n");
     await waitAbsent(full);
@@ -4306,26 +4306,26 @@ test("a live socket with the same token takes the line the previous socket holds
     const token = "same-token";
     const caret = text.indexOf("three");
     const index = lockIndexAt(text, caret);
-    const first = await hello(port, "Ada", "docs", token);
-    const second = await hello(port, "Ada", "docs", token);
-    const rev = (await openDoc(first, "Ada", "a.md")).rev;
-    await openDoc(second, "Ada", "a.md");
-    await syncLock(first, [second], "Ada", "a.md", caret, rev);
-    second.send({ type: "lock", username: "Ada", path: "a.md", anchor: caret, cursor: caret, rev });
+    const first = await hello(port, "Writer", "docs", token);
+    const second = await hello(port, "Writer", "docs", token);
+    const rev = (await openDoc(first, "Writer", "a.md")).rev;
+    await openDoc(second, "Writer", "a.md");
+    await syncLock(first, [second], "Writer", "a.md", caret, rev);
+    second.send({ type: "lock", username: "Writer", path: "a.md", anchor: caret, cursor: caret, rev });
     const took = await second.next((msg) => msg.type === "locks" || msg.type === "error");
     assert.equal(took.type, "locks");
-    assert.deepEqual(took.lines.filter((line) => line.index === index), [{ index, username: "Ada", token }]);
+    assert.deepEqual(took.lines.filter((line) => line.index === index), [{ index, username: "Writer", token }]);
     await first.next((msg) => msg.type === "locks" && msg.path === "a.md");
-    const other = await hello(port, "Bea", "docs", "other-token");
-    await openDoc(other, "Bea", "a.md");
-    other.send({ type: "lock", username: "Bea", path: "a.md", anchor: caret, cursor: caret, rev });
+    const other = await hello(port, "Reader", "docs", "other-token");
+    await openDoc(other, "Reader", "a.md");
+    other.send({ type: "lock", username: "Reader", path: "a.md", anchor: caret, cursor: caret, rev });
     assert.deepEqual(await other.next((msg) => msg.type === "error" || msg.type === "locks"), {
       type: "error",
       status: 409,
-      heldBy: "Ada",
+      heldBy: "Writer",
     });
     // The second socket left the line. It stays unlisted only if the first socket dropped it.
-    const moved = await syncLock(second, [first], "Ada", "a.md", 0, rev);
+    const moved = await syncLock(second, [first], "Writer", "a.md", 0, rev);
     assert.equal(moved.lines.some((line) => line.index === index), false);
     first.ws.close();
     second.ws.close();
@@ -4337,32 +4337,32 @@ test("opening another document is the last close for a token socket", async () =
   await withDocs(async ({ port, dir }) => {
     await fs.writeFile(path.join(dir, "pic.md"), "alpha beta\n");
     await fs.writeFile(path.join(dir, "away.md"), "Away.\n");
-    const ada = await hello(port, "Ada", "docs", "ada-tab");
-    const attached = await attachBytes(ada, "Ada", "pic.md", PNG, { cursor: 8 });
+    const writer = await hello(port, "Writer", "docs", "writer-tab");
+    const attached = await attachBytes(writer, "Writer", "pic.md", PNG, { cursor: 8 });
     const name = imageFile(attached.file.text, "pic", "png");
     const full = path.join(dir, "pic", name);
-    const extra = await attachBytes(ada, "Ada", "pic.md", PNG, { cursor: 8 });
+    const extra = await attachBytes(writer, "Writer", "pic.md", PNG, { cursor: 8 });
     const kept = imageFiles(extra.file.text, "pic", "png").find((file) => file !== name);
     const start = extra.file.text.indexOf(`![${name}]`);
     const end = extra.file.text.indexOf("\n", start) + 1;
-    ada.send({
+    writer.send({
       type: "edit",
-      username: "Ada",
+      username: "Writer",
       path: "pic.md",
       rev: extra.file.rev,
       anchor: start,
       cursor: end,
       op: "delete",
     });
-    const removed = await takeDoc(ada);
+    const removed = await takeDoc(writer);
     assert.equal(removed.text.includes(`![${name}]`), false);
     assert.ok((await fs.readFile(full)).equals(PNG));
-    ada.send({ type: "open", username: "Ada", path: "away.md" });
-    const away = await ada.next((msg) => msg.type === "file" && msg.path === "away.md");
+    writer.send({ type: "open", username: "Writer", path: "away.md" });
+    const away = await writer.next((msg) => msg.type === "file" && msg.path === "away.md");
     assert.equal(away.text, "Away.\n");
     await waitAbsent(full);
     assert.ok((await fs.readFile(path.join(dir, "pic", kept))).equals(PNG));
-    ada.ws.close();
+    writer.ws.close();
   });
 });
 
@@ -4370,9 +4370,9 @@ test("picture: a space in the document path keeps the file when another document
   await withDocs(async ({ port, dir }) => {
     await fs.writeFile(path.join(dir, "Test Page.md"), "alpha beta\n");
     await fs.writeFile(path.join(dir, "away.md"), "Away.\n");
-    const ada = await hello(port, "Ada", "docs", "ada-tab");
+    const writer = await hello(port, "Writer", "docs", "writer-tab");
     try {
-      const attached = await attachBytes(ada, "Ada", "Test Page.md", PNG, { cursor: 8 });
+      const attached = await attachBytes(writer, "Writer", "Test Page.md", PNG, { cursor: 8 });
       const name = imageFile(attached.file.text, "Test Page", "png");
       assert.notEqual(name, "");
       const full = path.join(dir, "Test Page", name);
@@ -4382,36 +4382,36 @@ test("picture: a space in the document path keeps the file when another document
       assert.equal(raw.status, 200);
       assert.ok(raw.body.equals(PNG));
 
-      ada.send({ type: "open", username: "Ada", path: "away.md" });
-      const away = await ada.next((msg) => msg.type === "file" && msg.path === "away.md");
+      writer.send({ type: "open", username: "Writer", path: "away.md" });
+      const away = await writer.next((msg) => msg.type === "file" && msg.path === "away.md");
       assert.equal(away.text, "Away.\n");
       assert.ok((await fs.readFile(full)).equals(PNG));
       const still = await getRaw(port, `/raw/docs/${encodeURIComponent("Test Page")}/${name}`);
       assert.equal(still.status, 200);
       assert.ok(still.body.equals(PNG));
 
-      ada.send({ type: "open", username: "Ada", path: "Test Page.md" });
-      const back = await ada.next((msg) => msg.type === "file" && msg.path === "Test Page.md");
+      writer.send({ type: "open", username: "Writer", path: "Test Page.md" });
+      const back = await writer.next((msg) => msg.type === "file" && msg.path === "Test Page.md");
       const start = back.text.indexOf(`![${name}]`);
       const end = back.text.indexOf("\n", start) + 1;
-      ada.send({
+      writer.send({
         type: "edit",
-        username: "Ada",
+        username: "Writer",
         path: "Test Page.md",
         rev: back.rev,
         anchor: start,
         cursor: end,
         op: "delete",
       });
-      const removed = await takeDoc(ada);
+      const removed = await takeDoc(writer);
       assert.equal(removed.text.includes(`![${name}]`), false);
       assert.ok((await fs.readFile(full)).equals(PNG));
-      ada.send({ type: "open", username: "Ada", path: "away.md" });
-      await ada.next((msg) => msg.type === "file" && msg.path === "away.md");
+      writer.send({ type: "open", username: "Writer", path: "away.md" });
+      await writer.next((msg) => msg.type === "file" && msg.path === "away.md");
       await waitAbsent(full);
       assert.equal((await getRaw(port, `/raw/docs/${encodeURIComponent("Test Page")}/${name}`)).status, 404);
     } finally {
-      ada.ws.close();
+      writer.ws.close();
     }
   });
 });
@@ -4421,9 +4421,9 @@ test("picture: a parenthesis in the document path keeps the file when another do
     const rel = "Plan (draft).md";
     await fs.writeFile(path.join(dir, rel), "alpha beta\n");
     await fs.writeFile(path.join(dir, "away.md"), "Away.\n");
-    const ada = await hello(port, "Ada", "docs", "ada-tab");
+    const writer = await hello(port, "Writer", "docs", "writer-tab");
     try {
-      const attached = await attachBytes(ada, "Ada", rel, PNG, { cursor: 8 });
+      const attached = await attachBytes(writer, "Writer", rel, PNG, { cursor: 8 });
       const name = imageFile(attached.file.text, "Plan (draft)", "png");
       assert.notEqual(name, "");
       assert.equal(attached.file.text.includes(`![${name}](<Plan (draft)/${name}>)`), true);
@@ -4434,15 +4434,15 @@ test("picture: a parenthesis in the document path keeps the file when another do
       assert.equal(raw.status, 200);
       assert.ok(raw.body.equals(PNG));
 
-      ada.send({ type: "open", username: "Ada", path: "away.md" });
-      const away = await ada.next((msg) => msg.type === "file" && msg.path === "away.md");
+      writer.send({ type: "open", username: "Writer", path: "away.md" });
+      const away = await writer.next((msg) => msg.type === "file" && msg.path === "away.md");
       assert.equal(away.text, "Away.\n");
       assert.ok((await fs.readFile(full)).equals(PNG));
       const still = await getRaw(port, rawPath);
       assert.equal(still.status, 200);
       assert.ok(still.body.equals(PNG));
     } finally {
-      ada.ws.close();
+      writer.ws.close();
     }
   });
 });
@@ -4734,10 +4734,10 @@ test("create places a file in the directory that already normalizes to that segm
 
       await fs.mkdir(path.join(dir, "notes"));
       await fs.mkdir(path.join(dir, "Notes"));
-      const exact = await made("NOTES/Zed.md", "z\n");
-      assert.equal(exact.file.path, "notes/zed.md");
-      assert.equal(await readDoc(dir, "notes/zed.md"), "z\n");
-      await absent("Notes/zed.md");
+      const exact = await made("NOTES/Zeta.md", "z\n");
+      assert.equal(exact.file.path, "notes/zeta.md");
+      assert.equal(await readDoc(dir, "notes/zeta.md"), "z\n");
+      await absent("Notes/zeta.md");
 
       await fs.mkdir(path.join(dir, "My_Notes"));
       const clash = await made("my-notes/other.md", "no\n");
@@ -4903,7 +4903,7 @@ test("picture: names, kinds, and placement", () => {
   assert.equal(empty.doc, `${line}\n`);
   assert.equal(empty.caret, empty.doc.length);
 
-  const note = "Hello\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nA note.\n```\n";
+  const note = "Hello\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Writer\nA note.\n```\n";
   const placed = imagePlacement(note, note.indexOf("A note.") + 2, line);
   assert.equal(placed.doc, `${note}\n${line}\n`);
   assert.equal(placed.doc.slice(0, placed.doc.lastIndexOf("```")).includes("!["), false);
@@ -4988,11 +4988,11 @@ test("picture: names, kinds, and placement", () => {
 test("picture: a PNG attach is its own paragraph and GET /raw returns the bytes", async () => {
   await withDocs(async ({ port, dir }) => {
     await fs.writeFile(path.join(dir, "pic.md"), "alpha beta\n");
-    const ada = await hello(port, "Ada");
+    const writer = await hello(port, "Writer");
     const wit = await hello(port, "Wit");
     try {
       await openDoc(wit, "Wit", "pic.md");
-      const attached = await attachBytes(ada, "Ada", "pic.md", PNG, { cursor: 8 });
+      const attached = await attachBytes(writer, "Writer", "pic.md", PNG, { cursor: 8 });
       const name = imageFile(attached.file.text, "pic", "png");
       const line = `![${name}](pic/${name})`;
       assert.equal(attached.file.text, `alpha beta\n\n${line}\n`);
@@ -5015,15 +5015,15 @@ test("picture: a PNG attach is its own paragraph and GET /raw returns the bytes"
       assert.equal(raw.type, "image/png");
       assert.ok(raw.body.equals(PNG));
 
-      ada.send({ type: "list", username: "Ada" });
-      const docs = await ada.next((msg) => msg.type === "docs");
+      writer.send({ type: "list", username: "Writer" });
+      const docs = await writer.next((msg) => msg.type === "docs");
       assert.ok(docs.files.includes("pic.md"));
       assert.equal(docs.files.some((file) => file === "pic" || file.startsWith("pic/")), false);
-      ada.send({ type: "open", username: "Ada", path: "pic" });
-      const missing = await ada.next((msg) => (msg.type === "error" && msg.status === 404) || (msg.type === "file" && msg.path === "pic"));
+      writer.send({ type: "open", username: "Writer", path: "pic" });
+      const missing = await writer.next((msg) => (msg.type === "error" && msg.status === 404) || (msg.type === "file" && msg.path === "pic"));
       assert.equal(missing.type, "error");
 
-      const again = await attachBytes(ada, "Ada", "pic.md", PNG, { cursor: 8 });
+      const again = await attachBytes(writer, "Writer", "pic.md", PNG, { cursor: 8 });
       const names = imageFiles(again.file.text, "pic", "png");
       assert.equal(names.length, 2);
       assert.ok(names.includes(name));
@@ -5040,7 +5040,7 @@ test("picture: a PNG attach is its own paragraph and GET /raw returns the bytes"
       for (const sample of samples) {
         const rel = `${sample.ext}.md`;
         await fs.writeFile(path.join(dir, rel), "alpha beta\n");
-        const done = await attachBytes(ada, "Ada", rel, sample.bytes, { cursor: 8 });
+        const done = await attachBytes(writer, "Writer", rel, sample.bytes, { cursor: 8 });
         const file = imageFile(done.file.text, sample.ext, sample.ext);
         assert.equal(done.file.text, `alpha beta\n\n![${file}](${sample.ext}/${file})\n`);
         const body = await getRaw(port, `/raw/docs/${sample.ext}/${file}`);
@@ -5049,7 +5049,7 @@ test("picture: a PNG attach is its own paragraph and GET /raw returns the bytes"
         assert.ok(body.body.equals(sample.bytes));
       }
     } finally {
-      ada.ws.close();
+      writer.ws.close();
       wit.ws.close();
     }
   });
@@ -5058,35 +5058,35 @@ test("picture: a PNG attach is its own paragraph and GET /raw returns the bytes"
 test("picture: a non-image and one byte over 2 MiB write nothing", async () => {
   await withDocs(async ({ port, dir }) => {
     await fs.writeFile(path.join(dir, "pic.md"), "alpha beta\n");
-    const ada = await hello(port, "Ada");
+    const writer = await hello(port, "Writer");
     try {
-      ada.send({ type: "attach", username: "Ada", path: "missing.md" });
-      sendBytes(ada, PNG);
-      const missing = await ada.next((msg) => msg.type === "error" || msg.type === "doc");
+      writer.send({ type: "attach", username: "Writer", path: "missing.md" });
+      sendBytes(writer, PNG);
+      const missing = await writer.next((msg) => msg.type === "error" || msg.type === "doc");
       assert.equal(missing.type, "error");
       assert.equal(missing.status, 404);
       assert.equal(await readDoc(dir, "pic.md"), "alpha beta\n");
 
-      const empty = await attachBytes(ada, "Ada", "pic.md", Buffer.alloc(0), { cursor: 8 });
+      const empty = await attachBytes(writer, "Writer", "pic.md", Buffer.alloc(0), { cursor: 8 });
       assert.equal(empty.status, 400);
       assert.equal(empty.reason, "empty image");
-      const text = await attachBytes(ada, "Ada", "pic.md", Buffer.from("not an image"), { cursor: 8 });
+      const text = await attachBytes(writer, "Writer", "pic.md", Buffer.from("not an image"), { cursor: 8 });
       assert.equal(text.status, 400);
       assert.equal(text.reason, "not an image");
-      const nowhere = await attachBytes(ada, "Ada", "pic.md", PNG);
+      const nowhere = await attachBytes(writer, "Writer", "pic.md", PNG);
       assert.equal(nowhere.status, 400);
       assert.equal(await readDoc(dir, "pic.md"), "alpha beta\n");
       await assert.rejects(fs.lstat(path.join(dir, "pic")), (err) => err.code === "ENOENT");
     } finally {
-      ada.ws.close();
+      writer.ws.close();
     }
 
-    const huge = await hello(port, "Ada");
+    const huge = await hello(port, "Writer");
     const until = closed(huge.ws);
     huge.ws.addEventListener("error", () => {});
     const over = Buffer.alloc(MAX_PAYLOAD + 1);
     PNG.copy(over, 0);
-    huge.send({ type: "attach", username: "Ada", path: "pic.md", cursor: 8 });
+    huge.send({ type: "attach", username: "Writer", path: "pic.md", cursor: 8 });
     sendBytes(huge, over);
     await Promise.race([
       until,
@@ -5104,9 +5104,9 @@ test("picture: exactly 2 MiB is kept", async () => {
     await fs.writeFile(path.join(dir, "pic.md"), "alpha beta\n");
     const bytes = Buffer.alloc(MAX_PAYLOAD);
     PNG.copy(bytes, 0);
-    const ada = await hello(port, "Ada");
+    const writer = await hello(port, "Writer");
     try {
-      const attached = await attachBytes(ada, "Ada", "pic.md", bytes, { cursor: 8 }, 20000);
+      const attached = await attachBytes(writer, "Writer", "pic.md", bytes, { cursor: 8 }, 20000);
       const name = imageFile(attached.file.text, "pic", "png");
       assert.notEqual(name, "");
       assert.equal(attached.file.text, `alpha beta\n\n![${name}](pic/${name})\n`);
@@ -5116,7 +5116,7 @@ test("picture: exactly 2 MiB is kept", async () => {
       assert.equal(raw.body.length, MAX_PAYLOAD);
       assert.ok(raw.body.equals(bytes));
     } finally {
-      ada.ws.close();
+      writer.ws.close();
     }
   });
 });
@@ -5124,19 +5124,19 @@ test("picture: exactly 2 MiB is kept", async () => {
 test("picture: a held span names that user and writes nothing", async () => {
   await withDocs(async ({ port, dir }) => {
     await fs.writeFile(path.join(dir, "pic.md"), "alpha beta\n");
-    const bea = await hello(port, "Bea");
-    const ada = await hello(port, "Ada");
+    const reader = await hello(port, "Reader");
+    const writer = await hello(port, "Writer");
     try {
-      const opened = await openDoc(bea, "Bea", "pic.md");
-      await syncLock(bea, [], "Bea", "pic.md", 0, opened.rev);
-      const refused = await attachBytes(ada, "Ada", "pic.md", PNG, { cursor: 0 });
+      const opened = await openDoc(reader, "Reader", "pic.md");
+      await syncLock(reader, [], "Reader", "pic.md", 0, opened.rev);
+      const refused = await attachBytes(writer, "Writer", "pic.md", PNG, { cursor: 0 });
       assert.equal(refused.status, 409);
-      assert.equal(refused.heldBy, "Bea");
+      assert.equal(refused.heldBy, "Reader");
       assert.equal(await readDoc(dir, "pic.md"), "alpha beta\n");
       await assert.rejects(fs.lstat(path.join(dir, "pic")), (err) => err.code === "ENOENT");
     } finally {
-      ada.ws.close();
-      bea.ws.close();
+      writer.ws.close();
+      reader.ws.close();
     }
   });
 });
@@ -5144,69 +5144,69 @@ test("picture: a held span names that user and writes nothing", async () => {
 test("picture: undo restores the line and the last close drops an unreferenced file", async () => {
   await withDocs(async ({ port, dir }) => {
     await fs.writeFile(path.join(dir, "pic.md"), "alpha beta\n");
-    const ada = await hello(port, "Ada");
+    const writer = await hello(port, "Writer");
     try {
-      const attached = await attachBytes(ada, "Ada", "pic.md", PNG, { cursor: 8 });
+      const attached = await attachBytes(writer, "Writer", "pic.md", PNG, { cursor: 8 });
       const name = imageFile(attached.file.text, "pic", "png");
       const full = path.join(dir, "pic", name);
-      ada.send({ type: "undo", username: "Ada", path: "pic.md", rev: attached.file.rev });
-      const undone = await takeDoc(ada);
+      writer.send({ type: "undo", username: "Writer", path: "pic.md", rev: attached.file.rev });
+      const undone = await takeDoc(writer);
       assert.equal(undone.text, "alpha beta\n");
       assert.ok((await fs.readFile(full)).equals(PNG));
-      ada.send({ type: "redo", username: "Ada", path: "pic.md", rev: undone.rev });
-      const redone = await takeDoc(ada);
+      writer.send({ type: "redo", username: "Writer", path: "pic.md", rev: undone.rev });
+      const redone = await takeDoc(writer);
       assert.equal(redone.text, attached.file.text);
       assert.ok((await fs.readFile(full)).equals(PNG));
 
-      const extra = await attachBytes(ada, "Ada", "pic.md", PNG, { cursor: 8 });
+      const extra = await attachBytes(writer, "Writer", "pic.md", PNG, { cursor: 8 });
       const kept = imageFiles(extra.file.text, "pic", "png").find((file) => file !== name);
       assert.ok(kept);
       const keptFull = path.join(dir, "pic", kept);
       const start = extra.file.text.indexOf(`![${name}]`);
       const end = extra.file.text.indexOf("\n", start) + 1;
-      ada.send({
+      writer.send({
         type: "edit",
-        username: "Ada",
+        username: "Writer",
         path: "pic.md",
         rev: extra.file.rev,
         anchor: start,
         cursor: end,
         op: "delete",
       });
-      const removed = await takeDoc(ada);
+      const removed = await takeDoc(writer);
       assert.equal(removed.text.includes(`![${name}]`), false);
       assert.equal(removed.text.includes(`![${kept}]`), true);
       assert.ok((await fs.readFile(full)).equals(PNG));
-      ada.send({ type: "undo", username: "Ada", path: "pic.md", rev: removed.rev });
-      const back = await takeDoc(ada);
+      writer.send({ type: "undo", username: "Writer", path: "pic.md", rev: removed.rev });
+      const back = await takeDoc(writer);
       assert.equal(back.text.includes(`![${name}]`), true);
       assert.ok((await fs.readFile(full)).equals(PNG));
       const again = back.text.indexOf(`![${name}]`);
-      ada.send({
+      writer.send({
         type: "edit",
-        username: "Ada",
+        username: "Writer",
         path: "pic.md",
         rev: back.rev,
         anchor: again,
         cursor: back.text.indexOf("\n", again) + 1,
         op: "delete",
       });
-      const gone = await takeDoc(ada);
+      const gone = await takeDoc(writer);
       assert.equal(gone.text.includes(`![${name}]`), false);
 
-      const bea = await hello(port, "Bea");
+      const reader = await hello(port, "Reader");
       try {
-        await openDoc(bea, "Bea", "pic.md");
-        await waitClosed(ada.ws);
+        await openDoc(reader, "Reader", "pic.md");
+        await waitClosed(writer.ws);
         await stays(full);
         await stays(keptFull);
       } finally {
-        await waitClosed(bea.ws);
+        await waitClosed(reader.ws);
       }
       await waitAbsent(full);
       assert.ok((await fs.readFile(keptFull)).equals(PNG));
     } finally {
-      ada.ws.close();
+      writer.ws.close();
     }
   });
 });
@@ -5224,14 +5224,14 @@ test("picture: a title change does not move the file, and a move rewrites that d
     await fs.writeFile(path.join(dir, "notes", "plain.md"), "plain\n");
     await fs.mkdir(path.join(dir, "archive", "plain"));
     await fs.mkdir(path.join(dir, "archive", "welcome"));
-    const ada = await hello(port, "Ada");
+    const writer = await hello(port, "Writer");
     try {
-      const titled = await attachBytes(ada, "Ada", "titled.md", PNG, { cursor: 2 });
+      const titled = await attachBytes(writer, "Writer", "titled.md", PNG, { cursor: 2 });
       const titledName = imageFile(titled.file.text, "titled", "png");
       const titledFull = path.join(dir, "titled", titledName);
-      ada.send({
+      writer.send({
         type: "edit",
-        username: "Ada",
+        username: "Writer",
         path: "titled.md",
         rev: titled.file.rev,
         anchor: 2,
@@ -5239,34 +5239,34 @@ test("picture: a title change does not move the file, and a move rewrites that d
         op: "insert",
         text: "New",
       });
-      const renamed = await takeDoc(ada);
+      const renamed = await takeDoc(writer);
       assert.match(renamed.text, /^# New title\n/);
       assert.equal(renamed.text.includes(`titled/${titledName}`), true);
       assert.ok((await fs.readFile(titledFull)).equals(PNG));
 
-      ada.send({ type: "move", username: "Ada", path: "notes/plain.md", dir: "archive" });
-      const plain = await ada.next((msg) => msg.type === "moved" || msg.type === "error");
+      writer.send({ type: "move", username: "Writer", path: "notes/plain.md", dir: "archive" });
+      const plain = await writer.next((msg) => msg.type === "moved" || msg.type === "error");
       assert.equal(plain.type, "error");
       assert.equal(plain.status, 409);
       assert.equal(await readDoc(dir, "notes/plain.md"), "plain\n");
       assert.equal((await fs.lstat(path.join(dir, "archive", "plain"))).isDirectory(), true);
 
-      const welcome = await attachBytes(ada, "Ada", "notes/welcome.md", PNG, { cursor: 8 });
+      const welcome = await attachBytes(writer, "Writer", "notes/welcome.md", PNG, { cursor: 8 });
       const name = imageFile(welcome.file.text, "notes/welcome", "png");
       assert.equal(welcome.file.text.includes("https://example.com/a.png"), true);
       assert.equal(welcome.file.text.includes("data:image/png;base64,aaaa"), true);
       assert.equal(welcome.file.text.startsWith(`alpha beta\n\n![${name}](notes/welcome/${name})\n`), true);
       const from = path.join(dir, "notes", "welcome", name);
-      ada.send({ type: "move", username: "Ada", path: "notes/welcome.md", dir: "archive" });
-      const blocked = await ada.next((msg) => msg.type === "moved" || msg.type === "error");
+      writer.send({ type: "move", username: "Writer", path: "notes/welcome.md", dir: "archive" });
+      const blocked = await writer.next((msg) => msg.type === "moved" || msg.type === "error");
       assert.equal(blocked.status, 409);
       assert.equal(await readDoc(dir, "notes/welcome.md"), welcome.file.text);
       assert.ok((await fs.readFile(from)).equals(PNG));
       assert.equal((await fs.lstat(path.join(dir, "archive", "welcome"))).isDirectory(), true);
 
       await fs.rm(path.join(dir, "archive", "welcome"), { recursive: true });
-      ada.send({ type: "move", username: "Ada", path: "notes/welcome.md", dir: "archive" });
-      const moved = await ada.next((msg) => msg.type === "moved" || msg.type === "error");
+      writer.send({ type: "move", username: "Writer", path: "notes/welcome.md", dir: "archive" });
+      const moved = await writer.next((msg) => msg.type === "moved" || msg.type === "error");
       assert.equal(moved.type, "moved");
       const next = await readDoc(dir, "archive/welcome.md");
       assert.equal(next.includes(`archive/welcome/${name}`), true);
@@ -5279,16 +5279,16 @@ test("picture: a title change does not move the file, and a move rewrites that d
 
       await fs.mkdir(path.join(dir, "notes", "nested"), { recursive: true });
       await fs.writeFile(path.join(dir, "notes", "nested", "leaf.md"), "leaf\n");
-      const leaf = await attachBytes(ada, "Ada", "notes/nested/leaf.md", PNG, { cursor: 0 });
+      const leaf = await attachBytes(writer, "Writer", "notes/nested/leaf.md", PNG, { cursor: 0 });
       const leafName = imageFile(leaf.file.text, "notes/nested/leaf", "png");
-      ada.send({ type: "move", username: "Ada", path: "notes/nested", dir: "archive" });
-      const tree = await ada.next((msg) => msg.type === "moved" || msg.type === "error");
+      writer.send({ type: "move", username: "Writer", path: "notes/nested", dir: "archive" });
+      const tree = await writer.next((msg) => msg.type === "moved" || msg.type === "error");
       assert.equal(tree.type, "moved");
       const leafText = await readDoc(dir, "archive/nested/leaf.md");
       assert.equal(leafText.includes(`archive/nested/leaf/${leafName}`), true);
       assert.ok((await fs.readFile(path.join(dir, "archive", "nested", "leaf", leafName))).equals(PNG));
     } finally {
-      ada.ws.close();
+      writer.ws.close();
     }
   });
 });
@@ -5296,24 +5296,24 @@ test("picture: a title change does not move the file, and a move rewrites that d
 test("picture: deleting the document or the ticket removes the directory", async () => {
   await withDocs(async ({ port, dir }) => {
     await fs.writeFile(path.join(dir, "pic.md"), "alpha beta\n");
-    const ada = await hello(port, "Ada");
-    const bea = await hello(port, "Bea");
+    const writer = await hello(port, "Writer");
+    const reader = await hello(port, "Reader");
     try {
-      const attached = await attachBytes(ada, "Ada", "pic.md", PNG, { cursor: 8 });
+      const attached = await attachBytes(writer, "Writer", "pic.md", PNG, { cursor: 8 });
       const name = imageFile(attached.file.text, "pic", "png");
       const full = path.join(dir, "pic", name);
-      await openDoc(bea, "Bea", "pic.md");
-      ada.send({ type: "delete", username: "Ada", path: "pic.md" });
-      const held = await ada.next((msg) => msg.type === "deleted" || msg.type === "error");
+      await openDoc(reader, "Reader", "pic.md");
+      writer.send({ type: "delete", username: "Writer", path: "pic.md" });
+      const held = await writer.next((msg) => msg.type === "deleted" || msg.type === "error");
       assert.equal(held.status, 409);
-      assert.equal(held.heldBy, "Bea");
+      assert.equal(held.heldBy, "Reader");
       assert.equal(await readDoc(dir, "pic.md"), attached.file.text);
       assert.ok((await fs.readFile(full)).equals(PNG));
-      await waitClosed(bea.ws);
+      await waitClosed(reader.ws);
       let deleted;
       for (let i = 0; i < 20; i += 1) {
-        ada.send({ type: "delete", username: "Ada", path: "pic.md" });
-        deleted = await ada.next((msg) => msg.type === "deleted" || msg.type === "error");
+        writer.send({ type: "delete", username: "Writer", path: "pic.md" });
+        deleted = await writer.next((msg) => msg.type === "deleted" || msg.type === "error");
         if (deleted.type === "deleted") break;
         await delay(25);
       }
@@ -5322,43 +5322,43 @@ test("picture: deleting the document or the ticket removes the directory", async
       await assert.rejects(fs.lstat(path.join(dir, "pic.md")), (err) => err.code === "ENOENT");
       await assert.rejects(fs.lstat(full), (err) => err.code === "ENOENT");
 
-      const made = await createTicket(ada, "Ada", "Picture", undefined, undefined, "alpha beta\n");
+      const made = await createTicket(writer, "Writer", "Picture", undefined, undefined, "alpha beta\n");
       const rel = made.file.path;
       const id = made.file.ticket.id;
-      const shot = await attachBytes(ada, "Ada", rel, PNG, { cursor: 8 });
+      const shot = await attachBytes(writer, "Writer", rel, PNG, { cursor: 8 });
       const shotName = imageFile(shot.file.text, `tickets/${id}`, "png");
       const shotFull = path.join(dir, "tickets", id, shotName);
-      ada.send({ type: "ticket.set", username: "Ada", path: rel, title: "Renamed" });
-      await ada.next((msg) => msg.type === "tickets");
-      const titled = await ada.next((msg) => msg.type === "ticket" && msg.path === rel);
+      writer.send({ type: "ticket.set", username: "Writer", path: rel, title: "Renamed" });
+      await writer.next((msg) => msg.type === "tickets");
+      const titled = await writer.next((msg) => msg.type === "ticket" && msg.path === rel);
       assert.equal(titled.title, "Renamed");
       assert.ok((await fs.readFile(shotFull)).equals(PNG));
       const stored = parseTicket(id, await fs.readFile(path.join(dir, rel), "utf8"));
       assert.equal(stored.title, "Renamed");
       assert.equal(stored.body.includes(`tickets/${id}/${shotName}`), true);
-      ada.send({ type: "ticket.set", username: "Ada", path: rel, state: "closed" });
-      await ada.next((msg) => msg.type === "tickets");
-      await ada.next((msg) => msg.type === "ticket" && msg.path === rel && msg.state === "closed");
-      ada.send({ type: "ticket.purge", username: "Ada" });
-      const left = await ada.next((msg) => msg.type === "tickets");
+      writer.send({ type: "ticket.set", username: "Writer", path: rel, state: "closed" });
+      await writer.next((msg) => msg.type === "tickets");
+      await writer.next((msg) => msg.type === "ticket" && msg.path === rel && msg.state === "closed");
+      writer.send({ type: "ticket.purge", username: "Writer" });
+      const left = await writer.next((msg) => msg.type === "tickets");
       assert.equal(left.tickets.some((ticket) => ticket.id === id), false);
       await assert.rejects(fs.lstat(path.join(dir, rel)), (err) => err.code === "ENOENT");
       await assert.rejects(fs.lstat(shotFull), (err) => err.code === "ENOENT");
 
-      const other = await createTicket(ada, "Ada", "Gone", undefined, undefined, "alpha beta\n");
+      const other = await createTicket(writer, "Writer", "Gone", undefined, undefined, "alpha beta\n");
       const otherRel = other.file.path;
       const otherId = other.file.ticket.id;
-      const otherShot = await attachBytes(ada, "Ada", otherRel, PNG, { cursor: 8 });
+      const otherShot = await attachBytes(writer, "Writer", otherRel, PNG, { cursor: 8 });
       const otherName = imageFile(otherShot.file.text, `tickets/${otherId}`, "png");
-      ada.send({ type: "ticket.delete", username: "Ada", id: otherId });
-      const removed = await ada.next((msg) => msg.type === "deleted" || msg.type === "error");
+      writer.send({ type: "ticket.delete", username: "Writer", id: otherId });
+      const removed = await writer.next((msg) => msg.type === "deleted" || msg.type === "error");
       assert.equal(removed.type, "deleted");
       assert.equal(removed.path, otherRel);
       await assert.rejects(fs.lstat(path.join(dir, otherRel)), (err) => err.code === "ENOENT");
       await assert.rejects(fs.lstat(path.join(dir, "tickets", otherId, otherName)), (err) => err.code === "ENOENT");
     } finally {
-      ada.ws.close();
-      bea.ws.close();
+      writer.ws.close();
+      reader.ws.close();
     }
   });
 });
@@ -5696,18 +5696,18 @@ test("UR.g text another session inserted between typed characters stays", async 
 
 test("picture: a comment note stays text", async () => {
   await withDocs(async ({ port, dir }) => {
-    const note = "Hello\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nA note.\n```\n";
+    const note = "Hello\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Writer\nA note.\n```\n";
     await fs.writeFile(path.join(dir, "noted.md"), note);
-    const ada = await hello(port, "Ada");
+    const writer = await hello(port, "Writer");
     try {
-      const attached = await attachBytes(ada, "Ada", "noted.md", PNG, { cursor: note.indexOf("A note.") + 2 });
+      const attached = await attachBytes(writer, "Writer", "noted.md", PNG, { cursor: note.indexOf("A note.") + 2 });
       const name = imageFile(attached.file.text, "noted", "png");
       assert.equal(attached.file.text, `${note}\n![${name}](noted/${name})\n`);
       assert.equal(attached.file.text.slice(0, attached.file.text.lastIndexOf("```")).includes("!["), false);
       assert.equal(attached.file.text.includes("A note."), true);
       assert.ok((await fs.readFile(path.join(dir, "noted", name))).equals(PNG));
     } finally {
-      ada.ws.close();
+      writer.ws.close();
     }
   });
 });
@@ -5769,8 +5769,8 @@ test("T-ticket-cross-repo", async () => {
         body: "aitch\n",
       });
 
-      const ada = await hello(port, "A");
-      const ada2 = await hello(port, "A2");
+      const writer = await hello(port, "A");
+      const writer2 = await hello(port, "A2");
       const bo = await hello(port, "B", "other");
       const pathOf = (id) => `tickets/${id}.md`;
       const readId = async (root, id) => readDoc(root, pathOf(id));
@@ -5833,8 +5833,8 @@ test("T-ticket-cross-repo", async () => {
 
       // The writer's frame is already taken by setOk. These take the other repo's frame.
       async function docsSaw(otherId) {
-        const msg = await expectOwnTickets(ada, "docs", C, "other", otherId);
-        assert.deepEqual(await ada2.next((item) => item.type === "tickets" || item.type === "error"), msg);
+        const msg = await expectOwnTickets(writer, "docs", C, "other", otherId);
+        assert.deepEqual(await writer2.next((item) => item.type === "tickets" || item.type === "error"), msg);
         return msg;
       }
 
@@ -5852,7 +5852,7 @@ test("T-ticket-cross-repo", async () => {
       }
 
       try {
-        const listedMine = await setOk(ada, "A", { path: pathOf(A), parent: `ghost:${K}` }, [ada2]);
+        const listedMine = await setOk(writer, "A", { path: pathOf(A), parent: `ghost:${K}` }, [writer2]);
         assert.equal(listedMine.tickets.find((ticket) => ticket.id === A).parent, `ghost:${K}`);
         assert.equal(listedMine.tickets.some((ticket) => ticket.id === D), false);
         const ghostParent = await readId(dir, A);
@@ -5862,18 +5862,18 @@ test("T-ticket-cross-repo", async () => {
         assert.notDeepEqual(ghostFrame, listedMine);
         assert.equal(ghostFrame.foreign.find((row) => row.repo === "docs" && row.id === A).parent, `ghost:${K}`);
 
-        await setBad(ada, "A", { path: pathOf(A), depends: [`my_repo-2:${K}`] }, 409, dir, A, [
-          { client: ada2, username: "A2" },
+        await setBad(writer, "A", { path: pathOf(A), depends: [`my_repo-2:${K}`] }, 409, dir, A, [
+          { client: writer2, username: "A2" },
           { client: bo, username: "B" },
         ]);
-        await setBad(ada, "A", { path: pathOf(A), parent: `other:${K}` }, 409, dir, A, [
-          { client: ada2, username: "A2" },
+        await setBad(writer, "A", { path: pathOf(A), parent: `other:${K}` }, 409, dir, A, [
+          { client: writer2, username: "A2" },
           { client: bo, username: "B" },
         ]);
         assert.equal(await readId(dir, A), ghostParent);
 
         await registerRepo(port, "ghost", "Ghost", ghostDir);
-        for (const client of [ada, ada2, bo]) {
+        for (const client of [writer, writer2, bo]) {
           const repos = await client.next((msg) => msg.type === "repos");
           const names = repos.repos.map((repo) => repo.name);
           assert.equal(names.includes("my_repo-2"), true);
@@ -5881,7 +5881,7 @@ test("T-ticket-cross-repo", async () => {
           assert.equal(names.includes("bad:name"), false);
         }
 
-        const renamed = await setOk(ada, "A", { path: pathOf(A), title: "Renamed" }, [ada2]);
+        const renamed = await setOk(writer, "A", { path: pathOf(A), title: "Renamed" }, [writer2]);
         assert.equal(renamed.tickets.find((ticket) => ticket.id === A).title, "Renamed");
         assert.equal(renamed.tickets.find((ticket) => ticket.id === A).parent, "");
         assert.equal(renamed.present.includes(`docs:${A}`), true);
@@ -5895,37 +5895,37 @@ test("T-ticket-cross-repo", async () => {
         assert.equal(renamedOther.foreign.find((row) => row.repo === "docs" && row.id === A).title, "Renamed");
         assert.equal(renamedOther.foreign.find((row) => row.repo === "docs" && row.id === A).parent, "");
 
-        await setBad(ada, "A", { path: pathOf(A), parent: `other:${K}` }, 409, dir, A, [
-          { client: ada2, username: "A2" },
+        await setBad(writer, "A", { path: pathOf(A), parent: `other:${K}` }, 409, dir, A, [
+          { client: writer2, username: "A2" },
           { client: bo, username: "B" },
         ]);
         assert.equal(parseTicket(A, await readId(dir, A)).parent, "");
 
         for (const parent of ["other:", `:${K}`, `other:${K}:x`, `other :${K}`, "other:k2n4p7q", "other:iiiiiiii", `_repo:${A}`, `${"n".repeat(65)}:${A}`]) {
-          await setBad(ada, "A", { path: pathOf(A), parent }, 400, dir, A, [
-            { client: ada2, username: "A2" },
+          await setBad(writer, "A", { path: pathOf(A), parent }, 400, dir, A, [
+            { client: writer2, username: "A2" },
             { client: bo, username: "B" },
           ]);
         }
-        await setBad(ada, "A", { path: pathOf(A), depends: [B, "other:"] }, 400, dir, A, [
-          { client: ada2, username: "A2" },
+        await setBad(writer, "A", { path: pathOf(A), depends: [B, "other:"] }, 400, dir, A, [
+          { client: writer2, username: "A2" },
           { client: bo, username: "B" },
         ]);
 
         for (const parent of [A, `docs:${A}`]) {
-          await setBad(ada, "A", { path: pathOf(A), parent }, 409, dir, A, [
-            { client: ada2, username: "A2" },
+          await setBad(writer, "A", { path: pathOf(A), parent }, 409, dir, A, [
+            { client: writer2, username: "A2" },
             { client: bo, username: "B" },
           ]);
         }
         for (const depends of [[A], [`docs:${A}`]]) {
-          await setBad(ada, "A", { path: pathOf(A), depends }, 409, dir, A, [
-            { client: ada2, username: "A2" },
+          await setBad(writer, "A", { path: pathOf(A), depends }, 409, dir, A, [
+            { client: writer2, username: "A2" },
             { client: bo, username: "B" },
           ]);
         }
 
-        const bare = await setOk(ada, "A", { path: pathOf(A), parent: B }, [ada2]);
+        const bare = await setOk(writer, "A", { path: pathOf(A), parent: B }, [writer2]);
         assert.equal(bare.tickets.find((ticket) => ticket.id === A).parent, B);
         const bareDisk = await readId(dir, A);
         assert.match(bareDisk, /^parent: bbbbbbbb$/m);
@@ -5933,13 +5933,13 @@ test("T-ticket-cross-repo", async () => {
         const bareOther = await otherSaw(A);
         assert.equal(bareOther.foreign.find((row) => row.repo === "docs" && row.id === A).parent, B);
 
-        const qualified = await setOk(ada, "A", { path: pathOf(A), parent: `docs:${B}` }, [ada2]);
+        const qualified = await setOk(writer, "A", { path: pathOf(A), parent: `docs:${B}` }, [writer2]);
         assert.equal(qualified.tickets.find((ticket) => ticket.id === A).parent, `docs:${B}`);
         assert.match(await readId(dir, A), /^parent: docs:bbbbbbbb$/m);
         const qualifiedOther = await otherSaw(A);
         assert.equal(qualifiedOther.foreign.find((row) => row.repo === "docs" && row.id === A).parent, `docs:${B}`);
 
-        const linked = await setOk(ada, "A", { path: pathOf(A), parent: `other:${B}` }, [ada2]);
+        const linked = await setOk(writer, "A", { path: pathOf(A), parent: `other:${B}` }, [writer2]);
         assert.equal(linked.tickets.find((ticket) => ticket.id === A).parent, `other:${B}`);
         assert.equal(linked.tickets.some((ticket) => ticket.id === D), false);
         assertInbound(linked.inbound, [
@@ -5977,18 +5977,18 @@ test("T-ticket-cross-repo", async () => {
             depends: [`docs:${F}`, `other:${B}`],
           },
         ]);
-        ada.send({ type: "tickets", username: "A" });
-        const docsList = await ada.next((msg) => msg.type === "tickets");
+        writer.send({ type: "tickets", username: "A" });
+        const docsList = await writer.next((msg) => msg.type === "tickets");
         assert.equal(docsList.tickets.some((ticket) => ticket.id === D), false);
         assert.equal(docsList.foreign.some((row) => row.repo === "docs"), false);
         assert.equal(docsList.foreign.find((row) => row.repo === "other" && row.id === D).parent, `docs:${A}`);
         assertInbound(docsList.inbound, linked.inbound);
-        await expectNoTicketBroadcast(ada2, "A2");
+        await expectNoTicketBroadcast(writer2, "A2");
         await expectNoTicketBroadcast(bo, "B");
 
         await setBad(bo, "B", { path: pathOf(B), parent: `docs:${A}` }, 409, otherDir, B, [
-          { client: ada, username: "A" },
-          { client: ada2, username: "A2" },
+          { client: writer, username: "A" },
+          { client: writer2, username: "A2" },
         ]);
         assert.equal(parseTicket(B, await readId(otherDir, B)).parent, "");
 
@@ -5996,8 +5996,8 @@ test("T-ticket-cross-repo", async () => {
         assert.deepEqual(dependBack.tickets.find((ticket) => ticket.id === B).depends, [`docs:${A}`]);
         const dependDocs = await docsSaw(B);
         assert.deepEqual(dependDocs.foreign.find((row) => row.repo === "other" && row.id === B).depends, [`docs:${A}`]);
-        await setBad(ada, "A", { path: pathOf(A), depends: [`other:${B}`] }, 409, dir, A, [
-          { client: ada2, username: "A2" },
+        await setBad(writer, "A", { path: pathOf(A), depends: [`other:${B}`] }, 409, dir, A, [
+          { client: writer2, username: "A2" },
           { client: bo, username: "B" },
         ]);
         assert.deepEqual(parseTicket(A, await readId(dir, A)).depends, []);
@@ -6005,7 +6005,7 @@ test("T-ticket-cross-repo", async () => {
         await setOk(bo, "B", { path: pathOf(B), depends: [] }, []);
         const clearedDocs = await docsSaw(B);
         assert.deepEqual(clearedDocs.foreign.find((row) => row.repo === "other" && row.id === B).depends, []);
-        const ownParent = await setOk(ada, "A", { path: pathOf(A), depends: [`other:${B}`] }, [ada2]);
+        const ownParent = await setOk(writer, "A", { path: pathOf(A), depends: [`other:${B}`] }, [writer2]);
         assert.equal(ownParent.tickets.find((ticket) => ticket.id === A).parent, `other:${B}`);
         assert.deepEqual(ownParent.tickets.find((ticket) => ticket.id === A).depends, [`other:${B}`]);
         const ownDisk = await readId(dir, A);
@@ -6030,12 +6030,12 @@ test("T-ticket-cross-repo", async () => {
 
         const deeBefore = await readId(otherDir, D);
         const aitchBefore = await readId(otherDir, H);
-        ada.send({ type: "ticket.delete", username: "A", id: A });
-        assert.equal((await ada.next((msg) => msg.type === "deleted" || msg.type === "error")).type, "deleted");
-        assert.equal((await ada.next((msg) => msg.type === "docs" || msg.type === "tickets")).type, "docs");
-        const afterDelete = await ada.next((msg) => msg.type === "tickets");
-        assert.equal((await ada2.next((msg) => msg.type === "docs" || msg.type === "tickets")).type, "docs");
-        assert.deepEqual(await ada2.next((msg) => msg.type === "tickets"), afterDelete);
+        writer.send({ type: "ticket.delete", username: "A", id: A });
+        assert.equal((await writer.next((msg) => msg.type === "deleted" || msg.type === "error")).type, "deleted");
+        assert.equal((await writer.next((msg) => msg.type === "docs" || msg.type === "tickets")).type, "docs");
+        const afterDelete = await writer.next((msg) => msg.type === "tickets");
+        assert.equal((await writer2.next((msg) => msg.type === "docs" || msg.type === "tickets")).type, "docs");
+        assert.deepEqual(await writer2.next((msg) => msg.type === "tickets"), afterDelete);
         assert.equal(afterDelete.tickets.some((ticket) => ticket.id === A), false);
         const deletedOther = await otherSaw(C);
         assert.notDeepEqual(deletedOther, afterDelete);
@@ -6046,7 +6046,7 @@ test("T-ticket-cross-repo", async () => {
         assert.deepEqual(cee.depends, [`other:${A}`]);
         assert.equal(await readId(otherDir, D), deeBefore);
         assert.equal(parseTicket(D, deeBefore).parent, `docs:${A}`);
-        const ceeSet = await setOk(ada, "A", { path: pathOf(C), title: "Cee 2" }, [ada2]);
+        const ceeSet = await setOk(writer, "A", { path: pathOf(C), title: "Cee 2" }, [writer2]);
         assert.equal(ceeSet.tickets.find((ticket) => ticket.id === C).title, "Cee 2");
         assert.deepEqual(ceeSet.tickets.find((ticket) => ticket.id === C).depends, []);
         const ceeDisk = parseTicket(C, await readId(dir, C));
@@ -6056,10 +6056,10 @@ test("T-ticket-cross-repo", async () => {
         assert.equal(ceeOther.foreign.find((row) => row.repo === "docs" && row.id === C).title, "Cee 2");
         assert.deepEqual(ceeOther.foreign.find((row) => row.repo === "docs" && row.id === C).depends, []);
 
-        ada.send({ type: "ticket.purge", username: "A" });
-        const purged = await ada.next((msg) => msg.type === "tickets" || msg.type === "error");
+        writer.send({ type: "ticket.purge", username: "A" });
+        const purged = await writer.next((msg) => msg.type === "tickets" || msg.type === "error");
         assert.equal(purged.type, "tickets");
-        assert.deepEqual(await ada2.next((msg) => msg.type === "tickets"), purged);
+        assert.deepEqual(await writer2.next((msg) => msg.type === "tickets"), purged);
         assert.equal(purged.tickets.some((ticket) => ticket.id === F), false);
         const purgedOther = await otherSaw(G);
         assert.notDeepEqual(purgedOther, purged);
@@ -6081,24 +6081,24 @@ test("T-ticket-cross-repo", async () => {
         assert.equal(parseTicket(H, await readId(otherDir, H)).parent, "");
         assert.equal(await readId(otherDir, D), deeBefore);
 
-        await setBad(ada, "A", { path: pathOf(D), repo: "other", parent: "other:" }, 400, otherDir, D, [
-          { client: ada2, username: "A2" },
+        await setBad(writer, "A", { path: pathOf(D), repo: "other", parent: "other:" }, 400, otherDir, D, [
+          { client: writer2, username: "A2" },
           { client: bo, username: "B" },
         ]);
-        await setBad(ada, "A", { path: pathOf(D), repo: "other", parent: `other:${K}` }, 409, otherDir, D, [
-          { client: ada2, username: "A2" },
+        await setBad(writer, "A", { path: pathOf(D), repo: "other", parent: `other:${K}` }, 409, otherDir, D, [
+          { client: writer2, username: "A2" },
           { client: bo, username: "B" },
         ]);
-        await setBad(ada, "A", { path: pathOf(D), repo: "other", parent: D }, 409, otherDir, D, [
-          { client: ada2, username: "A2" },
+        await setBad(writer, "A", { path: pathOf(D), repo: "other", parent: D }, 409, otherDir, D, [
+          { client: writer2, username: "A2" },
           { client: bo, username: "B" },
         ]);
-        await setBad(ada, "A", { path: pathOf(D), repo: "nope", parent: "" }, 404, otherDir, D, [
-          { client: ada2, username: "A2" },
+        await setBad(writer, "A", { path: pathOf(D), repo: "nope", parent: "" }, 404, otherDir, D, [
+          { client: writer2, username: "A2" },
           { client: bo, username: "B" },
         ]);
 
-        const cleared = await setOk(ada, "A", { path: pathOf(D), repo: "other", parent: "" }, [ada2]);
+        const cleared = await setOk(writer, "A", { path: pathOf(D), repo: "other", parent: "" }, [writer2]);
         assert.equal(cleared.tickets.some((ticket) => ticket.id === D), false);
         assert.equal(cleared.foreign.find((row) => row.repo === "other" && row.id === D).parent, "");
         assert.deepEqual(cleared.foreign.find((row) => row.repo === "other" && row.id === D).depends, []);
@@ -6110,13 +6110,13 @@ test("T-ticket-cross-repo", async () => {
         assert.equal(clearedDisk.parent, "");
         assert.deepEqual(clearedDisk.depends, []);
 
-        ada.send({ type: "ticket.create", username: "A", title: "Made" });
-        const made = await ada.next((msg) => msg.type === "tickets" || msg.type === "error");
+        writer.send({ type: "ticket.create", username: "A", title: "Made" });
+        const made = await writer.next((msg) => msg.type === "tickets" || msg.type === "error");
         assert.equal(made.type, "tickets");
         const madeTicket = made.tickets.find((ticket) => ticket.title === "Made");
         assert.ok(madeTicket);
-        assert.deepEqual(await ada2.next((msg) => msg.type === "tickets" || msg.type === "error"), made);
-        const madeFile = await ada.next((msg) => msg.type === "file");
+        assert.deepEqual(await writer2.next((msg) => msg.type === "tickets" || msg.type === "error"), made);
+        const madeFile = await writer.next((msg) => msg.type === "file");
         assert.equal(madeFile.path, pathOf(madeTicket.id));
         const madeOther = await otherSaw(madeTicket.id);
         assert.equal(madeOther.foreign.find((row) => row.repo === "docs" && row.id === madeTicket.id).title, "Made");
@@ -6124,18 +6124,18 @@ test("T-ticket-cross-repo", async () => {
 
         const heldBefore = await readId(otherDir, H);
         await openDoc(bo, "B", pathOf(H));
-        ada.send({ type: "ticket.set", username: "A", path: pathOf(H), repo: "other", title: "Held" });
-        assert.deepEqual(await ada.next((msg) => msg.type === "error" || msg.type === "tickets"), {
+        writer.send({ type: "ticket.set", username: "A", path: pathOf(H), repo: "other", title: "Held" });
+        assert.deepEqual(await writer.next((msg) => msg.type === "error" || msg.type === "tickets"), {
           type: "error",
           status: 409,
           heldBy: "B",
         });
         assert.equal(await readId(otherDir, H), heldBefore);
-        await expectNoTicketBroadcast(ada2, "A2");
+        await expectNoTicketBroadcast(writer2, "A2");
         await expectNoTicketBroadcast(bo, "B");
       } finally {
-        ada.ws.close();
-        ada2.ws.close();
+        writer.ws.close();
+        writer2.ws.close();
         bo.ws.close();
       }
     });
@@ -6292,7 +6292,7 @@ test("a directory can be created before it holds a document", async () => {
   assert.equal(assetDirOf("welcome.md"), "welcome");
   await withDocs(async ({ port, dir }) => {
     const a = await hello(port, "A");
-    const b = await hello(port, "Bea");
+    const b = await hello(port, "Reader");
     const marker = (rel) => path.join(dir, ...rel.split("/"), ".viewmark-dir");
     const absent = (rel) => assert.rejects(() => fs.lstat(path.join(dir, rel)), (err) => err.code === "ENOENT");
     const take = async (pred) => a.next((msg) => pred(msg));
@@ -6531,9 +6531,9 @@ test("a directory can be created before it holds a document", async () => {
       reason: "directory is not empty",
     });
     assert.equal(await fs.readFile(path.join(dir, "keep", "a.md"), "utf8"), "A\n");
-    await openDoc(b, "Bea", "keep/b.md");
+    await openDoc(b, "Reader", "keep/b.md");
     a.send({ type: "directory.delete", username: "A", path: "keep", documents: true });
-    assert.deepEqual(await take((msg) => msg.type === "error"), { type: "error", status: 409, heldBy: "Bea" });
+    assert.deepEqual(await take((msg) => msg.type === "error"), { type: "error", status: 409, heldBy: "Reader" });
     assert.equal(await fs.readFile(path.join(dir, "keep", "a.md"), "utf8"), "A\n");
     assert.equal(await fs.readFile(path.join(dir, "keep", "b.md"), "utf8"), "B\n");
     assert.equal(await fs.readFile(path.join(dir, "keep", "a", "pic.png"), "utf8"), "pic");

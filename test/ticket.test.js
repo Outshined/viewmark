@@ -102,7 +102,7 @@ test("T-ticket-roundtrip", () => {
     state: "triaged",
     parent: B,
     depends: [C, B, C],
-    reporter: "Ada Lovelace",
+    reporter: "Night Writer",
     body: RICH_BODY,
   });
   const colonText = composeTicket(colonTitle);
@@ -115,7 +115,7 @@ test("T-ticket-roundtrip", () => {
       "priority: medium",
       `parent: ${B}`,
       `depends: ${B} ${C}`,
-      "reporter: Ada Lovelace",
+      "reporter: Night Writer",
       `created: ${CREATED}`,
       "",
       RICH_BODY,
@@ -428,9 +428,9 @@ test("T-ticket-id", () => {
   assert.equal(composeTicket(ticket({ depends: [B, "aaaaaaai"] })), null);
   assert.equal(composeTicket(ticket({ depends: "bbbbbbbb" })), null);
 
-  const reporter = parseTicket(ID, SIMPLE.replace("reporter: indexer", "reporter:   Ada Lovelace  "));
-  assert.equal(reporter.reporter, "Ada Lovelace");
-  assert.equal(composeTicket(reporter).includes("reporter: Ada Lovelace\n"), true);
+  const reporter = parseTicket(ID, SIMPLE.replace("reporter: indexer", "reporter:   Night Writer  "));
+  assert.equal(reporter.reporter, "Night Writer");
+  assert.equal(composeTicket(reporter).includes("reporter: Night Writer\n"), true);
 });
 
 test("assignee is optional and stays off the file until it is set", () => {
@@ -440,25 +440,25 @@ test("assignee is optional and stays off the file until it is set", () => {
   assert.equal(SIMPLE.includes("assignee:"), false);
   assert.equal(Object.keys(absent).indexOf("assignee"), Object.keys(absent).indexOf("priority") + 1);
 
-  const named = SIMPLE.replace("priority: medium\n", "priority: medium\nassignee: ada\n");
+  const named = SIMPLE.replace("priority: medium\n", "priority: medium\nassignee: writer\n");
   const parsed = parseTicket(ID, named);
-  assert.equal(parsed.assignee, "ada");
+  assert.equal(parsed.assignee, "writer");
   assert.equal(composeTicket(parsed), named);
-  assert.equal(composeTicket(ticket({ assignee: "  ada  " })), named);
+  assert.equal(composeTicket(ticket({ assignee: "  writer  " })), named);
   assert.equal(composeTicket(ticket({ assignee: "   " })), SIMPLE);
   assert.equal(composeTicket(ticket({ assignee: "" })), SIMPLE);
   assert.equal(composeTicket({ ...ticket(), title: "Renamed", assignee: "" }).includes("assignee:"), false);
 
-  const padded = named.replace("assignee: ada", "assignee:   ada  ");
-  assert.equal(parseTicket(ID, padded).assignee, "ada");
+  const padded = named.replace("assignee: writer", "assignee:   writer  ");
+  assert.equal(parseTicket(ID, padded).assignee, "writer");
   assert.equal(composeTicket(parseTicket(ID, padded)), named);
 
-  assert.equal(parseTicket(ID, SIMPLE.replace("priority: medium\n", "priority: medium\nassignee: ada\nassignee: bea\n")), null);
-  assert.equal(parseTicket(ID, SIMPLE.replace("title: Fix the login redirect\n", "assignee: ada\ntitle: Fix the login redirect\n")), null);
-  assert.equal(composeTicket(ticket({ assignee: "ada\t" })), null);
-  assert.equal(composeTicket(ticket({ assignee: "ada\nbea" })), null);
-  assert.equal(composeTicket(ticket({ assignee: "\tada" })), null);
-  assert.equal(parseTicket(ID, named.replace("assignee: ada", "assignee: ada\tbea")), null);
+  assert.equal(parseTicket(ID, SIMPLE.replace("priority: medium\n", "priority: medium\nassignee: writer\nassignee: reader\n")), null);
+  assert.equal(parseTicket(ID, SIMPLE.replace("title: Fix the login redirect\n", "assignee: writer\ntitle: Fix the login redirect\n")), null);
+  assert.equal(composeTicket(ticket({ assignee: "writer\t" })), null);
+  assert.equal(composeTicket(ticket({ assignee: "writer\nreader" })), null);
+  assert.equal(composeTicket(ticket({ assignee: "\twriter" })), null);
+  assert.equal(parseTicket(ID, named.replace("assignee: writer", "assignee: writer\treader")), null);
 });
 
 function scope(home, repos, nodes) {

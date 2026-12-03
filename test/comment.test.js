@@ -26,17 +26,17 @@ import {
   commentStorageReason,
 } from "../src/doc.js";
 
-const GROK_AT = "@2026-10-05T04:14:24.392Z Grok";
+const HELPER_AT = "@2026-10-05T04:14:24.392Z Helper";
 const REPLY_AT = "2026-10-05T13:37:43.066Z";
-const EVIDENCE = ["How?", "::", GROK_AT, "Because."].join("\n");
+const EVIDENCE = ["How?", "::", HELPER_AT, "Because."].join("\n");
 const APPENDED = [
   ":: 0",
   "How?",
   ":: 1",
-  GROK_AT,
+  HELPER_AT,
   "Because.",
   ":: 2",
-  `@${REPLY_AT} Grok`,
+  `@${REPLY_AT} Helper`,
   "Yes.",
   "",
 ].join("\n");
@@ -52,37 +52,37 @@ test("T-comment-parse", () => {
   assert.equal(only[0].raw, "only");
 
   const before = parseCommentNotes(EVIDENCE);
-  const appended = appendCommentReply(EVIDENCE, "Yes.\n", "Grok", REPLY_AT);
+  const appended = appendCommentReply(EVIDENCE, "Yes.\n", "Helper", REPLY_AT);
   assert.equal(appended.body, APPENDED);
   const after = parseCommentNotes(appended.body);
   assert.equal(after[0].raw, before[0].raw);
   assert.equal(after[1].raw, before[1].raw);
   assert.equal(before[0].raw, "How?");
-  assert.equal(before[1].raw, `${GROK_AT}\nBecause.`);
-  assert.deepEqual(appended.note, { id: 2, raw: `@${REPLY_AT} Grok\nYes.\n` });
+  assert.equal(before[1].raw, `${HELPER_AT}\nBecause.`);
+  assert.deepEqual(appended.note, { id: 2, raw: `@${REPLY_AT} Helper\nYes.\n` });
 
-  const revised = reviseCommentNote(EVIDENCE, 1, "Updated.", "Grok");
-  assert.equal(revised.note.raw.split("\n")[0], GROK_AT);
-  assert.equal(revised.body, [":: 0", "How?", ":: 1", GROK_AT, "Updated."].join("\n"));
-  assert.deepEqual(revised.note, { id: 1, raw: `${GROK_AT}\nUpdated.` });
+  const revised = reviseCommentNote(EVIDENCE, 1, "Updated.", "Helper");
+  assert.equal(revised.note.raw.split("\n")[0], HELPER_AT);
+  assert.equal(revised.body, [":: 0", "How?", ":: 1", HELPER_AT, "Updated."].join("\n"));
+  assert.deepEqual(revised.note, { id: 1, raw: `${HELPER_AT}\nUpdated.` });
 
-  const ada = reviseCommentNote(EVIDENCE, 1, "Updated.", "Ada");
-  assert.equal(ada.error, 403);
-  assert.equal(ada.body, EVIDENCE);
+  const writer = reviseCommentNote(EVIDENCE, 1, "Updated.", "Writer");
+  assert.equal(writer.error, 403);
+  assert.equal(writer.body, EVIDENCE);
 
-  const note0 = reviseCommentNote(EVIDENCE, 0, "Updated.", "Grok");
+  const note0 = reviseCommentNote(EVIDENCE, 0, "Updated.", "Helper");
   assert.equal(note0.error, 403);
   assert.equal(note0.body, EVIDENCE);
 
-  assert.deepEqual(reviseCommentNote(EVIDENCE, 1, "", "Grok"), { error: 400 });
-  assert.deepEqual(reviseCommentNote(EVIDENCE, 1, "::", "Grok"), { error: 400 });
-  assert.deepEqual(appendCommentReply(EVIDENCE, "", "Grok", REPLY_AT), { error: 400 });
-  assert.deepEqual(appendCommentReply(EVIDENCE, "Yes.\n::\nno", "Grok", REPLY_AT), { error: 400 });
+  assert.deepEqual(reviseCommentNote(EVIDENCE, 1, "", "Helper"), { error: 400 });
+  assert.deepEqual(reviseCommentNote(EVIDENCE, 1, "::", "Helper"), { error: 400 });
+  assert.deepEqual(appendCommentReply(EVIDENCE, "", "Helper", REPLY_AT), { error: 400 });
+  assert.deepEqual(appendCommentReply(EVIDENCE, "Yes.\n::\nno", "Helper", REPLY_AT), { error: 400 });
 
-  const duplicate = [":: 1", GROK_AT, "one", ":: 1", GROK_AT, "two"].join("\n");
-  assert.deepEqual(reviseCommentNote(duplicate, 1, "Updated.", "Grok"), { error: 400 });
+  const duplicate = [":: 1", HELPER_AT, "one", ":: 1", HELPER_AT, "two"].join("\n");
+  assert.deepEqual(reviseCommentNote(duplicate, 1, "Updated.", "Helper"), { error: 400 });
 
-  assert.deepEqual(reviseCommentNote(EVIDENCE, 1, "Because.", "Grok"), { unchanged: true });
+  assert.deepEqual(reviseCommentNote(EVIDENCE, 1, "Because.", "Helper"), { unchanged: true });
 });
 
 test("comment note separators keep non-id lines and a leading empty segment", () => {
@@ -169,7 +169,7 @@ test("formatCommentNotes joins id blocks without adding a trailing newline", () 
     "keep  \n:: 01\nstays\n::\nmore  ",
     "::\n::\nhi",
     ":: 4\nonly\n::\nnext\n::\nthird",
-    `${GROK_AT}\nBecause.`,
+    `${HELPER_AT}\nBecause.`,
     "alpha  \n:: 01\n::\nbeta \n",
   ];
   for (const body of samples) {
@@ -179,23 +179,23 @@ test("formatCommentNotes joins id blocks without adding a trailing newline", () 
 });
 
 test("appendCommentReply stamps one past the highest id and keeps raw bytes", () => {
-  assert.deepEqual(appendCommentReply("", "", "Grok", REPLY_AT), { error: 400 });
+  assert.deepEqual(appendCommentReply("", "", "Helper", REPLY_AT), { error: 400 });
   assert.deepEqual(appendCommentReply("keep", "::", "", REPLY_AT), { error: 400 });
   assert.deepEqual(appendCommentReply("keep", ":: 0", "", REPLY_AT), { error: 400 });
   assert.deepEqual(appendCommentReply("keep", "see\n:: 12\nend", "", REPLY_AT), { error: 400 });
-  assert.deepEqual(appendCommentReply("keep", "see\n:: 1\nend", "Grok", REPLY_AT), { error: 400 });
+  assert.deepEqual(appendCommentReply("keep", "see\n:: 1\nend", "Helper", REPLY_AT), { error: 400 });
 
   const blank = appendCommentReply("", "\n", "", REPLY_AT);
   assert.deepEqual(blank, { body: ":: 0\n\n", note: { id: 0, raw: "\n" } });
 
-  const spaced = appendCommentReply("", "  x  ", "Grok", REPLY_AT);
-  assert.equal(spaced.note.raw, `@${REPLY_AT} Grok\n  x  `);
-  assert.equal(spaced.body, `:: 0\n@${REPLY_AT} Grok\n  x  `);
+  const spaced = appendCommentReply("", "  x  ", "Helper", REPLY_AT);
+  assert.equal(spaced.note.raw, `@${REPLY_AT} Helper\n  x  `);
+  assert.equal(spaced.body, `:: 0\n@${REPLY_AT} Helper\n  x  `);
 
-  const named = appendCommentReply("", "x\n", "Ada Lovelace", REPLY_AT);
+  const named = appendCommentReply("", "x\n", "Night Writer", REPLY_AT);
   assert.deepEqual(splitCommentNote(named.note.raw), {
     time: REPLY_AT,
-    author: "Ada Lovelace",
+    author: "Night Writer",
     text: "x\n",
   });
 
@@ -233,61 +233,61 @@ test("appendCommentReply stamps one past the highest id and keeps raw bytes", ()
 });
 
 test("reviseCommentNote checks the record, the text, then the author", () => {
-  assert.deepEqual(reviseCommentNote("", 0, "Updated.", "Grok"), { error: 404 });
-  assert.deepEqual(reviseCommentNote(EVIDENCE, 9, "", "Grok"), { error: 404 });
-  assert.deepEqual(reviseCommentNote(EVIDENCE, 9, "Updated.", "Grok"), { error: 404 });
+  assert.deepEqual(reviseCommentNote("", 0, "Updated.", "Helper"), { error: 404 });
+  assert.deepEqual(reviseCommentNote(EVIDENCE, 9, "", "Helper"), { error: 404 });
+  assert.deepEqual(reviseCommentNote(EVIDENCE, 9, "Updated.", "Helper"), { error: 404 });
 
-  const body = `alpha  \n:: 01\n::\n${GROK_AT}\nbeta \n`;
-  assert.deepEqual(reviseCommentNote(body, 1, "", "Ada"), { error: 400 });
-  assert.deepEqual(reviseCommentNote(body, 1, "::", "Grok"), { error: 400 });
-  assert.deepEqual(reviseCommentNote(body, 1, "no\n::\n", "Grok"), { error: 400 });
-  assert.deepEqual(reviseCommentNote(body, 1, ":: 0", "Ada"), { error: 400 });
-  assert.deepEqual(reviseCommentNote(body, 1, "line\n:: 3", "Grok"), { error: 400 });
-  assert.deepEqual(reviseCommentNote(body, 5, "Updated.", "Grok"), { error: 404 });
+  const body = `alpha  \n:: 01\n::\n${HELPER_AT}\nbeta \n`;
+  assert.deepEqual(reviseCommentNote(body, 1, "", "Writer"), { error: 400 });
+  assert.deepEqual(reviseCommentNote(body, 1, "::", "Helper"), { error: 400 });
+  assert.deepEqual(reviseCommentNote(body, 1, "no\n::\n", "Helper"), { error: 400 });
+  assert.deepEqual(reviseCommentNote(body, 1, ":: 0", "Writer"), { error: 400 });
+  assert.deepEqual(reviseCommentNote(body, 1, "line\n:: 3", "Helper"), { error: 400 });
+  assert.deepEqual(reviseCommentNote(body, 5, "Updated.", "Helper"), { error: 404 });
 
-  const same = reviseCommentNote(body, 1, "beta \n", "Ada");
+  const same = reviseCommentNote(body, 1, "beta \n", "Writer");
   assert.equal(same.error, 403);
   assert.equal(same.body, body);
-  assert.deepEqual(reviseCommentNote(body, 1, "beta \n", "Grok"), { unchanged: true });
+  assert.deepEqual(reviseCommentNote(body, 1, "beta \n", "Helper"), { unchanged: true });
 
-  const denied = reviseCommentNote(body, 0, "Updated.", "Grok");
+  const denied = reviseCommentNote(body, 0, "Updated.", "Helper");
   assert.equal(denied.error, 403);
   assert.equal(denied.body, body);
 
   const tricky = "keep\n:: 01\n:: 1 \n:: \nend";
-  const revised = reviseCommentNote(body, 1, tricky, "Grok");
-  assert.equal(revised.note.raw, `${GROK_AT}\n${tricky}`);
+  const revised = reviseCommentNote(body, 1, tricky, "Helper");
+  assert.equal(revised.note.raw, `${HELPER_AT}\n${tricky}`);
   const notes = parseCommentNotes(revised.body);
   assert.equal(notes[0].raw, "alpha  \n:: 01");
-  assert.equal(notes[1].raw, `${GROK_AT}\n${tricky}`);
+  assert.equal(notes[1].raw, `${HELPER_AT}\n${tricky}`);
   assert.equal(revised.body, formatCommentNotes(notes));
   assert.equal(revised.body.startsWith(":: 0\n"), true);
 
-  const spacedHeader = "@2026-10-05T04:14:24.392Z  Grok\nBecause.";
+  const spacedHeader = "@2026-10-05T04:14:24.392Z  Helper\nBecause.";
   const spacedBody = `:: 3\n${spacedHeader}`;
-  assert.equal(splitCommentNote(spacedHeader).author, " Grok");
-  const spaced = reviseCommentNote(spacedBody, 3, "Updated.", " Grok");
-  assert.equal(spaced.note.raw, "@2026-10-05T04:14:24.392Z  Grok\nUpdated.");
-  assert.equal(reviseCommentNote(spacedBody, 3, "Updated.", "Grok").error, 403);
+  assert.equal(splitCommentNote(spacedHeader).author, " Helper");
+  const spaced = reviseCommentNote(spacedBody, 3, "Updated.", " Helper");
+  assert.equal(spaced.note.raw, "@2026-10-05T04:14:24.392Z  Helper\nUpdated.");
+  assert.equal(reviseCommentNote(spacedBody, 3, "Updated.", "Helper").error, 403);
 
-  const headerOnly = `:: 0\n${GROK_AT}`;
-  assert.deepEqual(reviseCommentNote(headerOnly, 0, "", "Grok"), { error: 400 });
-  const filled = reviseCommentNote(headerOnly, 0, "Now.", "Grok");
-  assert.equal(filled.note.raw, `${GROK_AT}\nNow.`);
+  const headerOnly = `:: 0\n${HELPER_AT}`;
+  assert.deepEqual(reviseCommentNote(headerOnly, 0, "", "Helper"), { error: 400 });
+  const filled = reviseCommentNote(headerOnly, 0, "Now.", "Helper");
+  assert.equal(filled.note.raw, `${HELPER_AT}\nNow.`);
 
-  const lovelace = ":: 0\n@2026-10-05T04:14:24.392Z Ada Lovelace\nHi";
-  assert.equal(reviseCommentNote(lovelace, 0, "Yo", "Ada").body, lovelace);
-  assert.equal(reviseCommentNote(lovelace, 0, "Yo", "Ada").error, 403);
+  const twoWords = ":: 0\n@2026-10-05T04:14:24.392Z Night Writer\nHi";
+  assert.equal(reviseCommentNote(twoWords, 0, "Yo", "Writer").body, twoWords);
+  assert.equal(reviseCommentNote(twoWords, 0, "Yo", "Writer").error, 403);
   assert.equal(
-    reviseCommentNote(lovelace, 0, "Yo", "Ada Lovelace").note.raw,
-    "@2026-10-05T04:14:24.392Z Ada Lovelace\nYo",
+    reviseCommentNote(twoWords, 0, "Yo", "Night Writer").note.raw,
+    "@2026-10-05T04:14:24.392Z Night Writer\nYo",
   );
 
-  const embedded = `:: 1\n${GROK_AT}\n@not-a-header\nkeep`;
-  const replaced = reviseCommentNote(embedded, 1, "Updated.", "grok");
+  const embedded = `:: 1\n${HELPER_AT}\n@not-a-header\nkeep`;
+  const replaced = reviseCommentNote(embedded, 1, "Updated.", "helper");
   assert.equal(replaced.error, 403);
   assert.equal(replaced.body, embedded);
-  assert.equal(reviseCommentNote(embedded, 1, "Updated.", "Grok").note.raw, `${GROK_AT}\nUpdated.`);
+  assert.equal(reviseCommentNote(embedded, 1, "Updated.", "Helper").note.raw, `${HELPER_AT}\nUpdated.`);
 });
 
 test("a splice that cuts a comment marker returns null and an empty interior still drops", () => {
@@ -476,7 +476,7 @@ function visibleHighlight(doc, shift) {
 }
 
 test("a comment drag preview is the release range and maps every byte back", () => {
-  const fence = "\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Grok\nNote.\n```\n";
+  const fence = "\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Helper\nNote.\n```\n";
   const prose = "See {c1}this{/c1} now.";
   const doc = prose + fence;
   const end = commentDragPreview(doc, "c1", "end", prose.indexOf("."));
@@ -493,7 +493,7 @@ test("a comment drag preview is the release range and maps every byte back", () 
   assert.equal(commentDragPreview(doc, "c1", "end", prose.indexOf("t")), null);
   assert.equal(commentDragPreview(doc, "c1", "end", prose.indexOf("{/")), null);
   const crossedProse = "See {c1}this{/c1} and {c2}that{/c2}.";
-  const crossed = crossedProse + fence + "```comment c2\n:: 0\n@2026-10-05T16:00:00.000Z Grok\nNote.\n```\n";
+  const crossed = crossedProse + fence + "```comment c2\n:: 0\n@2026-10-05T16:00:00.000Z Helper\nNote.\n```\n";
   assert.equal(commentDragPreview(crossed, "c1", "end", crossedProse.indexOf("that") + 1), null);
   const widened = commentDragPreview(crossed, "c1", "end", crossedProse.indexOf("and"));
   assert.equal(visibleHighlight(crossed, widened), "this ");
@@ -936,7 +936,7 @@ function roundTrip(before, after) {
 // goes the way comment delete does, including the blank line in front of the
 // fence. Lifting only the markers leaves the words, and that thread stays.
 test("jhd65qg4 removing a comment's text and markers deletes the thread", () => {
-  const fence = "\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nNote.\n```\n";
+  const fence = "\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Writer\nNote.\n```\n";
   const doc = `See {c1}this{/c1} now.${fence}`;
   const open = doc.indexOf("{c1}");
   const close = doc.indexOf("{/c1}") + "{/c1}".length;
@@ -970,8 +970,8 @@ test("jhd65qg4 removing a comment's text and markers deletes the thread", () => 
   assert.equal(commentStorageReason(later, cut.changes), null);
   roundTrip(later, cut);
 
-  const c1 = "```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nOne.\n```\n";
-  const c2 = "```comment c2\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nTwo.\n```\n";
+  const c1 = "```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Writer\nOne.\n```\n";
+  const c2 = "```comment c2\n:: 0\n@2026-10-05T16:00:00.000Z Writer\nTwo.\n```\n";
   const both = `A {c1}one{/c1} B {c2}two{/c2} C.\n\n${c1}\n${c2}`;
   const two = both.indexOf("{c2}");
   const twoEnd = both.indexOf("{/c2}") + "{/c2}".length;
@@ -993,7 +993,7 @@ test("jhd65qg4 removing a comment's text and markers deletes the thread", () => 
   assert.equal(neither.doc.includes("```comment"), false);
   assert.equal(commentStorageReason(pair, neither.changes), null);
 
-  const pinned = "para\n![a](b.png)\n```comment c1 0.5,0.25\n:: 0\nAda\nPin.\n```\n";
+  const pinned = "para\n![a](b.png)\n```comment c1 0.5,0.25\n:: 0\nWriter\nPin.\n```\n";
   const prose = insert(createState(pinned, "para\n".length, 0), "");
   assert.equal(prose.doc, pinned.slice("para\n".length));
   assert.equal(prose.doc.includes("```comment c1 0.5,0.25"), true);

@@ -12,7 +12,7 @@ import { start } from "../server.js";
 // changes only a note's text is accepted.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cli = path.join(root, "cli.js");
-const THREAD = "```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nThis note is the start of the thread.\n:: 1\n@2026-10-05T16:05:00.000Z Bea\nA reply keeps its own author line.\n```\n";
+const THREAD = "```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Writer\nThis note is the start of the thread.\n:: 1\n@2026-10-05T16:05:00.000Z Reader\nA reply keeps its own author line.\n```\n";
 
 function cliEnv() {
   const env = { ...process.env };
