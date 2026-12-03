@@ -455,7 +455,9 @@ test("VC.5: the status stays N through Escape in Normal, both view toggles, a cl
 
   const before = await hub.show(FILE);
   const since = page.frames.length;
-  const edited = await hub.edit(FILE, wholeDiff(before.text, before.text + "T"));
+  // A whole line, so the diff carries no "No newline at end of file" marker, which no written
+  // rule covers. The hub then holds exactly the bytes the agent asked for.
+  const edited = await hub.edit(FILE, wholeDiff(before.text, before.text + "T\n"));
   assert.equal(edited.code, 0, `${edited.stderr}${edited.stdout}`);
   await page.until(
     () => page.frames.slice(since).some((frame) => frame.dir === "in" && frame.data && frame.data.type === "doc" && typeof frame.data.text === "string" && frame.data.text.includes("T")),
@@ -463,7 +465,7 @@ test("VC.5: the status stays N through Escape in Normal, both view toggles, a cl
   );
   await page.quiet();
   const after = await hub.show(FILE);
-  assert.equal(after.text, before.text + "T");
+  assert.equal(after.text, before.text + "T\n");
   assert.equal(after.rev, before.rev + 1);
   assertStatus(await page.eval(STATUS), "N");
 });
