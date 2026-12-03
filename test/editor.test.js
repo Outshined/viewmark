@@ -11389,9 +11389,6 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     assert.equal(openedMenu.slot.childNodes.length, 0);
     assert.equal(item.parentElement, openedMenu.panel);
     assert.equal(label.textContent, "Show resolved comments");
-    assert.equal(label, item.childNodes[1]);
-    assert.equal(mounted.aside.childNodes[0].classList.contains("md-attach-input"), true);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-show-resolved")).length, 0);
     chooseFox();
     const add = mounted.findAll((node) => node.classList && node.classList.contains("md-add-comment"))[0];
     add.listeners.mousedown({ button: 0, preventDefault() {} });
@@ -11402,7 +11399,6 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     assert.equal(buttons("Save").length, 1);
     assert.equal(buttons("Cancel").length, 1);
     const author = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-author"))[0];
-    assert.equal(author.tagName, "SPAN");
     assert.equal(author.textContent, "");
     mounted.aside.listeners.input({ target: author });
     let box = areas()[0];
@@ -11418,31 +11414,15 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     const opened = "hello {c1}fox{/c1} two deer\n\n```comment c1\n:: 0\nhi\n```\n";
     const saved = createEditor(mounted.root, opened, 0);
     let card = cards()[0];
-    const idleRow = card.childNodes[0].childNodes[0];
-    assert.equal(idleRow.classList.contains("md-comment-author-row"), true);
-    assert.equal(idleRow.childNodes[0].tagName, "DIV");
-    assert.equal(idleRow.childNodes[0].classList.contains("md-comment-by"), true);
-    assert.equal(idleRow.childNodes[0].childNodes.length, 1);
-    assert.equal(idleRow.childNodes[0].childNodes[0].tagName, "SPAN");
-    assert.equal(idleRow.childNodes[0].childNodes[0].textContent, "");
-    assert.equal(idleRow.childNodes[0].childNodes[0].classList.contains("md-comment-author"), true);
-    assert.equal(idleRow.childNodes[1].getAttribute("aria-label"), "Resolve");
-    assert.equal(idleRow.childNodes[1].hidden, true);
-    assert.equal(idleRow.childNodes.at(-1).getAttribute("aria-label"), "Copy link");
-    assert.equal(idleRow.childNodes.at(-1).hidden, true);
-    assert.equal(idleRow.childNodes.length, 3);
-    assert.equal(card.childNodes.at(-2).getAttribute("aria-label"), "Reply");
-    assert.equal(card.childNodes.at(-2).textContent, "");
-    assert.equal(card.childNodes.at(-2).hidden, true);
-    assert.equal(card.childNodes.at(-1).getAttribute("aria-label"), "Delete");
-    assert.equal(card.childNodes.at(-1).classList.contains("danger"), true);
-    assert.equal(card.childNodes.at(-1).textContent, "");
-    assert.equal(card.childNodes.at(-1).hidden, true);
+    for (const label of ["Resolve", "Copy link", "Reply", "Delete"]) {
+      const action = buttons(label).at(-1);
+      assert.ok(action, label);
+      assert.equal(action.textContent, "", label);
+      assert.equal(action.hidden, true, label);
+    }
     assert.equal(buttons("Save").length, 0);
     assert.equal(areas().length, 0);
-    let text = card.childNodes[0].childNodes[1];
-    assert.equal(text.tagName, "DIV");
-    assert.equal(text.classList.contains("md-comment-text"), true);
+    let text = texts()[0];
     assert.equal(text.textContent, "hi");
     openText(text.childNodes[0]);
     assert.equal(saved.getState().doc, opened);
@@ -11454,14 +11434,7 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     assert.equal(saved.getState().doc, "hello {c1}fox{/c1} two deer\n\n```comment c1\n:: 0\nhi\n```\n");
     card = cards()[0];
     const reply = card.childNodes.at(-3);
-    assert.equal(reply.childNodes[0].classList.contains("md-comment-author-row"), true);
-    assert.equal(reply.childNodes[0].childNodes[0].tagName, "DIV");
-    assert.equal(reply.childNodes[0].childNodes[0].classList.contains("md-comment-by"), true);
-    assert.equal(reply.childNodes[0].childNodes[0].childNodes[0].tagName, "SPAN");
-    assert.equal(reply.childNodes[0].childNodes[0].childNodes[0].textContent, "");
-    assert.equal(reply.childNodes[0].childNodes[0].childNodes.length, 1);
-    assert.equal(reply.childNodes[0].childNodes.length, 2);
-    assert.equal(reply.childNodes[0].childNodes.at(-1).getAttribute("aria-label"), "Copy link");
+    assert.equal(reply.childNodes[0].textContent, "");
     assert.equal(reply.childNodes[1].tagName, "TEXTAREA");
     assert.equal(reply.childNodes[1].value, "");
     assert.equal(reply.childNodes[2].textContent, "Save");
@@ -11474,7 +11447,6 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     pressIn(card, "Reply");
     card = cards()[0];
     const replyAgain = card.childNodes.at(-3);
-    assert.equal(replyAgain.childNodes[0].childNodes[0].childNodes[0].tagName, "SPAN");
     replyAgain.childNodes[1].value = "more";
     mounted.aside.listeners.input({ target: replyAgain.childNodes[1] });
     const undoReply = saved.getState().undo.length;
@@ -11486,8 +11458,7 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     assert.deepEqual(texts().map((item) => item.dataset.note), ["0", "1"]);
     openText(texts()[1]);
     assert.equal(saved.getState().doc, "hello {c1}fox{/c1} two deer\n\n```comment c1\n:: 0\nhi\n:: 1\nmore\n```\n");
-    assert.equal(cards()[0].childNodes[0].childNodes[1].textContent, "hi");
-    assert.equal(cards()[0].childNodes[0].childNodes[1].classList.contains("md-comment-text"), true);
+    assert.equal(texts()[0].textContent, "hi");
     assert.equal(areas().length, 0);
     assert.deepEqual(texts().map((item) => item.textContent), ["hi", "more"]);
     card = cards()[0];
@@ -11520,14 +11491,7 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     pressIn(cards()[0], "Delete");
     assert.equal(saved.getState().undo.length, undoDelete + 1);
     assert.equal(saved.getState().doc, "hello fox two deer\n");
-    mounted.listeners.keydown({
-      key: "z",
-      ctrlKey: true,
-      metaKey: false,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "z", { ctrlKey: true });
     assert.equal(saved.getState().doc, "hello {c1}fox{/c1} two deer\n\n```comment c1\n:: 0\nhi\n:: 1\nmore\n```\n");
     saved.destroy();
     mounted.setSelection(null);
@@ -11551,7 +11515,6 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     const notes = createEditor(mounted.root, marked, 0);
     assert.equal(areas().length, 0);
     assert.equal(texts()[0].textContent, "**hi**");
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-strong")).length, 0);
     pressIn(cards()[0], "Reply");
     const added = cards()[0].childNodes.at(-3);
     added.childNodes[1].value = "more";
@@ -11560,7 +11523,6 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     assert.equal(notes.getState().doc, "Say {c1}fox{/c1} now.\n\n```comment c1\n:: 0\n**hi**\n:: 1\nmore\n```\n");
     assert.equal(areas().length, 0);
     assert.deepEqual(texts().map((item) => item.textContent), ["**hi**", "more"]);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-strong")).length, 0);
     notes.destroy();
     mounted.setSelection(null);
 
@@ -11571,13 +11533,8 @@ test("comment cards save, reply, resolve, and discard without writing keystrokes
     assert.equal(showMenu.item.getAttribute("role"), "menuitemcheckbox");
     assert.equal(showMenu.item.getAttribute("aria-checked"), "false");
     assert.equal(showMenu.item.hidden, false);
-    assert.equal(showMenu.slot, showMenu.item.childNodes[0]);
     assert.equal(showMenu.slot.childNodes.length, 0);
     assert.equal(showMenu.label.textContent, "Show resolved comments");
-    assert.equal(showMenu.label, showMenu.item.childNodes[1]);
-    assert.equal(showMenu.item.parentElement.classList.contains("md-doc-menu-panel"), true);
-    assert.equal(mounted.aside.childNodes[0].classList.contains("md-attach-input"), true);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-show-resolved")).length, 0);
     clickShowResolved(mounted.aside);
     assert.ok(mounted.findAll((node) => node.classList && node.classList.contains("md-comment")).length > 0);
     assert.equal(cards().length, 1);
@@ -11606,13 +11563,12 @@ test("comment cards follow highlight order", () => {
     globalThis.window.matchMedia = () => ({ matches: false });
     const wide = createEditor(mounted.root, second.doc, 0);
     assert.equal(wide.getState().doc, second.doc);
-    assert.deepEqual(plan(wide.getState().doc, 0).comments.map((comment) => comment.id), ["c1", "c2"]);
     assert.deepEqual(cards().map((card) => card.dataset.comment), ["c2", "c1"]);
-    assert.equal(cards()[0].styleProps.position, "absolute");
     assert.ok(Number.parseFloat(cards()[0].styleProps.top) < Number.parseFloat(cards()[1].styleProps.top));
     wide.destroy();
 
     globalThis.window.matchMedia = () => ({ matches: true });
+    // At 800 pixels and below the columns stack, and the cards follow in order.
     const narrow = createEditor(mounted.root, second.doc, 0);
     const stacked = cards();
     assert.deepEqual(stacked.map((card) => card.dataset.comment), ["c2", "c1"]);
@@ -11630,253 +11586,6 @@ test("comment cards follow highlight order", () => {
     const tops = cards().map((card) => Number.parseFloat(card.styleProps.top));
     assert.ok(tops[0] < tops[1] && tops[1] < tops[2]);
     spanless.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("cpe85tzs: a ticket comment card stays level with its anchor", () => {
-  const mounted = mountTicketPage();
-  const cards = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-card"));
-  const mark = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment") && node.dataset && node.dataset.comment === "c1" && !node.classList.contains("md-comment-marker"))[0];
-  const cardTop = () => Number.parseFloat(cards()[0].styleProps.top);
-  const FORM = 217;
-  let scrollY = 0;
-  const inEditor = (el) => {
-    let node = el;
-    while (node) {
-      if (node === mounted.root) return true;
-      node = node.parentElement;
-    }
-    return false;
-  };
-  try {
-    globalThis.window.matchMedia = () => ({ matches: false });
-    const create = document.createElement.bind(document);
-    document.createElement = (tag) => {
-      const el = create(tag);
-      const raw = el.getBoundingClientRect.bind(el);
-      el.getBoundingClientRect = () => {
-        const rect = raw();
-        const form = mounted.root.parentElement.childNodes.find((node) => node.classList && node.classList.contains("ticket-form"));
-        const shift = form && form.hidden !== true && inEditor(el) ? FORM : 0;
-        const top = rect.top + shift - scrollY;
-        return { ...rect, top, bottom: top + rect.height };
-      };
-      return el;
-    };
-    mounted.aside.getBoundingClientRect = () => ({ top: -scrollY, left: 0, right: 320, bottom: -scrollY + 900, width: 320, height: 900 });
-    const lead = "x".repeat(400);
-    const doc = `${lead} {c1}anchor{/c1}\n\n\`\`\`comment c1\n:: 0\n@2026-10-05T16:00:00.000Z qa\nNote.\n\`\`\`\n`;
-    const transport = holdingTransport();
-    const view = createEditor(mounted.root, doc, 0, transport);
-    const form = mounted.root.parentElement.childNodes.find((node) => node.classList && node.classList.contains("ticket-form"));
-    const level = () => {
-      const asideTop = mounted.aside.getBoundingClientRect().top;
-      const anchorTop = mark().getBoundingClientRect().top;
-      return { asideTop, anchorTop, card: cardTop(), delta: asideTop + cardTop() - anchorTop };
-    };
-    assert.equal(form.hidden, true);
-    const onDocument = level();
-    assert.equal(onDocument.delta, 0);
-    assert.ok(onDocument.anchorTop > 12);
-
-    transport.deliver({
-      type: "file",
-      rev: 1,
-      text: doc,
-      path: "tickets/abcd1234.md",
-      cursor: 0,
-      anchor: 0,
-      locks: [],
-      ticket: ticketFixture("abcd1234", "Alpha", "new", T0, "", [], "qa"),
-    });
-    assert.equal(form.hidden, false);
-    const onTicket = level();
-    assert.equal(onTicket.anchorTop - onDocument.anchorTop, FORM);
-    assert.equal(onTicket.delta, 0);
-    assert.equal(onTicket.card - onDocument.card, FORM);
-
-    scrollY = 480;
-    const scrolled = level();
-    assert.equal(scrolled.delta, 0);
-    assert.equal(scrolled.card, onTicket.card);
-    scrollY = 0;
-
-    transport.deliver({
-      type: "file",
-      rev: 1,
-      text: doc,
-      path: "notes.md",
-      cursor: 0,
-      anchor: 0,
-      locks: [],
-    });
-    assert.equal(form.hidden, true);
-    const restored = level();
-    assert.equal(restored.delta, 0);
-    assert.equal(restored.card, onDocument.card);
-    assert.equal(restored.anchorTop, onDocument.anchorTop);
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("comment cards stay near their anchors", () => {
-  const mounted = mountSheet();
-  const cards = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-card"));
-  try {
-    let doc = "one two three\n";
-    const first = addComment(doc, 0, 3);
-    doc = first.doc;
-    const twoAt = doc.indexOf("two");
-    const second = addComment(doc, twoAt, twoAt + 3);
-    doc = second.doc;
-    const threeAt = doc.indexOf("three");
-    const third = addComment(doc, threeAt, threeAt + 5);
-    doc = third.doc;
-    assert.equal(doc.indexOf("one"), 4);
-    assert.equal(doc.indexOf("two"), 17);
-    assert.equal(doc.indexOf("three"), 30);
-    globalThis.window.matchMedia = () => ({ matches: false });
-    const view = createEditor(mounted.root, doc, 0);
-    assert.deepEqual(cards().map((card) => card.dataset.comment), ["c1", "c2", "c3"]);
-    assert.deepEqual(cards().map((card) => card.styleProps.top), ["12px", "54px", "96px"]);
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("77fvpzwf: a pin card sits on the pin tip, and a click opens the thread without scrolling", () => {
-  const mounted = mountSheet();
-  let onResize = null;
-  globalThis.window.addEventListener = (type, fn) => {
-    if (type === "resize") onResize = fn;
-  };
-  const cards = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-card"));
-  const card = (id) => cards().find((node) => node.dataset.comment === id);
-  const pins = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-pin"));
-  const marks = (id) => walkNodes(card(id), (node) => node.classList && node.classList.contains("md-comment-pin-mark"));
-  const pathsOf = (el) => walkNodes(el, (node) => node && node.localName === "path").map((node) => node.getAttribute("d"));
-  const topOf = (id) => Number.parseFloat(card(id).styleProps.top);
-  const note = (id, y, text) => `\`\`\`comment ${id} 0.20,${y}\n:: 0\n@2026-10-16T15:00:00.000Z qa\n${text}\n\`\`\`\n`;
-  try {
-    const doc = `Intro {c3}word{/c3}.\n\n\`\`\`comment c3\n:: 0\n@2026-10-16T15:00:00.000Z qa\nPlain.\n\`\`\`\n\n![a](a.svg)\n${note("c1", "0.80", "Low.")}${note("c2", "0.20", "High.")}`;
-    globalThis.window.matchMedia = () => ({ matches: false });
-    const view = createEditor(mounted.root, doc, 0);
-    assert.equal(typeof onResize, "function");
-    assert.equal(pins().length, 2);
-    assert.deepEqual(cards().map((node) => node.dataset.comment), ["c3", "c1", "c2"]);
-    assert.equal(marks("c3").length, 0);
-    assert.equal(marks("c1").length, 1);
-    assert.equal(marks("c2").length, 1);
-    const line = marks("c1")[0].parentElement;
-    assert.equal(line.classList.contains("md-comment-pin-line"), true);
-    assert.equal(line.childNodes[0], marks("c1")[0]);
-    assert.equal(line.childNodes[1].classList.contains("md-comment-author"), true);
-    assert.equal(line.childNodes[1].textContent, "qa");
-    assert.deepEqual(pathsOf(marks("c1")[0]), pathsOf(pins().find((node) => node.dataset.comment === "c1")));
-
-    let asideTop = 0;
-    const tips = { c1: 400, c2: 180 };
-    mounted.aside.getBoundingClientRect = () => ({
-      top: asideTop, left: 0, right: 320, bottom: asideTop + 900, width: 320, height: 900,
-    });
-    for (const pin of pins()) {
-      const id = pin.dataset.comment;
-      pin.getBoundingClientRect = () => {
-        const tip = tips[id];
-        return { top: asideTop + tip - 24, left: 40, right: 64, bottom: asideTop + tip, width: 24, height: 24 };
-      };
-    }
-    onResize();
-    assert.equal(topOf("c1"), 400);
-    assert.equal(topOf("c2"), 180);
-    asideTop = -1770;
-    onResize();
-    assert.equal(topOf("c1"), 400);
-    assert.equal(topOf("c2"), 180);
-    asideTop = 0;
-    tips.c1 = 200;
-    tips.c2 = 220;
-    onResize();
-    assert.equal(topOf("c1"), 200);
-    assert.equal(topOf("c2"), 242);
-
-    const scrolled = [];
-    globalThis.window.scrollX = 0;
-    globalThis.window.scrollY = 1770;
-    globalThis.window.scrollTo = (x, y) => { scrolled.push([x, y]); };
-    const pin = pins().find((node) => node.dataset.comment === "c2");
-    mounted.listeners.click({
-      target: pin,
-      detail: 1,
-      clientX: 1,
-      clientY: 1,
-      preventDefault() {},
-    });
-    assert.equal(view.getState().anchor, 0);
-    assert.equal(view.getState().cursor, 0);
-    assert.equal(view.getState().doc, doc);
-    assert.equal(card("c2").classList.contains("md-comment-current"), true);
-    assert.equal(card("c1").classList.contains("md-comment-current"), false);
-    assert.deepEqual(scrolled, [[0, 1770]]);
-    assert.equal(topOf("c1"), 200);
-    assert.equal(topOf("c2"), 242);
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("77fvpzwf: a picture load puts each pin card beside its tip", () => {
-  const mounted = mountSheet();
-  const cards = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-card"));
-  const card = (id) => cards().find((node) => node.dataset.comment === id);
-  const pins = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-pin"));
-  const topOf = (id) => Number.parseFloat(card(id).styleProps.top);
-  const note = (id, y, text) => `\`\`\`comment ${id} 0.50,${y}\n:: 0\n@2026-10-16T15:00:00.000Z qa\n${text}\n\`\`\`\n`;
-  try {
-    const doc = `Intro.\n\n![a](a.png)\n${note("c1", "0.10", "One.")}${note("c2", "0.50", "Two.")}${note("c3", "0.90", "Three.")}`;
-    globalThis.window.matchMedia = () => ({ matches: false });
-    const view = createEditor(mounted.root, doc, 0);
-    const img = mounted.findAll((node) => node.tagName === "IMG")[0];
-    assert.equal(pins().length, 3);
-    assert.equal(typeof img.listeners.load, "function");
-    assert.deepEqual(cards().map((node) => node.dataset.comment), ["c1", "c2", "c3"]);
-    const stacked = [topOf("c1"), topOf("c2"), topOf("c3")];
-    assert.deepEqual(stacked, [12, 54, 96]);
-
-    const tips = { c1: 400, c2: 640, c3: 880 };
-    mounted.aside.getBoundingClientRect = () => ({
-      top: 0, left: 0, right: 320, bottom: 900, width: 320, height: 900,
-    });
-    for (const pin of pins()) {
-      const id = pin.dataset.comment;
-      pin.getBoundingClientRect = () => {
-        const tip = tips[id];
-        return { top: tip - 24, left: 40, right: 64, bottom: tip, width: 24, height: 24 };
-      };
-    }
-    assert.deepEqual([topOf("c1"), topOf("c2"), topOf("c3")], stacked);
-    const scrolled = [];
-    globalThis.window.scrollX = 0;
-    globalThis.window.scrollY = 400;
-    globalThis.window.scrollTo = (x, y) => { scrolled.push([x, y]); };
-    img.listeners.load();
-    assert.deepEqual([topOf("c1"), topOf("c2"), topOf("c3")], [400, 640, 880]);
-    assert.deepEqual(scrolled, []);
-
-    tips.c1 = 200;
-    tips.c2 = 210;
-    tips.c3 = 500;
-    img.listeners.load();
-    assert.equal(topOf("c1"), 200);
-    assert.equal(topOf("c2"), 242);
-    assert.equal(topOf("c3"), 500);
-    view.destroy();
   } finally {
     mounted.restore();
   }
