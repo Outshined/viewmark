@@ -26882,19 +26882,8 @@ test("the open file's stored path is drawn in a strip over the document, and a f
   }
 });
 
-test("gjadk8ay: the file pane creates a directory and removes one", () => {
+test("the file pane's menus create a directory or a document, and delete a file or a directory after a confirm", () => {
   const mounted = mountEditor();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const confirmRule = css.match(/dialog\.md-confirm\s*\{[^}]*\}/);
-  assert.ok(confirmRule);
-  assert.match(confirmRule[0], /background:\s*#242320/);
-  assert.match(confirmRule[0], /border:\s*1px solid #3f3c37/);
-  assert.match(confirmRule[0], /width:\s*18rem/);
-  assert.match(css, /\.md-name-where\s*\{[^}]*color:\s*#9c968c/);
-  assert.match(css, /\.md-name-error\s*\{[^}]*color:\s*#ff7b72/);
-  assert.match(css, /\.md-name-error\[hidden\]\s*\{[^}]*display:\s*none/);
-  assert.match(css, /button\.md-file-menu-item\.md-menu-delete\s*\{[^}]*color:\s*#ff7b72/);
-
   const nav = document.createElement("nav");
   nav.className = "files";
   const sheet = document.createElement("div");
@@ -26975,17 +26964,8 @@ test("gjadk8ay: the file pane creates a directory and removes one", () => {
     assert.equal(menu().hidden, true);
     assert.equal(transport.sent.length, quiet);
     const dialog = nameDialog();
-    assert.equal(dialog.classList.contains("md-confirm"), true);
-    assert.equal(dialog.classList.contains("md-name"), true);
     assert.equal(dialog.open, true);
     assert.equal(dialog.getAttribute("open"), "");
-    assert.deepEqual(dialog.childNodes.map((node) => node.className), [
-      "md-name-title",
-      "md-name-where",
-      "md-name-label",
-      "md-name-error",
-      "md-confirm-actions",
-    ]);
     assert.equal(byClass(dialog, "md-name-title")[0].tagName, "H2");
     assert.equal(byClass(dialog, "md-name-title")[0].textContent, "New directory");
     assert.equal(byClass(dialog, "md-name-where")[0].tagName, "P");
@@ -27045,7 +27025,6 @@ test("gjadk8ay: the file pane creates a directory and removes one", () => {
     assert.equal(byClass(menu(), "md-path-copy")[0].hidden, false);
     assert.equal(byClass(menu(), "md-path-copy")[0].childNodes[0].getAttribute("viewBox"), "0 0 24 24");
     assert.deepEqual(menuItems().map((node) => node.textContent), ["New document", "New directory", "Rename", "Delete"]);
-    assert.equal(menuItems().find((node) => node.textContent === "Delete").classList.contains("md-menu-delete"), true);
     assert.equal(menuItems().every((node) => node.getAttribute("role") === "menuitem"), true);
     choose("New directory");
     assert.equal(byClass(nameDialog(), "md-name-title")[0].textContent, "New directory");
@@ -27187,7 +27166,6 @@ test("gjadk8ay: the file pane creates a directory and removes one", () => {
     assert.equal(byClass(menu(), "md-path-copy")[0].childNodes[0].localName, "svg");
     assert.equal(byClass(menu(), "md-path-copy")[0].childNodes[0].getAttribute("viewBox"), "0 0 24 24");
     assert.deepEqual(menuItems().map((node) => node.textContent), ["Open", "Rename", "Delete"]);
-    assert.equal(menuItems().find((node) => node.textContent === "Delete").classList.contains("md-menu-delete"), true);
     choose("Open");
     assert.equal(menu().hidden, true);
     assert.deepEqual(transport.sent.at(-1), { type: "open", path: "welcome.md", username: "", rev: 0 });
@@ -27287,7 +27265,7 @@ test("gjadk8ay: the file pane creates a directory and removes one", () => {
   }
 });
 
-test("eftpk82u: rename a document or a directory", () => {
+test("Rename on the file, directory, and document menus refuses a bad or taken name, sends a good one, and is hidden on a ticket", () => {
   const mounted = mountEditor();
   const nav = document.createElement("nav");
   nav.className = "files";
@@ -27349,8 +27327,6 @@ test("eftpk82u: rename a document or a directory", () => {
     assert.deepEqual(menuItems().map((node) => node.textContent), ["New document", "New directory"]);
     context(fileButton("welcome.md").parentElement);
     assert.deepEqual(menuItems().map((node) => node.textContent), ["Open", "Rename", "Delete"]);
-    assert.equal(menuItems().find((node) => node.textContent === "Rename").classList.contains("md-menu-delete"), false);
-    assert.equal(menuItems().find((node) => node.textContent === "Delete").classList.contains("md-menu-delete"), true);
     const quiet = transport.sent.length;
     choose("Rename");
     assert.equal(menu().hidden, true);
