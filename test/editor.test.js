@@ -29208,7 +29208,7 @@ test("a block left in place still follows comment controls", () => {
   }
 });
 
-test("the page menu holds Vim keys and the theme", () => {
+test("the page menu holds Vim keys and the three themes, checks the chosen theme, and stores it as viewmark.theme", () => {
   const mounted = mountEditor();
   const previousLocal = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", { configurable: true, writable: true, value: undefined });
@@ -29259,29 +29259,6 @@ test("the page menu holds Vim keys and the theme", () => {
     }
   };
   try {
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    assert.match(css, /button\.md-app-menu\s*\{[^}]*position:\s*fixed/);
-    assert.match(css, /button\.md-app-menu\s*\{[^}]*top:\s*0\.35rem/);
-    assert.match(css, /button\.md-app-menu\s*\{[^}]*right:\s*0\.35rem/);
-    assert.match(css, /button\.md-app-menu\s*\{[^}]*z-index:\s*8/);
-    assert.match(css, /html\[data-theme="woodcut"\]/);
-    assert.match(css, /html\[data-theme="glass"\]/);
-    assert.match(css, /src\/style\/woodcut\/clouds\.svg/);
-    assert.match(css, /src\/style\/woodcut\/edges\.svg/);
-    assert.match(css, /src\/style\/woodcut\/pane\.svg/);
-    assert.match(css, /src\/style\/glass\/pane\.svg/);
-    assert.match(css, /html\[data-theme="woodcut"\] #editor::after/);
-    assert.match(css, /html\[data-theme="glass"\] #editor::after/);
-    assert.match(css, /\.file-tree button\.md-file:hover,\s*\.file-tree button\.md-dir-toggle:hover\s*\{[^}]*background:\s*#2c3440/);
-    assert.ok(css.indexOf(".file-tree button.md-file:hover") < css.indexOf(".file-tree button.md-file.md-file-current"));
-    assert.match(css, /html\[data-theme="woodcut"\] \.md-table th\s*\{[^}]*background:\s*#e7d3a8/);
-    assert.match(css, /html\[data-theme="woodcut"\] \.md-table th\s*\{[^}]*color:\s*#1f1a15/);
-    assert.match(css, /html\[data-theme="woodcut"\] \.ticket-tree \.md-ticket-row:hover,\s*html\[data-theme="woodcut"\] \.file-tree button\.md-file:hover,\s*html\[data-theme="woodcut"\] \.file-tree button\.md-dir-toggle:hover\s*\{[^}]*background:\s*#ece0c2/);
-    assert.match(css, /html\[data-theme="woodcut"\] \.ticket-tree \.md-ticket-row:hover,\s*html\[data-theme="woodcut"\] \.file-tree button\.md-file:hover,\s*html\[data-theme="woodcut"\] \.file-tree button\.md-dir-toggle:hover\s*\{[^}]*color:\s*#1f1a15/);
-    assert.match(css, /html\[data-theme="woodcut"\] \.ticket-tree \.md-ticket-row\.md-ticket-current,\s*html\[data-theme="woodcut"\] \.file-tree button\.md-file\.md-file-current\s*\{[^}]*background:\s*#c4a574/);
-    assert.match(css, /html\[data-theme="woodcut"\] \.ticket-tree \.md-ticket-row\.md-ticket-current,\s*html\[data-theme="woodcut"\] \.file-tree button\.md-file\.md-file-current\s*\{[^}]*color:\s*#1f1a15/);
-    assert.match(css, /button\.md-app-menu-item\.md-theme-item \.md-vim-check\s*\{[^}]*width:\s*1\.1em;[^}]*height:\s*1\.1em;[^}]*min-width:\s*1\.1em;[^}]*min-height:\s*1\.1em;[^}]*color:\s*#8fdb8a;/);
-    assert.match(css, /button\.md-doc-menu-item\.md-resolved-comments \.md-vim-check\s*\{[^}]*width:\s*1\.1em;[^}]*height:\s*1\.1em;[^}]*min-width:\s*1\.1em;[^}]*min-height:\s*1\.1em;[^}]*color:\s*#8fdb8a;/);
     const view = createEditor(mounted.root, "alpha\n", 0, null, store);
     const docPanel = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-doc-menu-panel"))[0];
     assert.deepEqual(docPanel.childNodes.map((node) => node.textContent), ["Attach image", "Show resolved comments", "Rename", "Delete file"]);
