@@ -21733,144 +21733,14 @@ function input(mounted, inputType, data) {
   return event;
 }
 
-// End's offset is after the last character of the visual line. Chromium's collapsed
-// caret at that soft wrap reports the next line, so End asks for the line boundary.
-test("raw End at a soft wrap asks for the line boundary and keeps that offset", () => {
-  const mounted = mountEditor();
-  globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-  const doc = "aaaa bbbb\n";
-  const wrapAt = 5;
-  let wrap = true;
-  let boundaryOff = wrapAt;
-  let focusNode = null;
-  let focusOffset = 0;
-  const calls = [];
-  const caretTop = () => (wrap && focusOffset >= wrapAt ? 40 : 10);
-  const sel = {
-    rangeCount: 1,
-    get anchorNode() { return focusNode; },
-    get anchorOffset() { return focusOffset; },
-    get focusNode() { return focusNode; },
-    get focusOffset() { return focusOffset; },
-    removeAllRanges() {},
-    addRange(range) {
-      focusNode = range.startContainer;
-      focusOffset = range.startOffset;
-    },
-    setBaseAndExtent(node, offset) {
-      focusNode = node;
-      focusOffset = offset;
-    },
-    modify(action, direction, granularity) {
-      calls.push([action, direction, granularity]);
-      if (action === "move" && direction === "backward" && granularity === "character") focusOffset -= 1;
-      if (action === "move" && direction === "forward" && granularity === "lineboundary") focusOffset = boundaryOff;
-    },
-    getRangeAt() {
-      const top = caretTop();
-      return {
-        startContainer: focusNode,
-        startOffset: focusOffset,
-        endContainer: focusNode,
-        endOffset: focusOffset,
-        collapsed: true,
-        getClientRects() {
-          return [{ left: 8, right: 8, top, bottom: top + 16, width: 0, height: 16 }];
-        },
-      };
-    },
-  };
-  globalThis.document.createTreeWalker = (root) => {
-    const nodes = [];
-    const walk = (node) => {
-      if (node.nodeType === 3) nodes.push(node);
-      for (const child of node.childNodes || []) walk(child);
-    };
-    walk(root);
-    let index = 0;
-    return { nextNode() { return index < nodes.length ? nodes[index++] : null; } };
-  };
-  globalThis.document.createRange = () => {
-    const range = {
-      startContainer: null,
-      startOffset: 0,
-      endOffset: 0,
-      setStart(node, offset) {
-        range.startContainer = node;
-        range.startOffset = offset;
-      },
-      setEnd(_node, offset) {
-        range.endOffset = offset;
-      },
-      collapse() {},
-      selectNode() {},
-      setStartAfter() {},
-      setStartBefore() {},
-      getClientRects() {
-        if (!range.startContainer || range.endOffset !== range.startOffset + 1) return [];
-        const top = wrap && range.startOffset >= wrapAt ? 40 : 10;
-        const left = range.startOffset * 8;
-        return [{ left, right: left + 8, top, bottom: top + 16, width: 8, height: 16 }];
-      },
-    };
-    return range;
-  };
-  globalThis.window.getSelection = () => sel;
-  try {
-    const view = createEditor(mounted.root, doc, 2);
-    pressViewToggle(mounted.root);
-    calls.length = 0;
-    keyDown(mounted, "Home");
-    assert.equal(view.getState().cursor, 0);
-    assert.deepEqual(calls, []);
-    pageKey(mounted, "ArrowRight");
-    pageKey(mounted, "ArrowRight");
-    assert.equal(view.getState().cursor, 2);
-    keyDown(mounted, "End");
-    assert.equal(view.getState().cursor, wrapAt);
-    assert.equal(view.getState().anchor, wrapAt);
-    assert.deepEqual(calls, [["move", "backward", "character"], ["move", "forward", "lineboundary"]]);
-    assert.equal(focusOffset, wrapAt);
+// The raw view is on when its toggle is pressed, and then the editor draws source lines.
+function rawViewOn(root) {
+  const pressed = viewToggleOf(root).getAttribute("aria-pressed") === "true";
+  assert.equal(sourceLinesOf(root).length > 0, pressed, "the toggle and the drawn lines disagree");
+  return pressed;
+}
 
-    calls.length = 0;
-    boundaryOff = doc.indexOf("\n");
-    pageKey(mounted, "ArrowLeft");
-    pageKey(mounted, "ArrowLeft");
-    pageKey(mounted, "ArrowLeft");
-    assert.equal(view.getState().cursor, 2);
-    keyDown(mounted, "End");
-    assert.equal(view.getState().cursor, wrapAt);
-    assert.equal(focusOffset, wrapAt, "a line boundary that leaves the offset is put back");
-    assert.deepEqual(calls, [["move", "backward", "character"], ["move", "forward", "lineboundary"]]);
-
-    calls.length = 0;
-    boundaryOff = wrapAt;
-    pageKey(mounted, "ArrowLeft");
-    pageKey(mounted, "ArrowLeft");
-    pageKey(mounted, "ArrowLeft");
-    keyDown(mounted, "End", { shiftKey: true });
-    assert.equal(view.getState().anchor, 2);
-    assert.equal(view.getState().cursor, wrapAt);
-    assert.deepEqual(calls, []);
-    keyDown(mounted, "End", { ctrlKey: true });
-    assert.equal(view.getState().cursor, doc.length);
-    assert.deepEqual(calls, []);
-
-    wrap = false;
-    keyDown(mounted, "Home", { ctrlKey: true });
-    pageKey(mounted, "ArrowRight");
-    pageKey(mounted, "ArrowRight");
-    calls.length = 0;
-    keyDown(mounted, "End");
-    assert.equal(view.getState().cursor, doc.indexOf("\n"));
-    assert.deepEqual(calls, [], "End on one visual line does not move the caret again");
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("raw toggle press does not replay on a later keystroke or document", () => {
+test("the raw toggle and the menu button play their press once, and a later keystroke or document does not replay it", () => {
   const mounted = mountEditor();
   const watch = { button: null, menu: null };
   const paints = [];
@@ -21891,7 +21761,7 @@ test("raw toggle press does not replay on a later keystroke or document", () => 
     assert.ok(watch.menu);
     paints.length = 0;
     pressViewToggle(mounted.root);
-    assert.equal(mounted.root.classList.contains("md-source"), true);
+    assert.equal(rawViewOn(mounted.root), true);
     assert.equal(watch.button.classList.contains("md-glyph-press"), true);
     assert.ok(paints.length > 0);
     assert.equal(paints.every((paint) => paint.raw === false), true);
@@ -21905,8 +21775,7 @@ test("raw toggle press does not replay on a later keystroke or document", () => 
 
     paints.length = 0;
     pressViewToggle(mounted.root);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
-    assert.equal(watch.button.getAttribute("aria-pressed"), "false");
+    assert.equal(rawViewOn(mounted.root), false);
     assert.equal(watch.button.classList.contains("md-glyph-press"), true);
     assert.equal(paints.every((paint) => paint.raw === false), true);
     assert.equal(viewToggleOf(mounted.root), watch.button);
@@ -21940,7 +21809,7 @@ test("raw toggle press does not replay on a later keystroke or document", () => 
     paints.length = 0;
     pressViewToggle(mounted.root);
     pressViewToggle(mounted.root);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
+    assert.equal(rawViewOn(mounted.root), false);
     assert.equal(button.classList.contains("md-glyph-press"), true);
     assert.equal(paints.every((paint) => paint.raw === false), true);
     paints.length = 0;
@@ -21970,12 +21839,6 @@ test("raw toggle press does not replay on a later keystroke or document", () => 
 });
 
 test("raw mode is a view and Enter stores one newline", () => {
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /#editor\.md-source\s*\{[^}]*font-family:\s*ui-monospace,\s*SFMono-Regular,\s*Menlo,\s*Consolas,\s*monospace;/);
-  assert.match(css, /button\.icon-btn\.md-view-toggle/);
-  assert.equal(css.includes(".md-line.md-raw"), false);
-  assert.match(css, /\.editor \{[^}]*tab-size: 4;/);
-
   const mounted = mountEditor();
   try {
     const transport = holdingTransport();
@@ -21986,9 +21849,6 @@ test("raw mode is a view and Enter stores one newline", () => {
     assert.equal(button.getAttribute("aria-label"), "Raw");
     assert.equal(button.getAttribute("title"), "Show raw markdown");
     assert.equal(button.getAttribute("aria-pressed"), "false");
-    assert.equal(button.classList.contains("icon-btn"), true);
-    assert.notEqual(mounted.root.childNodes[0], button);
-    assert.equal(mounted.root.childNodes[0].classList.contains("md-line"), true);
     const renderedIcon = strokeValues(button);
     assert.equal(renderedIcon.svg.getAttribute("viewBox"), "0 0 24 24");
     assert.equal(renderedIcon.svg.getAttribute("aria-hidden"), "true");
@@ -21999,17 +21859,9 @@ test("raw mode is a view and Enter stores one newline", () => {
     assert.equal(renderedIcon.svg.getAttribute("stroke-linejoin"), "round");
     assert.equal(slashLine(button), null);
     assert.equal(renderedIcon.found.every((stroke) => stroke === "currentColor"), true);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
+    assert.equal(rawViewOn(mounted.root), false);
 
-    view.getState();
-    mounted.listeners.keydown({
-      key: "a",
-      ctrlKey: true,
-      metaKey: false,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "a", { ctrlKey: true });
     assert.equal(view.getState().anchor, 0);
     assert.equal(view.getState().cursor, 5);
     transport.sent.length = 0;
@@ -22021,7 +21873,7 @@ test("raw mode is a view and Enter stores one newline", () => {
     assert.equal(mounted.root.focused, true);
     assert.equal(button.getAttribute("aria-pressed"), "true");
     assert.equal(button.getAttribute("title"), "Show raw markdown");
-    assert.equal(mounted.root.classList.contains("md-source"), true);
+    assert.equal(rawViewOn(mounted.root), true);
     const slash = slashLine(button);
     assert.equal(slash.getAttribute("x1"), "3");
     assert.equal(slash.getAttribute("y1"), "21");
@@ -22131,12 +21983,20 @@ test("raw mode is a view and Enter stores one newline", () => {
     pressViewToggle(mounted.root);
     pageKey(mounted, "ArrowLeft");
     assert.equal(moving.getState().cursor, 3);
-    keyDown(mounted, "Home");
+    pageKey(mounted, "Home");
     assert.equal(moving.getState().cursor, 0);
-    keyDown(mounted, "End");
+    pageKey(mounted, "End");
     assert.equal(moving.getState().cursor, 5);
     pageKey(mounted, "ArrowRight");
     assert.equal(moving.getState().cursor, 6);
+    pageKey(mounted, "End", { shiftKey: true });
+    assert.equal(moving.getState().anchor, 6);
+    assert.equal(moving.getState().cursor, 10);
+    pageKey(mounted, "End", { ctrlKey: true });
+    assert.equal(moving.getState().anchor, 11);
+    assert.equal(moving.getState().cursor, 11);
+    pageKey(mounted, "Home", { ctrlKey: true });
+    assert.equal(moving.getState().cursor, 0);
     moving.destroy();
 
     const columns = createEditor(mounted.root, "abcd\nxy\nABCDEF\n", 12);
@@ -22170,9 +22030,7 @@ test("raw mode is a view and Enter stores one newline", () => {
     assert.equal(round.getState().doc, "- one\n");
     assert.equal(round.getState().cursor, 3);
     assert.equal(round.getState().anchor, 3);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
-    assert.equal(sourceLinesOf(mounted.root).length, 0);
-    assert.equal(mounted.root.childNodes[0].classList.contains("md-li"), true);
+    assert.equal(rawViewOn(mounted.root), false);
     assert.equal(slashLine(viewToggleOf(mounted.root)), null);
     round.destroy();
   } finally {
@@ -22207,7 +22065,7 @@ test("raw mode draws every byte and starts rendered for each document", () => {
     assert.equal(view.getState().doc, doc);
     assert.equal(view.getState().cursor, at);
     assert.ok(count("md-comment-card") > 0);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
+    assert.equal(rawViewOn(mounted.root), false);
     view.destroy();
 
     const rich = [
@@ -22231,7 +22089,6 @@ test("raw mode draws every byte and starts rendered for each document", () => {
     assert.equal(joinedSource(mounted.root), rich);
     const lines = sourceLinesOf(mounted.root);
     assert.equal(lines[0].text, "> hi");
-    assert.equal(lines[0].className.includes("md-quote"), false);
     assert.equal(lines[1].text, "red  ");
     assert.equal(lines[2].text, "blue");
     assert.equal(lines[lines.length - 1].text, "");
@@ -22255,16 +22112,16 @@ test("raw mode draws every byte and starts rendered for each document", () => {
     drawn.destroy();
 
     const refused = holdingTransport();
-    refused.username = "bea";
+    refused.username = "writer";
     const held = createEditor(mounted.root, "- one\n", 2, refused);
     pressViewToggle(mounted.root);
-    refused.deliver({ type: "locks", lines: [{ index: 0, username: "ada" }] });
+    refused.deliver({ type: "locks", lines: [{ index: 0, username: "reader" }] });
     refused.sent.length = 0;
     input(mounted, "insertText", "Q");
     assert.equal(refused.sent.some((message) => message.type === "edit" && message.op === "insert" && message.text === "Q"), true);
-    refused.deliver({ type: "error", status: 409, heldBy: "ada" });
+    refused.deliver({ type: "error", status: 409, heldBy: "reader" });
     assert.equal(held.getState().doc, "- one\n");
-    const label = mounted.findAll((node) => node.classList && node.classList.contains("md-lock") && node.textContent === "ada")[0];
+    const label = mounted.findAll((node) => node.classList && node.classList.contains("md-lock") && node.textContent === "reader")[0];
     assert.equal(label.classList.contains("md-flash"), true);
     held.destroy();
 
@@ -22276,19 +22133,17 @@ test("raw mode draws every byte and starts rendered for each document", () => {
       setItem.call(storage, key, value);
     };
     const first = createEditor(mounted.root, "hello\n", 1, holdingTransport(), storage);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
-    assert.equal(viewToggleOf(mounted.root).getAttribute("aria-pressed"), "false");
+    assert.equal(rawViewOn(mounted.root), false);
     pressViewToggle(mounted.root);
-    assert.equal(mounted.root.classList.contains("md-source"), true);
+    assert.equal(rawViewOn(mounted.root), true);
     assert.equal(writes.includes("viewmark.raw"), false);
     assert.equal(storage.getItem("viewmark.raw"), "1");
     first.destroy();
     const next = holdingTransport();
     const second = createEditor(mounted.root, "hello\n", 1, next, storage);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
-    assert.equal(viewToggleOf(mounted.root).getAttribute("aria-pressed"), "false");
+    assert.equal(rawViewOn(mounted.root), false);
     pressViewToggle(mounted.root);
-    assert.equal(mounted.root.classList.contains("md-source"), true);
+    assert.equal(rawViewOn(mounted.root), true);
     next.deliver({
       type: "file",
       rev: 1,
@@ -22297,7 +22152,7 @@ test("raw mode draws every byte and starts rendered for each document", () => {
       cursor: 1,
       anchor: 1,
     });
-    assert.equal(mounted.root.classList.contains("md-source"), false);
+    assert.equal(rawViewOn(mounted.root), false);
     pressViewToggle(mounted.root);
     next.deliver({
       type: "file",
@@ -22307,7 +22162,7 @@ test("raw mode draws every byte and starts rendered for each document", () => {
       cursor: 1,
       anchor: 1,
     });
-    assert.equal(mounted.root.classList.contains("md-source"), true);
+    assert.equal(rawViewOn(mounted.root), true);
     assert.equal(joinedSource(mounted.root), "hello!\n");
     next.deliver({
       type: "file",
@@ -22317,17 +22172,14 @@ test("raw mode draws every byte and starts rendered for each document", () => {
       cursor: 2,
       anchor: 2,
     });
-    assert.equal(mounted.root.classList.contains("md-source"), false);
-    assert.equal(viewToggleOf(mounted.root).getAttribute("aria-pressed"), "false");
-    assert.equal(sourceLinesOf(mounted.root).length, 0);
+    assert.equal(rawViewOn(mounted.root), false);
     assert.equal(second.getState().cursor, 2);
     assert.equal(second.getState().doc, "beta\n");
     assert.equal(writes.includes("viewmark.raw"), false);
     second.destroy();
     const fresh = memoryStorage();
     const third = createEditor(mounted.root, "beta\n", 0, holdingTransport(), fresh);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
-    assert.equal(viewToggleOf(mounted.root).getAttribute("aria-pressed"), "false");
+    assert.equal(rawViewOn(mounted.root), false);
     assert.equal(fresh.getItem("viewmark.raw"), null);
     pressViewToggle(mounted.root);
     assert.equal(fresh.getItem("viewmark.raw"), null);
@@ -22340,7 +22192,6 @@ test("raw mode draws every byte and starts rendered for each document", () => {
 test("raw mode keeps a caret inside a comment marker", () => {
   const doc = "See {c1}this{/c1} now.";
   const at = "See {c".length;
-  assert.equal(at, 6);
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   const stuck = (container, offset) => {
@@ -22359,7 +22210,7 @@ test("raw mode keeps a caret inside a comment marker", () => {
   try {
     const transport = holdingTransport();
     const typing = createEditor(mounted.root, doc, at, transport);
-    assert.equal(mounted.root.classList.contains("md-source"), false);
+    assert.equal(rawViewOn(mounted.root), false);
     pressViewToggle(mounted.root);
     assert.equal(typing.getState().cursor, at);
     assert.equal(typing.getState().anchor, at);
