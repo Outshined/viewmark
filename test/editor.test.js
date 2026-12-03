@@ -2690,7 +2690,7 @@ test("BG.ws.1 BG.ws.2 BG.ws.4 up stops on a line of spaces or a tab", async () =
     duringKey = true;
     modifyDuringKey = 0;
     try {
-      keyDown(mounted, key, extra);
+      pageKey(mounted, key, extra);
     } finally {
       arrow = false;
       duringKey = false;
@@ -4113,7 +4113,7 @@ test("MV.hr.1 right arrow lands on the rule and draws it raw", () => {
     const two = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "two")[0];
     assert.ok(two);
     firefoxSelection(mounted, (sel) => sel.place(two, 0));
-    keyDown(mounted, "ArrowRight");
+    pageKey(mounted, "ArrowRight");
     assert.equal(view.getState().cursor, 4);
     assert.equal(view.getState().anchor, 4);
     const ruled = mounted.findAll((node) => node.classList && node.classList.contains("md-hr"));
@@ -4125,7 +4125,7 @@ test("MV.hr.1 right arrow lands on the rule and draws it raw", () => {
     const stayed = createEditor(mounted.root, doc, 3);
     const rule = mounted.findAll((node) => node.classList && node.classList.contains("md-hr"))[0];
     firefoxSelection(mounted, (sel) => sel.place(rule, 0));
-    keyDown(mounted, "ArrowRight");
+    pageKey(mounted, "ArrowRight");
     assert.equal(stayed.getState().cursor, 4);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-hr"))[0].classList.contains("md-raw"), true);
     stayed.destroy();
@@ -4133,7 +4133,7 @@ test("MV.hr.1 right arrow lands on the rule and draws it raw", () => {
     const mid = createEditor(mounted.root, doc, 2);
     const one = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "one")[0];
     firefoxSelection(mounted, (sel) => sel.place(one, 3));
-    keyDown(mounted, "ArrowRight");
+    pageKey(mounted, "ArrowRight");
     assert.equal(mid.getState().cursor, 3);
     const still = mounted.findAll((node) => node.classList && node.classList.contains("md-hr"))[0];
     assert.equal(still.classList.contains("md-raw"), false);
@@ -5845,9 +5845,43 @@ function nodeListView(kids) {
   });
 }
 
+// The fake root keeps every listener of a type, as the DOM does, and drops one
+// when the signal it was added with aborts. listeners[type](event) calls each
+// listener of that type in the order it was added.
+function listenerTable() {
+  const lists = new Map();
+  const listeners = {};
+  const remove = (type, fn) => {
+    const list = lists.get(type);
+    if (!list) return;
+    const index = list.indexOf(fn);
+    if (index >= 0) list.splice(index, 1);
+  };
+  const add = (type, fn, options) => {
+    if (typeof fn !== "function") return;
+    let list = lists.get(type);
+    if (!list) {
+      list = [];
+      lists.set(type, list);
+      listeners[type] = (...args) => {
+        let result;
+        for (const each of [...list]) result = each(...args);
+        return result;
+      };
+    }
+    if (list.includes(fn)) return;
+    const signal = options && typeof options === "object" ? options.signal : null;
+    if (signal && signal.aborted) return;
+    list.push(fn);
+    if (signal) signal.addEventListener("abort", () => remove(type, fn), { once: true });
+  };
+  return { listeners, add, remove };
+}
+
 function mountEditor(options = {}) {
   const nodeList = options.nodeList === true;
-  const listeners = {};
+  const table = listenerTable();
+  const listeners = table.listeners;
   let root = null;
   function makeElement(tag) {
     const kids = [];
@@ -5999,9 +6033,8 @@ function mountEditor(options = {}) {
   root = makeElement("div");
   root.setAttribute = () => {};
   root.querySelectorAll = () => [];
-  root.addEventListener = (type, fn) => {
-    listeners[type] = fn;
-  };
+  root.addEventListener = table.add;
+  root.removeEventListener = table.remove;
   root.contains = (node) => {
     let current = node;
     while (current) {
@@ -7050,7 +7083,7 @@ test("acc28bfp leaving an empty Shift+Enter line drops the block-ending backslas
     firefoxSelection(mounted, (sel) => {
       sel.place(node, key === "ArrowUp" ? node.length : 0);
     });
-    keyDown(mounted, key);
+    pageKey(mounted, key);
   };
   const clickText = (value) => {
     const node = textOf(value);
@@ -7131,7 +7164,7 @@ test("acc28bfp leaving an empty Shift+Enter line drops the block-ending backslas
     firefoxSelection(mounted, (sel) => {
       sel.place(row, 0);
     });
-    keyDown(mounted, "ArrowDown");
+    pageKey(mounted, "ArrowDown");
     assert.equal(endDown.getState().doc, "alpha\n", `down eof ${marked(endDown.getState())}`);
     assert.equal(endDown.getState().anchor, endDown.getState().cursor);
     endDown.destroy();
@@ -7964,6 +7997,7 @@ test("an image line has a caret mark at its start and through its newline", () =
     assert.equal(view.getState().cursor, doc.length);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-image")).length, 1);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-image-caret")).length, 2);
+    view.destroy();
 
     const inlineDoc = "x![a](b)y\n";
     const inline = createEditor(mounted.root, inlineDoc, inlineDoc.length);
@@ -7983,7 +8017,6 @@ test("an image line has a caret mark at its start and through its newline", () =
     assert.equal(spaced.getState().cursor, spacedDoc.length);
     spaced.destroy();
   } finally {
-    view.destroy();
     mounted.restore();
   }
 });
@@ -10297,7 +10330,8 @@ test("deleting an empty comment interior drops the span and the thread", () => {
 });
 
 function mountSheet() {
-  const listeners = {};
+  const table = listenerTable();
+  const listeners = table.listeners;
   let root = null;
   let selection = null;
   function makeElement(tag) {
@@ -10431,9 +10465,8 @@ function mountSheet() {
   const body = makeElement("body");
   root.setAttribute = () => {};
   root.querySelectorAll = () => [];
-  root.addEventListener = (type, fn) => {
-    listeners[type] = fn;
-  };
+  root.addEventListener = table.add;
+  root.removeEventListener = table.remove;
   root.contains = (node) => {
     let current = node;
     while (current) {
@@ -10448,9 +10481,8 @@ function mountSheet() {
     body,
     createElement: (tag) => makeElement(tag),
     createElementNS: (_ns, tag) => makeElement(tag),
-    addEventListener(type, fn) {
-      listeners[type] = fn;
-    },
+    addEventListener: table.add,
+    removeEventListener: table.remove,
     createTextNode: (text) => ({ nodeType: 3, textContent: text, length: String(text).length, parentElement: null, childNodes: [] }),
     createTreeWalker: () => ({ nextNode: () => null }),
     createRange: () => ({
@@ -17230,7 +17262,7 @@ test("shift-arrow keeps the anchor and an unshifted arrow collapses", () => {
 function pressWord(mounted, doc, cursor, key, extra, raw) {
   const view = createEditor(mounted.root, doc, cursor);
   if (raw) pressViewToggle(mounted.root);
-  keyDown(mounted, key, extra);
+  pageKey(mounted, key, extra);
   const state = view.getState();
   const out = { doc: state.doc, anchor: state.anchor, cursor: state.cursor };
   view.destroy();
@@ -21019,6 +21051,7 @@ test("a saved note opens only for its author", () => {
     assert.equal(view.getState().doc.includes("@2026-10-04T21:15:00.000Z Grok\nreply"), true);
     assert.equal(view.getState().doc.includes("\nbare\n"), true);
 
+    view.destroy();
     const freshMemory = createMemoryTransport("hello fox two deer\n", 0);
     freshMemory.username = "Ada";
     const fresh = createEditor(mounted.root, "hello fox two deer\n", 0, freshMemory);
@@ -21064,7 +21097,6 @@ test("a saved note opens only for its author", () => {
     assert.equal(fresh.getState().doc, "hello {c1}fox{/c1} two deer\n\n```comment c1\n\n```\n");
     assert.equal(areas()[0].value, "");
     fresh.destroy();
-    view.destroy();
   } finally {
     mounted.restore();
   }
@@ -21843,24 +21875,46 @@ function memoryStorage(initial = {}) {
   };
 }
 
+// The event records whether the page called preventDefault, so a test can
+// require that the page handled the key itself.
 function keyDown(mounted, key, extra = {}) {
-  mounted.listeners.keydown({
+  const event = {
     key,
     shiftKey: false,
     ctrlKey: false,
     altKey: false,
     metaKey: false,
-    preventDefault() {},
+    defaultPrevented: false,
+    preventDefault() {
+      event.defaultPrevented = true;
+    },
     ...extra,
-  });
+  };
+  mounted.listeners.keydown(event);
+  return event;
 }
 
+// A key the page handles itself: an arrow (R70, R73), Tab (R60, R61), or an
+// undo or redo chord (R92). The browser's own action is prevented.
+function pageKey(mounted, key, extra = {}) {
+  const event = keyDown(mounted, key, extra);
+  assert.equal(event.defaultPrevented, true, `the page handles ${key} itself`);
+  return event;
+}
+
+// The page prevents the browser's own input and applies the change to the string.
 function input(mounted, inputType, data) {
-  mounted.listeners.beforeinput({
+  const event = {
     inputType,
     data,
-    preventDefault() {},
-  });
+    defaultPrevented: false,
+    preventDefault() {
+      event.defaultPrevented = true;
+    },
+  };
+  mounted.listeners.beforeinput(event);
+  assert.equal(event.defaultPrevented, true, `the page applies ${inputType} itself`);
+  return event;
 }
 
 // End's offset is after the last character of the visual line. Chromium's collapsed
@@ -21953,8 +22007,8 @@ test("raw End at a soft wrap asks for the line boundary and keeps that offset", 
     keyDown(mounted, "Home");
     assert.equal(view.getState().cursor, 0);
     assert.deepEqual(calls, []);
-    keyDown(mounted, "ArrowRight");
-    keyDown(mounted, "ArrowRight");
+    pageKey(mounted, "ArrowRight");
+    pageKey(mounted, "ArrowRight");
     assert.equal(view.getState().cursor, 2);
     keyDown(mounted, "End");
     assert.equal(view.getState().cursor, wrapAt);
@@ -21964,9 +22018,9 @@ test("raw End at a soft wrap asks for the line boundary and keeps that offset", 
 
     calls.length = 0;
     boundaryOff = doc.indexOf("\n");
-    keyDown(mounted, "ArrowLeft");
-    keyDown(mounted, "ArrowLeft");
-    keyDown(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
     assert.equal(view.getState().cursor, 2);
     keyDown(mounted, "End");
     assert.equal(view.getState().cursor, wrapAt);
@@ -21975,9 +22029,9 @@ test("raw End at a soft wrap asks for the line boundary and keeps that offset", 
 
     calls.length = 0;
     boundaryOff = wrapAt;
-    keyDown(mounted, "ArrowLeft");
-    keyDown(mounted, "ArrowLeft");
-    keyDown(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
     keyDown(mounted, "End", { shiftKey: true });
     assert.equal(view.getState().anchor, 2);
     assert.equal(view.getState().cursor, wrapAt);
@@ -21988,8 +22042,8 @@ test("raw End at a soft wrap asks for the line boundary and keeps that offset", 
 
     wrap = false;
     keyDown(mounted, "Home", { ctrlKey: true });
-    keyDown(mounted, "ArrowRight");
-    keyDown(mounted, "ArrowRight");
+    pageKey(mounted, "ArrowRight");
+    pageKey(mounted, "ArrowRight");
     calls.length = 0;
     keyDown(mounted, "End");
     assert.equal(view.getState().cursor, doc.indexOf("\n"));
@@ -22203,15 +22257,15 @@ test("raw mode is a view and Enter stores one newline", () => {
     assert.deepEqual(sourceLinesOf(mounted.root).map((line) => line.text), ["one", "two", "", "three", ""]);
     const stops = [];
     for (let i = 0; i < 5; i += 1) {
-      keyDown(mounted, "ArrowRight");
+      pageKey(mounted, "ArrowRight");
       stops.push(stepping.getState().cursor);
     }
     assert.deepEqual(stops, [1, 2, 3, 5, 6]);
-    keyDown(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
     assert.equal(stepping.getState().cursor, 5);
-    keyDown(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
     assert.equal(stepping.getState().cursor, 3);
-    keyDown(mounted, "ArrowRight");
+    pageKey(mounted, "ArrowRight");
     assert.equal(stepping.getState().cursor, 5);
     stepping.destroy();
 
@@ -22242,10 +22296,10 @@ test("raw mode is a view and Enter stores one newline", () => {
     const tabs = createEditor(mounted.root, "- one", 5, tabbed);
     pressViewToggle(mounted.root);
     tabbed.sent.length = 0;
-    keyDown(mounted, "Tab", { shiftKey: true });
+    pageKey(mounted, "Tab", { shiftKey: true });
     assert.equal(tabbed.sent.some((message) => message.type === "edit"), false);
     assert.equal(tabs.getState().doc, "- one");
-    keyDown(mounted, "Tab");
+    pageKey(mounted, "Tab");
     const tab = tabbed.sent.find((message) => message.type === "edit");
     assert.equal(tab.op, "insert");
     assert.equal(tab.text, "\t");
@@ -22253,31 +22307,31 @@ test("raw mode is a view and Enter stores one newline", () => {
 
     const memoryTab = createEditor(mounted.root, "- one", 5);
     pressViewToggle(mounted.root);
-    keyDown(mounted, "Tab");
+    pageKey(mounted, "Tab");
     assert.equal(memoryTab.getState().doc, "- one\t");
     memoryTab.destroy();
 
     const moving = createEditor(mounted.root, "- one\nmore\n", 4);
     pressViewToggle(mounted.root);
-    keyDown(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
     assert.equal(moving.getState().cursor, 3);
     keyDown(mounted, "Home");
     assert.equal(moving.getState().cursor, 0);
     keyDown(mounted, "End");
     assert.equal(moving.getState().cursor, 5);
-    keyDown(mounted, "ArrowRight");
+    pageKey(mounted, "ArrowRight");
     assert.equal(moving.getState().cursor, 6);
     moving.destroy();
 
     const columns = createEditor(mounted.root, "abcd\nxy\nABCDEF\n", 12);
     pressViewToggle(mounted.root);
-    keyDown(mounted, "ArrowUp");
+    pageKey(mounted, "ArrowUp");
     assert.equal(columns.getState().cursor, 7);
-    keyDown(mounted, "ArrowUp");
+    pageKey(mounted, "ArrowUp");
     assert.equal(columns.getState().cursor, 4);
-    keyDown(mounted, "ArrowDown");
+    pageKey(mounted, "ArrowDown");
     assert.equal(columns.getState().cursor, 7);
-    keyDown(mounted, "ArrowDown");
+    pageKey(mounted, "ArrowDown");
     assert.equal(columns.getState().cursor, 12);
     columns.destroy();
 
@@ -22287,9 +22341,9 @@ test("raw mode is a view and Enter stores one newline", () => {
     pressViewToggle(mounted.root);
     input(mounted, "insertText", "b");
     assert.equal(history.getState().doc, "Zab");
-    keyDown(mounted, "z", { ctrlKey: true });
+    pageKey(mounted, "z", { ctrlKey: true });
     assert.equal(history.getState().doc, "Za");
-    keyDown(mounted, "z", { ctrlKey: true });
+    pageKey(mounted, "z", { ctrlKey: true });
     assert.equal(history.getState().doc, "Z");
     history.destroy();
 
@@ -22523,7 +22577,7 @@ test("raw mode keeps a caret inside a comment marker", () => {
       parentElement: null,
     };
     stuck({ nodeType: 3, parentElement: parent, length: doc.length }, at);
-    keyDown(mounted, "ArrowRight");
+    pageKey(mounted, "ArrowRight");
     assert.equal(rendered.getState().cursor, 8);
     assert.equal(rendered.getState().anchor, 8);
     rendered.destroy();
@@ -22533,7 +22587,7 @@ test("raw mode keeps a caret inside a comment marker", () => {
 });
 
 function undoKey(mounted, shift = false) {
-  keyDown(mounted, "z", { ctrlKey: true, shiftKey: shift });
+  pageKey(mounted, "z", { ctrlKey: true, shiftKey: shift });
 }
 
 test("UR.1", () => {
@@ -22584,7 +22638,7 @@ test("UR.g.2", () => {
     input(mounted, "insertText", "x");
     input(mounted, "insertText", "y");
     const afterRun = view.getState().doc;
-    keyDown(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
     const caret = view.getState().cursor;
     const anchor = view.getState().anchor;
     input(mounted, "insertText", "z");
@@ -22642,7 +22696,7 @@ test("UR.g.4", () => {
     assert.equal(view.getState().cursor, 8);
     assert.equal(view.getState().anchor, 8);
     undoKey(mounted);
-    keyDown(mounted, "y", { ctrlKey: true });
+    pageKey(mounted, "y", { ctrlKey: true });
     assert.equal(view.getState().doc, "alphaxyz\n");
     assert.equal(view.getState().cursor, 8);
     view.destroy();
@@ -22735,7 +22789,7 @@ test("a click, a pause boundary, and Ctrl+Z end a typing run", () => {
     assert.equal(view.getState().doc, "alphax\n");
     input(mounted, "insertText", "a");
     input(mounted, "insertText", "b");
-    keyDown(mounted, "ArrowLeft");
+    pageKey(mounted, "ArrowLeft");
     input(mounted, "insertText", "x");
     undoKey(mounted);
     assert.equal(view.getState().doc, "alphaxab\n");
@@ -24277,9 +24331,9 @@ test("with vim keys on, an arrow in Insert ends the undo step (ticket ehfygfdk)"
       assert.equal(view.getState().doc, "xxalpha\n\nbeta");
       vimType(mounted, "u");
       assert.equal(view.getState().doc, "alpha\n\nbeta");
-      keyDown(mounted, "r", { ctrlKey: true });
+      pageKey(mounted, "r", { ctrlKey: true });
       assert.equal(view.getState().doc, "xxalpha\n\nbeta");
-      keyDown(mounted, "r", { ctrlKey: true });
+      pageKey(mounted, "r", { ctrlKey: true });
       assert.equal(view.getState().doc, edited);
       view.destroy();
     } finally {
@@ -24521,10 +24575,10 @@ test("vim insert up and down move one drawn row of a wrapped paragraph", () => {
     globalThis.localStorage.removeItem("viewmark.vim");
     const plain = createEditor(mounted.root, doc, 10);
     installRows();
-    keyDown(mounted, "ArrowDown");
+    pageKey(mounted, "ArrowDown");
     assert.equal(plain.getState().cursor, row);
     assert.equal(plain.getState().anchor, row);
-    keyDown(mounted, "ArrowUp");
+    pageKey(mounted, "ArrowUp");
     assert.equal(plain.getState().cursor, 10);
     assert.equal(plain.getState().anchor, 10);
     assert.equal(plain.getState().doc, doc);
