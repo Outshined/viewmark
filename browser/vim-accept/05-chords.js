@@ -309,9 +309,9 @@ test("VK.10: Shift+→ and Shift+← in Normal go where w and b go, and Shift+�
   await off.page.key("↓", ["Shift"]);
   shot = await snap(off.hub, off.page);
   expectShot(shot, "VK.10 flag off Shift+Down", { text: body, rev: plain.rev });
-  // R70: the anchor stays, and the focus goes to the next line, beta, past the blank (R7).
+  // R70: the anchor stays, and the focus goes to the next line, the blank, which is a caret stop (R7).
   assert.equal(shot.anchor, 2, `VK.10 flag off Shift+Down anchor ${shot.anchor}`);
-  assert.ok(shot.focus >= body.indexOf("beta"), `VK.10 flag off Shift+Down focus ${shot.focus} is not on beta`);
+  assert.equal(shot.focus, body.indexOf("\n\n") + 1, `VK.10 flag off Shift+Down focus ${shot.focus} is not on the blank`);
   assert.equal(shot.status, "");
 });
 

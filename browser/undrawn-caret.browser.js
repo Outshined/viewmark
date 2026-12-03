@@ -57,45 +57,43 @@ async function lineHolding(page, caret, label) {
   return line;
 }
 
-test("with vim keys off, ↓, ↑, and ← around a heading land on a drawn line, never on the blank beside it", async (t) => {
+// Every blank is a caret stop, and the caret there is drawn on a line of its own
+// height (R7). The raw heading draws its hashes, so ← steps through them (R1).
+test("with vim keys off, ↓, ↑, and ← around a heading stop on the blank beside it, and every stop is drawn", async (t) => {
   const { page } = await setup(t, false);
   const head = TEXT.indexOf("Head");
-  const blankBefore = TEXT.indexOf("\n\n");
-  const blankAfter = TEXT.indexOf("\n\n", head);
+  const blankBefore = TEXT.indexOf("\n\n") + 1;
+  const blankAfter = TEXT.indexOf("\n\n", head) + 1;
+  const step = async (key, label) => {
+    await page.key(key);
+    await page.quiet();
+    const caret = await page.caret();
+    assertDrawn(caret, label);
+    assert.equal(caret.anchor, caret.focus, `${label}: the caret is not collapsed`);
+    return caret;
+  };
   await place(page, head);
-  await page.key("↓");
-  await page.quiet();
-  let caret = await page.caret();
-  assertDrawn(caret, "down after the heading");
-  assert.notEqual(caret.focus, blankAfter + 1);
+  let caret = await step("↓", "down after the heading");
+  assert.equal(caret.focus, blankAfter, "↓ from the heading did not stop on the blank under it");
+  caret = await step("↓", "down onto next");
   assert.equal(lineOf(TEXT, caret.focus).text, "next");
-  assert.match((await lineHolding(page, caret, "down after the heading")).text, /next/);
-
-  await page.key("↑");
-  await page.quiet();
-  caret = await page.caret();
-  assertDrawn(caret, "up onto the heading");
-  assert.notEqual(caret.focus, blankAfter + 1);
+  assert.match((await lineHolding(page, caret, "down onto next")).text, /next/);
+  caret = await step("↑", "up onto the blank under the heading");
+  assert.equal(caret.focus, blankAfter);
+  caret = await step("↑", "up onto the heading");
   assert.match((await lineHolding(page, caret, "up onto the heading")).text, /Head/);
-
-  await page.key("↑");
-  await page.quiet();
-  caret = await page.caret();
-  assertDrawn(caret, "up onto the paragraph");
-  assert.notEqual(caret.focus, blankBefore + 1);
+  caret = await step("↑", "up onto the blank above the heading");
+  assert.equal(caret.focus, blankBefore);
+  caret = await step("↑", "up onto the paragraph");
   assert.equal(lineOf(TEXT, caret.focus).text, "para");
   assert.match((await lineHolding(page, caret, "up onto the paragraph")).text, /para/);
 
   await place(page, head);
-  await page.key("←");
-  await page.key("←");
-  await page.key("←");
-  await page.quiet();
-  caret = await page.caret();
-  assertDrawn(caret, "left off the heading");
-  assert.notEqual(caret.focus, blankBefore + 1);
-  assert.equal(lineOf(TEXT, caret.focus).text, "para");
-  assert.match((await lineHolding(page, caret, "left off the heading")).text, /para/);
+  for (const want of [head - 1, head - 2, blankBefore, blankBefore - 1]) {
+    caret = await step("←", `left to ${want}`);
+    assert.equal(caret.focus, want, `← put the caret at ${caret.focus}, not ${want}`);
+  }
+  assert.match((await lineHolding(page, caret, "left onto the paragraph")).text, /para/);
 });
 
 test("with vim keys off, in a code fence ↑, Home, and End stay on the opener, ← from the first code line goes to the opener, and ↓ from the last goes to the closer, each drawn on that line", async (t) => {

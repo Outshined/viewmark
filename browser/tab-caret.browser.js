@@ -80,7 +80,7 @@ async function paintedCaret(page, newline) {
   assert.fail("the caret is not painted");
 }
 
-test("a click on a line of only a tab rests at its start, and the caret is drawn where the typed letter lands (D16)", { skip: supports("paint") ? false : "Firefox screenshots leave out the caret" }, async () => {
+test("a click on a line of only a tab drawn empty rests at its start, and the caret is drawn where the typed letter lands (R7, R99)", { skip: supports("paint") ? false : "Firefox screenshots leave out the caret" }, async () => {
   let hub = null;
   let proxy = null;
   let browser = null;
@@ -116,7 +116,7 @@ test("a click on a line of only a tab rests at its start, and the caret is drawn
   }
 });
 
-test("a click on a line of only a space rests at its start", async () => {
+test("a click on a line of only a space drawn empty rests at its start, and once the caret is there the space is drawn and a click past it lands after it (R1, R7, R80)", async () => {
   const doc = "one\n\n \n\ntwo\n";
   let hub = null;
   let proxy = null;
@@ -146,8 +146,9 @@ test("a click on a line of only a space rests at its start", async () => {
     await page.click(point.far, point.y);
     await page.quiet();
     const again = await page.caret();
-    assert.equal(again.focus, 5);
-    assert.equal(again.anchor, 5);
+    assert.equal(again.focus, 6);
+    assert.equal(again.anchor, 6);
+    assert.equal((await hub.show("space-caret.md")).text, doc);
   } finally {
     if (browser) await browser.close();
     if (proxy) await proxy.close();

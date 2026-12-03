@@ -2,12 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser, Page, startHub } from "./harness.js";
 
-// Ticket 6a2t6dy5. The blank between a fence, a table, a diagram, an image, or a
-// rule and the block after it is space, as the blank between two paragraphs is.
-// Up from the next block lands on the last line of the block above, and down
-// from that line lands on the next block. A second blank stays a line. A
-// trailing blank with nothing after it stays a line. The raw view still draws
-// every source line.
+// The blank between a fence, a table, a diagram, an image, or a rule and the
+// block after it is padding while the caret is elsewhere, as the blank between
+// two paragraphs is, and the caret stops on it, as on any line (R7). Up from
+// the next block stops on the blank, and the next Up goes to the block above. A second blank stays a line. A trailing blank with nothing
+// after it stays a line. The raw view still draws every source line.
 
 const TOGGLE = "#editor button.md-view-toggle";
 
@@ -42,8 +41,7 @@ function marked(doc, offset) {
 function edges(doc) {
   const gap = doc.indexOf("\n\n");
   assert.ok(gap > 0, marked(doc, 0));
-  const last = lineOf(doc, gap);
-  return { gap, last, blank: gap + 1, below: gap + 2 };
+  return { gap, blank: gap + 1, below: gap + 2 };
 }
 
 function onLine(focus, line) {
@@ -132,7 +130,7 @@ async function arrowCaret(page) {
   return caret;
 }
 
-test("the caret skips the blank under a fence, a table, a diagram, an image, or a rule", { timeout: 300000 }, async (t) => {
+test("the caret stops on the blank under a fence, a table, a diagram, an image, or a rule, and the next step leaves it (R7)", { timeout: 300000 }, async (t) => {
   const docs = {};
   for (const [name, doc] of CASES) docs[`${name}.md`] = doc;
   const doubled = {};
@@ -175,49 +173,47 @@ test("the caret skips the blank under a fence, a table, a diagram, an image, or 
     assert.ok(onCaret(await readCaret(page), lineOf(doc, at)), `${name}: the click missed ${JSON.stringify(needle)}`);
 
     const gap = await page.eval(`(() => {
-      const nodes = [...document.querySelectorAll("#editor .md-line, #editor .md-atom")];
-      const gapEl = nodes.find((el) => el.classList.contains("md-line") && Number(el.dataset.start) === ${edge.blank});
+      const gapEl = [...document.querySelectorAll("#editor .md-line")].find((el) => Number(el.dataset.start) === ${edge.blank});
       if (!gapEl) return null;
-      const box = (el) => {
-        const r = el.getBoundingClientRect();
-        return { top: r.top, bottom: r.bottom, left: r.left, height: r.height };
-      };
-      const g = box(gapEl);
-      const rest = nodes.filter((el) => el !== gapEl && !el.classList.contains("md-paragraph-gap")).map(box).filter((b) => b.height > 0);
-      const above = rest.filter((b) => b.bottom <= g.top + 1).sort((a, b) => b.bottom - a.bottom)[0];
-      const below = rest.filter((b) => b.top >= g.bottom - 1).sort((a, b) => a.top - b.top)[0];
-      const room = above && below ? below.top - above.bottom : null;
-      return {
-        height: g.height,
-        gap: gapEl.classList.contains("md-paragraph-gap"),
-        room,
-        x: above ? above.left + 24 : null,
-        y: above && below ? (above.bottom + below.top) / 2 : null,
-      };
+      return { height: gapEl.getBoundingClientRect().height, gap: gapEl.classList.contains("md-paragraph-gap") };
     })()`);
     assert.ok(gap, `${name}: the blank line is not in the page`);
     assert.equal(gap.gap, true, `${name}: the blank is not the gap under the block`);
-    assert.ok(gap.height <= 1, `${name}: the blank is drawn as a line (${gap.height}px)`);
-    if (gap.room > 4) {
-      await page.click(gap.x, gap.y);
-      await page.quiet();
-      assert.equal(hits(await readCaret(page), edge.blank), false, `${name}: a click in the gap left the caret on the blank`);
-      await place(page, doc, at);
-    }
+    assert.ok(gap.height <= 1, `${name}: the blank is drawn as a line while the caret is elsewhere (${gap.height}px)`);
     await onFirstLine(page, doc, edge.below);
 
     await page.key("↑");
     await page.quiet();
     const up = await arrowCaret(page);
-    assert.equal(hits(up, edge.blank), false, `${name}: ↑ stopped on the blank at ${JSON.stringify(marked(doc, up.focus))}`);
-    assert.ok(onLine(up.focus, edge.last), `${name}: ↑ from the next block left the caret at ${JSON.stringify(marked(doc, up.focus))}, not on the last line ${JSON.stringify(edge.last.text)}`);
+    assert.equal(up.focus, edge.blank, `${name}: ↑ from the next block left the caret at ${JSON.stringify(marked(doc, up.focus))}, not on the blank`);
+    const drawnBlank = await page.eval(`(() => {
+      const el = [...document.querySelectorAll("#editor .md-line")].find((line) => Number(line.dataset.start) === ${edge.blank});
+      return el ? el.getBoundingClientRect().height : null;
+    })()`);
+    assert.ok(drawnBlank > 8, `${name}: the blank the caret is on is not drawn as a line (${drawnBlank}px)`);
+
+    // ↑ from the blank goes to the line drawn above it (R73): a closed fence draws no closing
+    // line, and ↑ jumps over a diagram (R72). The cells check where it lands.
+    await page.key("↑");
+    await page.quiet();
+    const above = await arrowCaret(page);
+    assert.ok(above.focus < edge.blank, `${name}: ↑ from the blank left the caret at ${JSON.stringify(marked(doc, above.focus))}, not above the blank`);
+
+    // The block the caret entered is raw now, so a fence draws its closing line, and ↓ may stop
+    // there first (R1, R73). ↓ then reaches the blank before it reaches the next block.
+    let down = above;
+    for (let n = 0; n < 4 && down.focus < edge.blank; n += 1) {
+      await page.key("↓");
+      await page.quiet();
+      down = await arrowCaret(page);
+    }
+    assert.equal(down.focus, edge.blank, `${name}: ↓ from the block left the caret at ${JSON.stringify(marked(doc, down.focus))}, not on the blank`);
 
     await page.key("↓");
     await page.quiet();
-    const down = await arrowCaret(page);
+    const on = await arrowCaret(page);
     const next = lineOf(doc, at);
-    assert.equal(hits(down, edge.blank), false, `${name}: ↓ stopped on the blank at ${JSON.stringify(marked(doc, down.focus))}`);
-    assert.ok(down.focus >= edge.below && down.focus <= next.end, `${name}: ↓ from the block left the caret at ${JSON.stringify(marked(doc, down.focus))}, not on the next block`);
+    assert.ok(on.focus >= edge.below && on.focus <= next.end, `${name}: ↓ from the blank left the caret at ${JSON.stringify(marked(doc, on.focus))}, not on the next block`);
     assert.equal((await hub.show(file)).text, doc, `${name}: an arrow changed the file`);
   }
 
@@ -243,17 +239,17 @@ test("the caret skips the blank under a fence, a table, a diagram, an image, or 
     assert.ok(heights.first && heights.first.height <= 1 && heights.first.gap === true, `${name}: the first of the two blanks is drawn as a line (${JSON.stringify(heights.first)})`);
     assert.ok(heights.second && heights.second.height > 8 && heights.second.gap === false, `${name}: the second blank is not drawn as a line (${JSON.stringify(heights.second)})`);
     await onFirstLine(page, text, below);
-    await page.key("↑");
-    await page.quiet();
-    const up = await arrowCaret(page);
-    assert.equal(up.focus, second, `${name}: ↑ from the next block left the caret at ${JSON.stringify(marked(text, up.focus))}, not on the second blank`);
-    assert.equal(hits(up, first), false, `${name}: ↑ stopped on the first blank`);
+    const walk = [["↑", second], ["↑", first], ["↓", second]];
+    for (const [key, want] of walk) {
+      await page.key(key);
+      await page.quiet();
+      const got = await arrowCaret(page);
+      assert.equal(got.focus, want, `${name}: ${key} left the caret at ${JSON.stringify(marked(text, got.focus))}, not on the blank at ${want}`);
+    }
     await page.key("↓");
     await page.quiet();
     const down = await arrowCaret(page);
     assert.ok(down.focus >= below, `${name}: ↓ from the second blank left the caret at ${JSON.stringify(marked(text, down.focus))}`);
-    assert.equal(hits(down, second), false, `${name}: ↓ stayed on the second blank`);
-    assert.equal(hits(down, first), false, `${name}: ↓ stopped on the first blank`);
     assert.equal((await hub.show(file)).text, text, `${name}: an arrow changed the doubled file`);
   }
 

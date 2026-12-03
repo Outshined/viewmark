@@ -1616,8 +1616,10 @@ a.md-link {
   padding-bottom: var(--p);
 }
 
-/* Nothing follows the last block, so it has no break under it. */
-.md-line.md-paragraph:not(:has(~ .md-line)):not(:has(~ .md-atom)) {
+/* Nothing follows the last block, so it has no break under it. A block that the
+   same paragraph continues has none either. */
+.md-line.md-paragraph:not(:has(~ .md-line)):not(:has(~ .md-atom)),
+.md-line.md-paragraph.md-continued {
   padding-bottom: 0;
 }
 
@@ -1783,8 +1785,9 @@ a.md-link {
 }
 
 /* The caret's row is where the next letter is drawn. The trail would put that row a half line lower. */
-.md-line.md-run-end.md-block-list:not(.md-raw):has(+ .md-line.md-list-cont) {
+.md-line.md-paragraph.md-caret-under {
   padding-bottom: 0;
+  margin-bottom: 0;
 }
 
 .md-line.md-block-fence:not(.md-raw):has(+ .md-line.md-caret-row) {

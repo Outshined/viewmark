@@ -348,6 +348,19 @@ async function scrollTo(page, read) {
   }
 }
 
+// One press of the arrow, then more until the caret reaches the target's line. Each line between
+// is a caret stop (R7), so each press is one line. A press that does not move ends the walk.
+async function stepToLine(page, key, reached) {
+  let last = null;
+  for (let press = 0; press < 12; press += 1) {
+    await page.key(key);
+    await page.quiet();
+    const caret = await page.caret();
+    if (!Number.isInteger(caret.focus) || reached(caret.focus) || caret.focus === last) return;
+    last = caret.focus;
+  }
+}
+
 async function place(page, cell, route, interval, context, target) {
   const { bytes, focus, anchor } = target;
   if (route === "click") await clickAt(page, bytes, focus);
@@ -358,7 +371,7 @@ async function place(page, cell, route, interval, context, target) {
   } else if (route === "down") {
     await clickAt(page, bytes, lineStart(bytes, focus) - 1);
     await page.quiet();
-    await page.key("↓");
+    await stepToLine(page, "↓", (at) => at >= lineStart(bytes, focus));
   } else if (route === "left") {
     const below = lineEnd(bytes, focus) + 1;
     if (PHANTOM(bytes, below)) await page.clickBelow();
@@ -369,8 +382,9 @@ async function place(page, cell, route, interval, context, target) {
     await page.quiet();
     await page.key("←");
   } else if (route === "up") {
-    // A paragraph gap is a zero-height line. Firefox hit-tests that edge as the line above,
-    // so ↑ never starts on the paragraph under a spaces or tab line.
+    // A paragraph gap is a zero-height line, and a rendered rule, fence, or picture has no
+    // glyph to click. The route starts on the first drawn line below, and ↑ stops on every
+    // line between, each one a caret stop (R7), until it reaches the target's line.
     const below = lineEnd(bytes, focus) + 1;
     let at = below;
     let placed = false;
@@ -391,7 +405,7 @@ async function place(page, cell, route, interval, context, target) {
       else await clickAt(page, bytes, below);
     }
     await page.quiet();
-    await page.key("↑");
+    await stepToLine(page, "↑", (at) => at <= lineEnd(bytes, focus));
   } else if (route === "right") {
     await clickAt(page, bytes, lineStart(bytes, focus) - 1);
     await page.quiet();
@@ -551,11 +565,10 @@ async function drawnProblem(page, caret, offset) {
   return `caret at x ${caret.rect.x.toFixed(1)} y ${middle.toFixed(1)}${caret.fallback ? " (fallback)" : ""}, boundary at x ${boundary.x.toFixed(1)} y ${boundary.top.toFixed(1)}-${boundary.bottom.toFixed(1)}`;
 }
 
-// Offsets strictly inside a hidden marker: hard-break spaces or a backslash after the end of
-// a line's text (D17), and the inside of a comment marker (D6).
+// Offsets strictly inside a hidden marker: the inside of a comment marker (D6). The raw
+// block draws every other character, a hard break's spaces and backslash included (R1).
 function hiddenOffsets(bytes) {
   const inside = new Set();
-  for (const m of bytes.matchAll(/( {2,}|\\)\n/g)) for (let i = m.index + 1; i <= m.index + m[1].length; i += 1) inside.add(i);
   for (const m of bytes.matchAll(/\{\/?[A-Za-z][\w-]*\}/g)) for (let i = m.index + 1; i < m.index + m[0].length; i += 1) inside.add(i);
   return inside;
 }
@@ -583,36 +596,12 @@ async function walk(page, bytes, failed) {
   failed.push(`walk: never stopped${problems.length ? `; ${problems.slice(0, 6).join("; ")}` : ""}`);
 }
 
-// R11: a letter typed on an empty line, or at the start of a rule or a fence line, directly
-// under a paragraph line, an item, or a quote writes the file's newline first. The harness
-// states the rule itself rather than asking src/doc.js.
-function probeBreak(bytes, at) {
-  if (at === 0 || bytes[at - 1] !== "\n") return "";
-  const nl = bytes.includes("\r\n") ? "\r\n" : "\n";
-  const lines = bytes.split("\n").map((line) => line.replace(/\r$/, ""));
-  const index = bytes.slice(0, at).split("\n").length - 1;
-  const fence = (line) => /^(```|~~~)/.test(line);
-  let inFence = false;
-  for (let i = 0; i < index; i += 1) if (fence(lines[i])) inFence = !inFence;
-  if (inFence) return "";
-  const line = lines[index] || "";
-  if (line !== "" && !/^(---|\*\*\*|___)$/.test(line) && !fence(line)) return "";
-  const above = lines[index - 1];
-  let aboveInFence = false;
-  for (let i = 0; i < index - 1; i += 1) if (fence(lines[i])) aboveInFence = !aboveInFence;
-  if (aboveInFence || above.trim() === "" || fence(above)) return "";
-  // A line after a hard break belongs to the block above (D28).
-  if (/\\$/.test(above) || / {2,}$/.test(above)) return "";
-  if (/^#{1,6}(\s|$)/.test(above) || /^(---|\*\*\*|___)$/.test(above) || above.startsWith("|") || /^!\[[^\]]*\]\([^)]*\)$/.test(above)) return "";
-  return nl;
-}
-
 function withProbe(marked, letter) {
   const { bytes, focus, anchor } = marked;
   const from = Math.min(focus, anchor);
   const to = Math.max(focus, anchor);
-  const lead = from === to && letter ? probeBreak(bytes, from) : "";
-  return bytes.slice(0, from) + lead + letter + bytes.slice(to);
+  // R11: a typed letter is written and nothing else.
+  return bytes.slice(0, from) + letter + bytes.slice(to);
 }
 
 // I13: each comment id opens once and closes once after it, has one fence, and crosses no
@@ -644,9 +633,6 @@ function brokenComment(text) {
 // rather than asking src/doc.js, so the check does not take its answer from the code under test.
 function probeAfterBackspace(marked) {
   const at = Math.min(marked.focus, marked.anchor);
-  // Backspace takes only the Q. A newline R11 wrote before it stays.
-  const lead = marked.focus === marked.anchor ? probeBreak(marked.bytes, at) : "";
-  if (lead) return marked.bytes.slice(0, at) + lead + marked.bytes.slice(at);
   const plain = withProbe(marked, "");
   const open = /\{([A-Za-z][\w-]*)\}$/.exec(plain.slice(0, at));
   if (!open || !plain.startsWith(`{/${open[1]}}`, at)) return plain;

@@ -34,12 +34,12 @@ import {
   enterInsert,
   enterBreak,
   shiftBreak,
-  lineCaret,
   wordStop,
-  endBeforeTail,
   endBeforeTrailingCommentFence,
   ruleLineStop,
   gapCaretStops,
+  holdCaretLine,
+  markCaretUnder,
   fenceBreakOffset,
   imageLine,
   sourceLine,
@@ -1759,34 +1759,35 @@ function crossedIntoRawMarker(origin, landed) {
   return !!(line && typeof line.querySelector === "function" && line.querySelector(".md-raw-hang"));
 }
 
-// A line of only spaces or tabs rests on its start, and the next offset snaps
-// there too. A hard break that still shows text rests on its newline. A visible
-// line's break does not: up and down there rest on the marker's first offset.
-function bareBreakNewline(doc, offset) {
-  if (offset > 0 && lineCaret(doc, offset) === offset && lineCaret(doc, offset - 1) === offset) return true;
-  return lineCaret(doc, offset) === offset && offset < doc.length && lineCaret(doc, offset + 1) === offset;
-}
-
-// The nearest line above the caret that is not blank. A line of only spaces
-// or tabs is the up-stop. A blank is not a stop.
+// The line directly above the caret, when it holds only spaces or tabs. That
+// line is drawn empty until the caret is on it, so up stops on its start. A
+// blank line is a stop of its own (R7), which placeMove finds.
 function whitespaceLineAbove(doc, offset) {
   const text = typeof doc === "string" ? doc : "";
   if (!Number.isFinite(offset)) return null;
   const [start] = lineSpan(text, Math.min(Math.max(offset, 0), text.length));
-  let at = start - 1;
-  while (at >= 0) {
-    const [lineStart, lineEnd] = lineSpan(text, at);
-    const body = text.slice(lineStart, lineEnd);
-    if (body.length > 0) return /^[ \t]+$/.test(body) ? lineStart : null;
-    if (lineStart <= 0) break;
-    at = lineStart - 1;
-  }
-  return null;
+  if (start <= 0) return null;
+  const [lineStart, lineEnd] = lineSpan(text, start - 1);
+  return /^[ \t]+$/.test(text.slice(lineStart, lineEnd)) ? lineStart : null;
 }
 
 // Firefox's line step skips a line of only spaces or a tab and reports the
 // paragraph above it. That line is drawn empty, so the step stops on its start.
+// A step that lands on such a line while it is drawn empty stops there too: as
+// drawn before the press, its start is its only boundary (R73). The raw block
+// draws its spaces, and there the step keeps its column.
 function whitespaceLineStop(doc, from, to) {
+  const between = whitespaceLineBetween(doc, from, to);
+  if (between != null) return between;
+  const text = typeof doc === "string" ? doc : "";
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return null;
+  const [start, end] = lineSpan(text, to);
+  if (start === lineSpan(text, from)[0] || !/^[ \t]+$/.test(text.slice(start, end))) return null;
+  const drawn = plan(text, from).blocks.some((block) => block && block.raw && block.start <= start && block.end >= end);
+  return drawn ? null : start;
+}
+
+function whitespaceLineBetween(doc, from, to) {
   const text = typeof doc === "string" ? doc : "";
   if (!Number.isFinite(from) || !Number.isFinite(to) || from === to) return null;
   const origin = lineSpan(text, from);
@@ -3738,10 +3739,6 @@ function stripKeptDecorations(el) {
       removeClassIfPresent(node, "md-comment-editing");
       removeClassIfPresent(node, "md-comment-current");
       removeClassIfPresent(node, "md-flash");
-      if (hasClass(node, "md-list-cont")) {
-        node.classList.remove("md-list-cont");
-        if (node.style) node.style.marginLeft = "";
-      }
       // Resolved threads drop the class after paint. A kept run still has the id.
       if (
         node.dataset
@@ -3991,9 +3988,6 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
   const pendingEdits = [];
   // This page's typing run. The hub still publishes each key; only undo groups.
   let typingRun = null;
-  // The caret after spaces just typed. Their hard-break tail stays drawn until
-  // the caret leaves, so the next paint has a glyph to put it on.
-  let typedTail = null;
   // Insert, from the command that entered it until Escape, is one undo,
   // including a pause, Backspace, and Enter. An arrow ends that step.
   // The first splice of a step opens the entry.
@@ -8369,10 +8363,14 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
 
   // The empty line after a final newline exists only while the caret is on it.
   // A fence's trail would leave this row a half line below the letter that lands here.
+  // Under a paragraph, an item, or a quote, that line, and any empty line the
+  // caret is on there, is drawn as the block's last raw line (R11, R99).
   function blocksForCaret(blocks) {
     const doc = state.doc;
-    let next = blocks;
-    if (state.cursor === doc.length && doc.endsWith("\n")) {
+    let next = holdCaretLine(blocks, doc, state.cursor);
+    const held = next !== blocks;
+    next = markCaretUnder(next, doc, state.cursor);
+    if (state.cursor === doc.length && doc.endsWith("\n") && !held) {
       next = blocks.concat([{
         type: "line",
         raw: true,
@@ -8563,67 +8561,6 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
       const shifted = hang.getBoundingClientRect().width;
       if (shifted > 0 && Math.abs(shifted - width) >= 0.25) placeHang(line, hang, gutter, shifted, space);
       else hang.style.letterSpacing = applied;
-    }
-  }
-
-  // The row after a list hard break is not itself a list line, so it has no
-  // gutter. The next letter joins the item and is drawn on the item text. The
-  // line box has to move with the caret: padding would leave this box on the
-  // content edge, and the caret would no longer sit on the box the offset owns.
-  function listBreakIndent(blocks, index) {
-    const block = blocks[index];
-    if (!block || block.type !== "line" || !block.empty) return null;
-    const prev = blocks[index - 1];
-    if (!prev || prev.type !== "line") return null;
-    const classes = prev.classes || [];
-    if (classes.includes("md-quote")) return null;
-    if (!classes.includes("md-li") && !classes.includes("md-ol")) return null;
-    const parts = prev.parts || [];
-    const last = parts[parts.length - 1];
-    if (!last || last.type !== "break" || block.start !== last.end) return null;
-    return Number.isFinite(prev.indent) ? prev.indent : 0;
-  }
-
-  function settleListContinuations(blocks) {
-    const indentAt = new Map();
-    for (let i = 0; i < blocks.length; i += 1) {
-      const indent = listBreakIndent(blocks, i);
-      if (indent == null) continue;
-      indentAt.set(blocks[i].start, indent);
-    }
-    if (indentAt.size === 0) return;
-    for (const line of childArray(root)) {
-      if (keptUntouched.has(line)) continue;
-      if (!line || !line.classList || !line.classList.contains("md-line") || !line.style) continue;
-      const start = Number(line.dataset && line.dataset.start);
-      if (!indentAt.has(start)) continue;
-      // A gap keeps the item's trail. This row is the caret, and the next letter
-      // is drawn on the item, so the trail must not sit between them.
-      if (line.classList.contains("md-raw") && !line.classList.contains("md-paragraph-gap")) {
-        line.classList.add("md-list-cont");
-      }
-      const indent = indentAt.get(start);
-      const computed = readComputedStyle(line);
-      if (!computed) continue;
-      const fontSize = cssPx(computed.fontSize);
-      if (!(fontSize > 0)) continue;
-      let ch = 0;
-      if (indent > 0) {
-        const probe = document.createElement("span");
-        probe.style.display = "inline-block";
-        probe.style.width = "1ch";
-        probe.style.padding = "0";
-        probe.style.border = "0";
-        line.appendChild(probe);
-        if (typeof probe.getBoundingClientRect === "function") {
-          const width = probe.getBoundingClientRect().width;
-          if (width > 0) ch = width;
-        }
-        detachNode(probe);
-      }
-      const gutter = listGutter(fontSize, indent, ch);
-      if (!(gutter > 0)) continue;
-      line.style.marginLeft = `${gutter}px`;
     }
   }
 
@@ -9935,8 +9872,7 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
         revealCaretBelowStrip();
         return;
       }
-      if (typedTail != null && typedTail !== state.cursor) typedTail = null;
-      const planned = plan(state.doc, state.cursor, typedTail != null);
+      const planned = plan(state.doc, state.cursor);
       let blocks = planned.blocks;
       if (rawSelectionLines) {
         rawSelectionLines = false;
@@ -9992,7 +9928,6 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
       root.replaceChildren(...nodes);
       settleBlankBreaks();
       settleRawMarkers();
-      settleListContinuations(blocks);
       skipUntouchedMarks = true;
       try {
         markEditingHighlights();
@@ -11105,32 +11040,6 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     };
   }
 
-  // The caret is on the newline after two or more trailing spaces. Those spaces
-  // are a hard break, and drawing them is what gives this caret a place.
-  function caretAfterSpaceTail(doc, cursor) {
-    if (typeof doc !== "string" || !Number.isInteger(cursor)) return false;
-    if (cursor < 0 || cursor >= doc.length || doc[cursor] !== "\n") return false;
-    let count = 0;
-    for (let i = cursor - 1; i >= 0 && doc[i] === " "; i -= 1) count += 1;
-    if (count < 2) return false;
-    const start = cursor - count;
-    return start > 0 && doc[start - 1] !== "\n" && doc[start - 1] !== "\r";
-  }
-
-  // A typed run of spaces leaves the caret in a hard-break tail. Drawing that
-  // tail is what gives the caret a place. Backspace that lands on the newline
-  // after those spaces keeps them drawn, so the next backspace deletes one.
-  // Any other edit, or someone else's, hides the tail again.
-  function noteTypedTail(message) {
-    if (message.type !== "doc" || !ownActor(message)) {
-      if (message.type === "doc" || message.type === "file") typedTail = null;
-      return;
-    }
-    const inserted = typeof message.inserted === "string" ? message.inserted : "";
-    if (/^ +$/.test(inserted) || caretAfterSpaceTail(state.doc, state.cursor)) typedTail = state.cursor;
-    else typedTail = null;
-  }
-
   // file and doc replace the mirror. The view does not paint a local edit.
   function applySnapshot(message) {
     linkTabCaret = null;
@@ -11162,7 +11071,6 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     }
     outstandingLock = null;
     granted = { anchor: state.anchor, cursor: state.cursor };
-    noteTypedTail(message);
     const lines = lineSet(state.anchor, state.cursor);
     sentLines = bodyCaretReleased || pageIsAway ? [] : lines;
     noteFreshComment(previousDoc, message);
@@ -11739,10 +11647,10 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
       }
       if (landed == null) return;
       let next = placeMove(state.doc, beforeCursor, landed, direction, granularity);
-      // Up and down on a line drawn empty rest on its start.
+      // Up and down onto a line of only spaces or tabs, drawn empty until the
+      // caret is on it, rest on its start.
       let heldWhitespace = false;
       if (granularity === "line") {
-        next = lineCaret(state.doc, next);
         if (above != null) {
           next = above;
           heldWhitespace = true;
@@ -11754,17 +11662,12 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
           }
         }
       }
-      // Firefox's lineboundary stops on the br, which is the hidden tail.
-      if (!sourceMode && granularity === "lineboundary" && forward) next = endBeforeTail(state.doc, next);
       // Rendered markers have no glyphs, so one press crosses the whole marker.
       // Source mode draws those bytes, and a caret inside one stays there.
       if (!sourceMode) {
-        // The browser stops inside a drawn marker, and on the br of a hard break.
-        // A press that did not move still crosses a marker that has no text node
-        // of its own. The start of a spaces-only or tab-only line is where up and
-        // down stop, so that press does not cross it.
+        // The browser stops inside a drawn comment marker. A press that did not
+        // move still crosses a marker that has no text node of its own.
         for (let hop = 0; hop < 4; hop += 1) {
-          if (granularity === "line" && bareBreakNewline(state.doc, next)) break;
           const skipped = skipHidden(state.doc, next, forward ? "forward" : "backward");
           if (skipped === next) break;
           next = skipped;
@@ -11810,7 +11713,7 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
       const [lineStart, lineEnd] = lineSpan(state.doc, next);
       const sameLine = lineStart === lineSpan(state.doc, beforeCursor)[0];
       const lineEdge = sameLine && (forward ? next === lineEnd : next === lineStart);
-      if (granularity === "line" && typeof goalX === "number" && !bareBreakNewline(state.doc, next) && !lineEdge) {
+      if (granularity === "line" && typeof goalX === "number" && !heldWhitespace && !lineEdge) {
         next = goalOffset(state.doc, next, goalX);
       }
       // Firefox's character step from the line above a rule lands on the line
@@ -11819,7 +11722,6 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
         const rule = ruleLineStop(state.doc, beforeCursor);
         if (rule != null) next = rule;
       }
-      if (!sourceMode && granularity === "lineboundary" && forward) next = endBeforeTail(state.doc, next);
       const anchor = extend ? beforeAnchor : next;
       state = { ...state, cursor: next, anchor };
       if (!claimLines(anchor, next)) return;
@@ -11839,13 +11741,6 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     } finally {
       movingCaret = false;
     }
-  }
-
-  // The newline of this line sits in a hidden hard-break tail.
-  function hiddenTailLine(doc, offset) {
-    const end = lineSpan(doc, offset)[1];
-    if (end >= doc.length || doc[end] !== "\n") return false;
-    return endBeforeTail(doc, end) < end;
   }
 
   function lineElementOf(node) {
@@ -13729,13 +13624,6 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
         return;
       }
     }
-    // A hard-break line's End. Firefox's lineboundary stops after the hidden
-    // tail. Other lines keep the browser's own End, which is the visual line.
-    if (event.key === "End" && !event.ctrlKey && !event.altKey && !event.metaKey && hiddenTailLine(state.doc, state.cursor)) {
-      event.preventDefault();
-      moveCaret("forward", "lineboundary", event.shiftKey === true);
-      return;
-    }
     if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "ArrowUp" || event.key === "ArrowDown") {
       event.preventDefault();
       if (wordArrow(event)) {
@@ -13806,28 +13694,16 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     return start;
   }
 
-  function breakCaretLeft(offset) {
-    for (const line of childArray(root)) {
-      if (!hasClass(line, "md-line")) continue;
-      const brk = findClassChild(line, "md-break");
-      if (!brk || Number(brk.dataset && brk.dataset.start) !== offset) continue;
-      const br = childArray(brk).find((node) => isBreak(node)) || brk;
-      if (typeof br.getBoundingClientRect !== "function") return null;
-      const rect = br.getBoundingClientRect();
-      return rect && Number.isFinite(rect.left) ? rect.left : null;
-    }
-    return null;
-  }
-
-  // The pulled break is a block, so a press on the open part of the line hits
-  // the newline. A spaces-or-tab line has one caret position, at its start
-  // (D16), so every press on it lands there, the break's caret included.
+  // A line of only spaces or tabs is drawn empty until the caret is on it, so
+  // as drawn its start is its only boundary, and every press on it lands there
+  // (R80). The raw block draws those spaces, and a press there lands on the
+  // boundary under it (R1).
   function blankLinePress(event, offset) {
     const start = whitespaceLineStart(state.doc, offset);
     if (start == null || start === offset) return offset;
-    const left = breakCaretLeft(offset);
-    if (left == null || !event || !Number.isFinite(event.clientX)) return offset;
-    return start;
+    const end = lineSpan(state.doc, start)[1];
+    const drawn = plan(state.doc, state.cursor).blocks.some((block) => block && block.raw && block.start <= start && block.end >= end);
+    return drawn ? offset : start;
   }
 
   // A rendered rule is the border on the blank's edge, so the blank's hit box
@@ -13843,8 +13719,11 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     return Number.isFinite(start) ? start : null;
   }
 
-  // The blank has no box, so a press on its edge hits the block under it.
-  // The stop is that blank. A press on the block's text is not the edge.
+  // The blank has no box, so a press on its edge hits a block beside it. The
+  // stop is that blank for a press on the 2 px just above the edge, which are
+  // the pad of the block above. The line under the edge starts at the edge, so
+  // a press below it is on that line (R80). Firefox reports whole pixels, so
+  // the edge rounds up.
   function gapUnderPoint(event) {
     if (sourceMode || !event || !Number.isFinite(event.clientY)) return null;
     if (!root || typeof root.querySelectorAll !== "function") return null;
@@ -13857,7 +13736,7 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
       const rect = el.getBoundingClientRect();
       if (!rect || !Number.isFinite(rect.top)) continue;
       const mid = (rect.top + rect.bottom) / 2;
-      if (Math.abs(event.clientY - mid) > 2) continue;
+      if (event.clientY < mid - 2 || event.clientY > Math.ceil(mid)) continue;
       const right = rect.right > rect.left ? rect.right : rect.left;
       if (Number.isFinite(event.clientX) && (event.clientX < rect.left - 4 || event.clientX > right + 4)) continue;
       return start;
@@ -14247,7 +14126,8 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     }
     if (!blank || blank.bottom > blank.top) return null;
     const floor = contentBottom != null ? contentBottom : blank.bottom;
-    if (event.clientY <= floor || event.clientY >= floor + 40) return null;
+    // Firefox reports a press in whole pixels, so the 40px edge is a whole pixel too.
+    if (event.clientY <= floor || event.clientY >= Math.floor(floor + 40)) return null;
     return blankAt;
   }
 

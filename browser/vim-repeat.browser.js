@@ -72,10 +72,11 @@ test("dot repeats the newline Enter inserted", async (t) => {
   await page.key("Enter");
   await page.key("Escape");
   await page.quiet();
-  assert.equal((await hub.show("break.md")).text, "al\n\npha beta\n");
+  // Enter writes one newline (R19).
+  assert.equal((await hub.show("break.md")).text, "al\npha beta\n");
   await page.key("w");
   await page.quiet();
   await page.key(".");
   await page.quiet();
-  assert.equal((await hub.show("break.md")).text, "al\n\npha \n\nbeta\n");
+  assert.equal((await hub.show("break.md")).text, "al\npha \nbeta\n");
 });

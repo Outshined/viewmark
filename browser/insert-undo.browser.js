@@ -71,8 +71,12 @@ test("with vim keys on, an arrow in Insert ends the undo step, so one u takes ba
   assert.equal((await page.caret()).focus, 2);
   await press(page, "↓");
   assert.equal(await status(page), "I", "an arrow left Insert");
-  // ↓ moves one drawn row (R73), and the blank between the paragraphs is not a row (R7), so the
-  // caret lands on beta. Where on beta depends on glyph widths, so the yy is checked at the caret.
+  // In Insert, ↓ is the page's arrow (R73), and the blank between the paragraphs is a caret stop
+  // (R7), so the first ↓ stops on it and the second lands on beta. Where on beta depends on glyph
+  // widths, so the yy is checked at the caret.
+  const blank = await page.caret();
+  assert.ok(blank.focus === blank.anchor && blank.focus === "xxalpha\n".length, `the first ArrowDown put the caret at ${blank.anchor}..${blank.focus}, not on the blank`);
+  await press(page, "↓");
   const beta = "xxalpha\n\n".length;
   const down = await page.caret();
   assert.ok(down.focus === down.anchor && down.focus >= beta && down.focus <= beta + "beta".length, `ArrowDown put the caret at ${down.anchor}..${down.focus}, not on beta`);

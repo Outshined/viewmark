@@ -183,13 +183,12 @@ cell("VT.1", "h, l, j, and k move by character and by block in Normal, and arrow
   assert.equal(off.end, lineEnd, `flag-off End went to ${off.end}`);
   const offUp = await plainStep(plain.page, AT, "↑");
   const offDown = await plainStep(plain.page, AT, "↓");
-  // ↑ and ↓ move to the visual line above or below (R73). The blank between paragraphs is
-  // padding, not a line (R7), so they land on alpha beta and on epsilon. The column follows the
-  // goal x, which depends on glyph widths, so only the line is checked.
-  const alphaEnd = "alpha beta".length;
-  const epsilonStart = "alpha beta\n\ngamma delta\n\n".length;
-  assert.ok(offUp >= 0 && offUp <= alphaEnd, `flag-off ↑ landed at ${offUp}, not on alpha beta`);
-  assert.ok(offDown >= epsilonStart && offDown <= epsilonStart + "epsilon".length, `flag-off ↓ landed at ${offDown}, not on epsilon`);
+  // ↑ and ↓ move to the visual line above or below (R73). The blank between paragraphs is a
+  // caret stop (R7), so they land on the blank above and the blank below.
+  const blankAbove = "alpha beta\n".length;
+  const blankBelow = "alpha beta\n\ngamma delta\n".length;
+  assert.equal(offUp, blankAbove, `flag-off ↑ landed at ${offUp}, not on the blank above`);
+  assert.equal(offDown, blankBelow, `flag-off ↓ landed at ${offDown}, not on the blank below`);
   assert.equal((await hub.show(FILE)).text, MOVE);
 
   // j and k leave this paragraph. The flag-off arrows stay on it, one drawn row each.
@@ -419,7 +418,7 @@ cell("VT.7", "an arrow in Insert stays in Insert, and one u after Escape takes b
   assert.equal(mid.show, "alphaxz‸y\n");
 });
 
-cell("VT.8", "Enter in Insert writes a new block, and one u after Escape takes back the letters and the Enter", async (t) => {
+cell("VT.8", "Enter in Insert writes one newline, and one u after Escape takes back the letters and the Enter", async (t) => {
   const ctx = await setup(t, "alpha\n");
   const { page } = await ctx.open(true);
   await place(page, "alpha".length);
@@ -431,9 +430,9 @@ cell("VT.8", "Enter in Insert writes a new block, and one u after Escape takes b
   await page.key("y");
   const mid = await view(ctx.hub, page);
   assert.equal(await status(page), "I");
-  // Insert keeps the rules above: Enter at the end of a paragraph writes a blank line, and y
-  // starts its own block under it (R24).
-  assert.equal(mid.show, "alphax\n\ny‸\n");
+  // Insert keeps the rules above: Enter at the end of a paragraph writes one newline (R24), and
+  // y is written alone on the next line (R11).
+  assert.equal(mid.show, "alphax\ny‸\n");
   await page.key("Escape");
   await page.quiet();
   assert.equal(await status(page), "N");

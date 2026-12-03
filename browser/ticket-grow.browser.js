@@ -143,7 +143,9 @@ test("typing past the bottom of the window keeps the caret in view, the box grow
     assertInView(await caretBox(page), `after typing Line ${n}`);
   }
   const after = await measure(page);
-  assert.equal(after.lastText, "Line 40", "the last line drawn is not the last line typed");
+  // Enter writes one newline, so the lines typed continue one paragraph. The caret's block is raw
+  // and draws each source line as a line of its own (R1, R24).
+  assert.ok(after.lastText.endsWith("Line 39Line 40"), `the last line drawn is not the last line typed: ${JSON.stringify(after.lastText.slice(-40))}`);
   assert.ok(after.scrollY > 0, "the page did not scroll");
   assert.ok(after.editor.height > before.editor.height + 1, `the box stayed at ${after.editor.height} px`);
   assert.ok(after.last.bottom <= after.editor.bottom + 1, `the text ends at ${after.last.bottom} px, past the box at ${after.editor.bottom} px`);
@@ -159,13 +161,15 @@ test("↓ from the top of a long ticket body keeps the caret in view while the p
   await openTicket(page, id, para(1));
   assert.ok(await page.clickOffset(0), "no point to click at the start of the body");
   await page.quiet();
-  for (let n = 1; n < 60; n += 1) {
+  // ↓ stops on each blank line between the paragraphs as well (R7).
+  const text = await ticketBody(hub, id);
+  let caret = await page.eval("window.__qaCaret()");
+  for (let n = 1; n <= 130 && caret.focus !== text.indexOf(para(60)); n += 1) {
     await page.key("↓");
     await page.quiet();
     assertInView(await caretBox(page), `after ↓ ${n}`);
+    caret = await page.eval("window.__qaCaret()");
   }
-  const caret = await page.eval("window.__qaCaret()");
-  const text = await ticketBody(hub, id);
   assert.equal(caret.focus, text.indexOf(para(60)), "↓ did not walk to the last paragraph");
   const m = await measure(page);
   assert.ok(m.scrollY > 0, "the page did not scroll");

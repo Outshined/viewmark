@@ -139,13 +139,6 @@ function fenceBody(doc, offset) {
 // Enter at the end of a paragraph that would swallow the new line writes the
 // blank line that keeps the caret's line its own block. A newline already
 // under the caret is that blank line.
-function paragraphBlank(doc, line, cursor) {
-  if (cursor !== line.end || line.text === "") return false;
-  if (cursor < doc.length && doc[cursor] === "\n") return false;
-  if (imageLine(line.text) || line.text.startsWith("|")) return false;
-  return classify(line.text).kind === "p";
-}
-
 // A quote line, or a paragraph line joined onto a quote above it.
 function quoteEnter(text, line) {
   const mode = classify(line.text);
@@ -164,10 +157,7 @@ function quoteEnter(text, line) {
     }
   }
   if (!quoted) return null;
-  if (line.text === "> ") {
-    if (line.start === 0) return { text: "", anchor: line.start, cursor: line.end };
-    return { text: "\n", anchor: line.start, cursor: line.end };
-  }
+  if (line.text === "> ") return { text: "", anchor: line.start, cursor: line.end };
   return { text: "\n> " };
 }
 
@@ -199,11 +189,6 @@ function listContinuationEnter(text, line) {
 }
 
 
-function lineJoins(lineText) {
-  if (lineText === "" || imageLine(lineText) || lineText.startsWith("|")) return false;
-  return classify(lineText).kind === "p";
-}
-
 function nextLineText(text, newlineAt) {
   const start = newlineAt + 1;
   if (start >= text.length) return "";
@@ -228,17 +213,11 @@ export function enterInsert(doc, cursor) {
     return { ...moved, anchor: line.end + 1, cursor: line.end + 1 };
   }
   const opened = fenceOpen(line.text);
-  if (isFenceClose(line.text) && line.newline && at === line.end && text[at] === "\n" && lineJoins(nextLineText(text, at))) {
-    return { text: "\n\n", anchor: at + 1, cursor: at + 1, caret: at + 1 };
-  }
   if ((opened && opened.lang !== "comment") || fenceBody(text, at) || line.text.startsWith("|")) return { text: "\n" };
   const mode = classify(line.text);
   // The heading moves down. The splice rewrites the marker so the caret stays on the title.
   if (mode.kind === "h" && mode.marker > 0 && at === line.start + mode.marker) {
     return { text: "\n" + line.text.slice(0, mode.marker), anchor: line.start, cursor: at };
-  }
-  if ((mode.kind === "h" || mode.kind === "hr") && line.newline && at === line.end && text[at] === "\n" && lineJoins(nextLineText(text, at))) {
-    return { text: "\n\n", anchor: at + 1, cursor: at + 1, caret: at + 1 };
   }
   if ((mode.kind === "li" || mode.kind === "ol") && at === line.end) {
     const head = line.text.slice(0, mode.marker || 0);
@@ -249,7 +228,7 @@ export function enterInsert(doc, cursor) {
       if (line.text.startsWith("\t")) return { text: line.text.slice(1), anchor: line.start, cursor: line.end };
       if (line.text.startsWith("  ")) return { text: line.text.slice(2), anchor: line.start, cursor: line.end };
       if (line.start === 0) return { text: "", anchor: line.start, cursor: line.end };
-      if (!/^[ \t>]/.test(head)) return { text: "\n", anchor: line.start, cursor: line.end };
+      if (!/^[ \t>]/.test(head)) return { text: "", anchor: line.start, cursor: line.end };
     }
   }
   if (at === line.start && (mode.kind === "li" || mode.kind === "ol")) return { text: "\n" };
@@ -259,28 +238,10 @@ export function enterInsert(doc, cursor) {
   if (quote) return quote;
   const continued = listContinuationEnter(text, line);
   if (continued) return continued;
-  if (mode.kind === "p" && line.text !== "" && !imageLine(line.text)) {
-    const onBreak = line.newline && at === line.end && text[at] === "\n";
-    if (onBreak && text[at - 1] === "\r") {
-      // A following line that does not join keeps the break already there.
-      // Replacing that CRLF would drop a trailing newline the file had.
-      let next = nextLineText(text, at);
-      if (next.endsWith("\r")) next = next.slice(0, -1);
-      if (!lineJoins(next)) return { text: "\n\n", anchor: at - 1, cursor: at - 1 };
-      return { text: "\n\n", anchor: at - 1, cursor: at + 1 };
-    }
-    if (onBreak && !lineJoins(nextLineText(text, at))) return { text: "\n\n" };
-    if (onBreak) return { text: "\n\n", anchor: at, cursor: at + 1 };
-    // Column 0 pushes the block down with one newline. A double newline there
-    // regresses EN.p.4 and EN.sp.2.
-    if (!onBreak && at !== line.start) return { text: "\n\n" };
-  }
-  if (paragraphBlank(text, line, at)) return { text: "\n\n" };
-  if (line.text === "" && line.newline && at === line.end && text[at] === "\n") {
-    const prev = line.start > 0 ? sourceLine(text, line.start - 1).text : "";
-    // The caret stays between the inserted breaks. The end of the pair is the
-    // following paragraph, so text typed there joins it.
-    if (lineJoins(prev) && lineJoins(nextLineText(text, at))) return { text: "\n\n", caret: at + 1 };
+  // Everywhere else Enter writes one newline and nothing else, as in Obsidian
+  // (R19, R23, R24). At the end of a CRLF line it goes in front of the pair.
+  if (line.newline && at === line.end && text[at] === "\n" && text[at - 1] === "\r") {
+    return { text: "\n", anchor: at - 1, cursor: at - 1 };
   }
   return { text: "\n" };
 }
@@ -4834,18 +4795,6 @@ function trimTail(parts, hide) {
   return out;
 }
 
-// Spaces the caret has moved through stay drawn. A hard-break tail has no glyph,
-// and a caret left in it is placed at the top of the editor. A backslash and a
-// line of only spaces stay hidden: the caret there is the line start.
-function shownHide(line, doc, hide, cursor, revealTail) {
-  if (!revealTail || hide <= 0 || !line || !/^[ \t]*\S/.test(line.text) || line.text.endsWith("\\")) return hide;
-  const cr = line.end > line.start && doc[line.end - 1] === "\r" ? 1 : 0;
-  const end = line.end - cr;
-  const tailStart = end - hide;
-  if (tailStart < line.start || !(cursor > tailStart && cursor <= end)) return hide;
-  return end - cursor;
-}
-
 function breakPart(offset) {
   return {
     type: "break",
@@ -4956,7 +4905,9 @@ function linePieces(slot, spans, raw) {
   return raw ? dropStrike(parts, mode.plain) : parts;
 }
 
-function hardenBreak(block, line, doc, hideCount, cursor, revealTail) {
+// Rendered text hides a hard break's spaces or backslash and draws the break.
+// The raw block draws them, as it draws every character (R1).
+function hardenBreak(block, line, doc, hideCount) {
   if (!block || block.type !== "line" || block.hr || block.empty || block.collapsed) return;
   if (!line || line.end >= doc.length || doc[line.end] !== "\n") return;
   let hide = typeof hideCount === "number" ? hideCount : hardHideCount(line.text);
@@ -4964,14 +4915,14 @@ function hardenBreak(block, line, doc, hideCount, cursor, revealTail) {
   // spaces-only slot is a whole line of spaces, and that marker is not one.
   if (typeof hideCount !== "number" && /^[ \t]+$/.test(line.text) && hide !== line.text.length) hide = line.text.length;
   if (hide <= 0) return;
-  const parts = trimTail((block.parts || []).map(clonePart), shownHide(line, doc, hide, cursor, revealTail));
+  const parts = trimTail((block.parts || []).map(clonePart), block.raw ? 0 : hide);
   parts.push(breakPart(line.end));
   block.parts = parts;
   block.runs = parts.filter((part) => part.type === "run");
   block.text = block.runs.map((run) => run.text).join("");
-  // The line is only the marker, so the one caret on it is the line start.
+  // A rendered line that is only the marker has one caret, at its start.
   // The break still owns the newline, which a click on that br has to reach.
-  if (hide === line.text.length) block.slot = line.start;
+  if (!block.raw && hide === line.text.length) block.slot = line.start;
 }
 
 function bareBreakLine(line, doc) {
@@ -5075,17 +5026,6 @@ export function wordStop(doc, offset, direction) {
   return at;
 }
 
-// A line of only spaces or tabs is drawn empty. Up, down, and a click on it
-// rest on its start. A hard break that still shows text keeps that break's newline.
-export function lineCaret(doc, offset) {
-  const text = typeof doc === "string" ? doc : "";
-  const at = Math.max(0, Math.min(text.length, Number.isFinite(offset) ? offset : 0));
-  const line = sourceLine(text, at);
-  if (/^[ \t]+$/.test(line.text)) return line.start;
-  if (bareBreakLine(line, text)) return line.end;
-  return at;
-}
-
 // A tab advances to the next multiple of 4, the same stop classifyList uses.
 function contentColumn(text, marker) {
   const count = Math.min(Math.max(0, marker || 0), text.length);
@@ -5146,7 +5086,7 @@ function foldOlIndent(pieces, lineStart, leading) {
   return placed ? out : pieces;
 }
 
-function wrappedBlock(group, doc, cursor, spans, revealTail) {
+function wrappedBlock(group, doc, cursor, spans) {
   const start = group[0].line.start;
   const end = group[group.length - 1].line.end;
   const raw = cursor >= start && cursor <= end;
@@ -5159,9 +5099,8 @@ function wrappedBlock(group, doc, cursor, spans, revealTail) {
     const marker = openerMarker(slot, i);
     const source = marker > 0 ? slot.line.text.slice(Math.min(marker, slot.line.text.length)) : slot.line.text;
     const hide = newline ? hardHideCount(source) : 0;
-    const drawn = shownHide(slot.line, doc, hide, cursor, revealTail);
     let pieces = linePieces(slot, spans, raw);
-    if (drawn > 0) pieces = trimTail(pieces, drawn);
+    if (hide > 0 && !raw) pieces = trimTail(pieces, hide);
     // A raw list keeps its marker in the text. A rendered list hides it and draws one bullet.
     // The quote mark is never text. A quoted item still shows its list marker when raw.
     if (marker > 0 && (slot.mode.kind === "quote" || !raw)) {
@@ -5185,7 +5124,9 @@ function wrappedBlock(group, doc, cursor, spans, revealTail) {
     }
     for (const piece of pieces) parts.push(piece);
     if (!newline) continue;
-    if (hide > 0) parts.push(breakPart(slot.line.end));
+    // The raw block draws each source line as a line of its own (R1). Rendered
+    // text draws a soft newline as a space (R31).
+    if (hide > 0 || (raw && i < group.length - 1)) parts.push(breakPart(slot.line.end));
     else if (i < group.length - 1) {
       const marked = !raw && slot.parsed && slot.parsed.breakAfter;
       if (marked) {
@@ -5347,25 +5288,33 @@ function addQuoteBar(block) {
   block.classes = names;
 }
 
-function pushLine(blocks, slot, text, cursor, spans, revealTail) {
+function pushLine(blocks, slot, text, cursor, spans) {
   const { line, mode, parsed } = slot;
   const onLine = cursor >= line.start && cursor <= line.end;
   const block = onLine ? rawBlock(line, mode, parsed, spans) : renderedBlock(line, mode, parsed, spans);
-  if (mode.kind === "p" && !imageLine(line.text)) hardenBreak(block, line, text, undefined, cursor, revealTail);
+  if (mode.kind === "p" && !imageLine(line.text)) hardenBreak(block, line, text);
   // plainJoin stops at the next quote, and a lone item has no next line, so
   // this line is not wrapped. The tail is still syntax. The count stops at the marker.
-  else if (hidesBreak(text, line)) hardenBreak(block, line, text, contentBreakHide(line.text), cursor, revealTail);
+  else if (hidesBreak(text, line)) hardenBreak(block, line, text, contentBreakHide(line.text));
   blocks.push(block);
 }
 
-// A line that is only a hard-break marker is its own caret slot. Leaving it inside
-// the wrap gives that offset no element the caret can sit on.
-function pushGroup(blocks, group, text, cursor, spans, revealTail) {
+// In rendered text, a line that is only a hard-break marker is its own caret
+// slot: leaving it inside the wrap gives that offset no element the caret can
+// sit on. The raw block draws that line's characters, so it stays in the wrap.
+function pushGroup(blocks, group, text, cursor, spans) {
+  const start = group[0].line.start;
+  const end = group[group.length - 1].line.end;
+  if (cursor >= start && cursor <= end) {
+    blocks.push(wrappedBlock(group, text, cursor, spans));
+    return;
+  }
   let chunk = [];
+  const first = blocks.length;
   const flush = () => {
     if (chunk.length === 0) return;
-    if (chunk.length > 1) blocks.push(wrappedBlock(chunk, text, cursor, spans, revealTail));
-    else pushLine(blocks, chunk[0], text, cursor, spans, revealTail);
+    if (chunk.length > 1) blocks.push(wrappedBlock(chunk, text, cursor, spans));
+    else pushLine(blocks, chunk[0], text, cursor, spans);
     chunk = [];
   };
   for (const item of group) {
@@ -5377,6 +5326,9 @@ function pushGroup(blocks, group, text, cursor, spans, revealTail) {
     }
   }
   flush();
+  // A line of only spaces is drawn as a block of its own, but it is still one
+  // paragraph, so only its last block takes the space under a paragraph.
+  for (let i = first; i < blocks.length - 1; i += 1) addClassName(blocks[i], "md-continued");
 }
 
 function continueQuoteBars(blocks) {
@@ -5438,26 +5390,12 @@ function structuralPadBlock(block) {
   return block.fence === true || classHas(block, "md-hr") || imageOnlyLine(block);
 }
 
-// Padding is the blank before another paragraph, and the blank Enter writes when
-// the next line is the caret's and nothing follows that line. The blank under a
-// fence, a table, a diagram, an image, or a rule is that same padding when a
-// block follows it. Every other blank under a paragraph, an item, or a quote is
-// a line the caret can take. A second blank in the run stays a line.
-function gapStop(blocks, index) {
-  const next = blocks[index + 1];
-  if (!next) return true;
-  if (plainParagraph(next)) return false;
-  if (blankBlock(next) && !blocks[index + 2]) return false;
-  if (structuralPadBlock(blocks[index - 1]) && !blankBlock(next)) return false;
-  return true;
-}
-
 // The one blank under a paragraph, an item, or a quote takes no height whatever
 // follows, including the caret line Enter just wrote and a file that does not
 // end in a newline. The blank under a fence, a table, a diagram, an image, or a
 // rule does the same when another block follows, and stays a line when nothing
-// does. A second blank stays a line. While the caret stands on a blank it can
-// take, that line keeps its height, so a typed letter stays with the caret. A
+// does. A second blank stays a line. A blank the caret stands on is the raw
+// block and keeps its height, so a typed letter stays with the caret (R7). A
 // blank that carries the quote bar is that bar's line, not padding.
 function markParagraphSpace(blocks) {
   for (const block of blocks) {
@@ -5468,10 +5406,55 @@ function markParagraphSpace(blocks) {
     if (blocks[i].classes && blocks[i].classes.includes("md-quote")) continue;
     const underStructural = structuralPadBlock(blocks[i - 1]) && i + 1 < blocks.length;
     if (!plainParagraph(blocks[i - 1]) && !apartBlock(blocks[i - 1]) && !underStructural) continue;
-    if (blocks[i].raw && gapStop(blocks, i)) continue;
+    // Vim's lines skip this blank (R112), and a blank vim would stop on stays
+    // a vim line while the caret is on it.
+    if (!blocks[i].raw || vimSkipsBlank(blocks, i)) blocks[i].vimGap = true;
+    if (blocks[i].raw) continue;
     addClassName(blocks[i], "md-paragraph-gap");
   }
   markBlockGaps(blocks);
+}
+
+// The caret on the empty line directly under a paragraph, an item, or a quote,
+// with no blank line between, is on the line a typed character continues (R11).
+// The plan keeps that empty line a block of its own. The page draws it as the
+// last line of the block above, which stays rendered, so the caret is drawn
+// where the character will land: at the item's text column, or beside the
+// quote's bar (R99). The line after a hard break is the same line.
+export function holdCaretLine(blocks, text, cursor) {
+  if (!Number.isFinite(cursor) || cursor <= 0 || text[cursor - 1] !== "\n") return blocks;
+  const onEmpty = cursor === text.length || text[cursor] === "\n" || (text[cursor] === "\r" && text[cursor + 1] === "\n");
+  if (!onEmpty) return blocks;
+  const index = blocks.findIndex((block) => block && !block.raw && block.end === cursor - 1 && (plainParagraph(block) || apartBlock(block)));
+  if (index < 0) return blocks;
+  const above = blocks[index];
+  const next = blocks[index + 1];
+  const blank = next && blankBlock(next) && next.start === cursor ? next : null;
+  const end = blank ? blank.end : cursor;
+  const parts = (above.parts || []).slice();
+  const last = parts[parts.length - 1];
+  if (!last || last.type !== "break" || last.start !== above.end) parts.push(breakPart(above.end));
+  parts.push({ type: "break", text: "", start: cursor, end, classes: ["md-break", "md-caret-line"] });
+  const held = blocks.slice();
+  held.splice(index, blank ? 2 : 1, { ...above, classes: (above.classes || []).slice(), parts, end, caretLine: cursor });
+  return held;
+}
+
+// The caret at the start of a block's first line, directly under a paragraph's
+// last line with no blank line between: a character typed there continues the
+// paragraph (R11), so it is drawn directly under that line. While the caret is
+// there, the paragraph drops its trailing pad, so the caret is drawn there too
+// (R99). The pad stands for a blank line, and there is none.
+export function markCaretUnder(blocks, text, cursor) {
+  if (!Number.isFinite(cursor) || cursor <= 0 || text[cursor - 1] !== "\n") return blocks;
+  if (cursor >= text.length || text[cursor] === "\n" || text[cursor] === "\r") return blocks;
+  const index = blocks.findIndex((block) => block && !block.raw && block.end === cursor - 1 && plainParagraph(block));
+  if (index < 0) return blocks;
+  const next = blocks[index + 1];
+  if (!next || next.start !== cursor) return blocks;
+  const marked = blocks.slice();
+  marked[index] = { ...blocks[index], classes: [...(blocks[index].classes || []), "md-caret-under"] };
+  return marked;
 }
 
 function classHas(block, name) {
@@ -5709,9 +5692,8 @@ function markAlerts(doc, blocks) {
   }
 }
 
-export function plan(doc, cursor, revealTail) {
+export function plan(doc, cursor) {
   const text = typeof doc === "string" ? doc : "";
-  const reveal = revealTail === true;
   const built = structures(text);
   const { slots } = built;
   const comments = built.comments || [];
@@ -5780,10 +5762,10 @@ export function plan(doc, cursor, revealTail) {
         group.push({ ...slots[next], mode, parsed: parseSlot(slots[next].line, mode, built.refs) });
         next += 1;
       }
-      if (group.length > 1) pushGroup(blocks, group, text, cursor, spans, reveal);
-      else if (group.length === 1) pushLine(blocks, group[0], text, cursor, spans, reveal);
+      if (group.length > 1) pushGroup(blocks, group, text, cursor, spans);
+      else if (group.length === 1) pushLine(blocks, group[0], text, cursor, spans);
       else {
-        pushLine(blocks, slot, text, cursor, spans, reveal);
+        pushLine(blocks, slot, text, cursor, spans);
         next = index + 1;
       }
       addClassName(blocks[blocks.length - 1], "md-in-item");
@@ -5795,8 +5777,8 @@ export function plan(doc, cursor, revealTail) {
       const start = setext.content[0].line.start;
       const end = setext.under.line.end;
       if (cursor >= start && cursor <= end) {
-        for (const line of setext.content) pushLine(blocks, line, text, cursor, spans, reveal);
-        pushLine(blocks, setext.under, text, cursor, spans, reveal);
+        for (const line of setext.content) pushLine(blocks, line, text, cursor, spans);
+        pushLine(blocks, setext.under, text, cursor, spans);
       } else blocks.push(setextBlock(setext, text, spans, built.refs));
       index = setext.next;
       continue;
@@ -5810,12 +5792,12 @@ export function plan(doc, cursor, revealTail) {
         next += 1;
       }
       if (group.length > 1) {
-        pushGroup(blocks, group, text, cursor, spans, reveal);
+        pushGroup(blocks, group, text, cursor, spans);
         index = next;
         continue;
       }
     }
-    pushLine(blocks, slot, text, cursor, spans, reveal);
+    pushLine(blocks, slot, text, cursor, spans);
     index += 1;
   }
   // A blank run between two quoted blocks keeps the bar. The blanks stay blocks.
@@ -5924,8 +5906,9 @@ function blockHolding(blocks, offset) {
   return found;
 }
 
-// The collapsed blank has no box, so up and down step over it. The stop is
-// that blank when the move leaves the block above or below it.
+// The collapsed blank has no box, so the browser's up and down step over it.
+// It is a line, so the stop is that blank when the move leaves the block above
+// or below it (R7).
 function lineGapStop(doc, from, landed, forward) {
   const text = typeof doc === "string" ? doc : "";
   const blocks = plan(text, from).blocks;
@@ -5936,12 +5919,12 @@ function lineGapStop(doc, from, landed, forward) {
     if (forward || from !== text.length || landed >= from) return null;
     const lastIndex = blocks.length - 1;
     const last = blocks[lastIndex];
-    if (!paragraphGapBlock(last) || !gapStop(blocks, lastIndex)) return null;
+    if (!paragraphGapBlock(last)) return null;
     return last.start;
   }
   const gapIndex = index + (forward ? 1 : -1);
   const gap = blocks[gapIndex];
-  if (!paragraphGapBlock(gap) || !gapStop(blocks, gapIndex)) return null;
+  if (!paragraphGapBlock(gap)) return null;
   const at = gap.start;
   const origin = blocks[index];
   if (forward) {
@@ -5962,7 +5945,7 @@ export function gapCaretStops(doc, cursor) {
   const blocks = plan(typeof doc === "string" ? doc : "", Number.isFinite(cursor) ? cursor : 0).blocks;
   const stops = [];
   for (let i = 0; i < blocks.length; i += 1) {
-    if (!paragraphGapBlock(blocks[i]) || !gapStop(blocks, i)) continue;
+    if (!paragraphGapBlock(blocks[i])) continue;
     stops.push(blocks[i].start);
   }
   return stops;
@@ -6011,29 +5994,6 @@ function lineClearedRule(doc, cursor, landed, forward) {
   return nearest;
 }
 
-// A blank beside a heading has no glyph. The caret on that newline is a 0×0 box
-// at the origin, so a step continues to the line on that side. A second blank
-// stays a line, and so does a trailing blank with nothing after it.
-function headingBlankStep(doc, offset, forward) {
-  const text = typeof doc === "string" ? doc : "";
-  if (!Number.isFinite(offset)) return null;
-  const at = Math.trunc(offset);
-  if (at < 0 || at >= text.length || text[at] !== "\n") return null;
-  const line = sourceLine(text, at);
-  if (line.start !== at || line.end !== at) return null;
-  const nextAt = at + 1;
-  if (nextAt >= text.length || text[nextAt] === "\n") return null;
-  const next = sourceLine(text, nextAt);
-  if (next.text.length === 0) return null;
-  if (at === 0 || text[at - 1] !== "\n") return null;
-  const prev = sourceLine(text, at - 1);
-  if (prev.text.length === 0) return null;
-  const prevKind = classify(prev.text).kind;
-  const nextKind = classify(next.text).kind;
-  if (prevKind !== "h" && nextKind !== "h") return null;
-  return forward ? next.start : prev.end;
-}
-
 // The newline between two lines of an open fence is a break, not a glyph.
 // Down continues to the next line. The offset itself is the end of the previous
 // line's text, so up and left stay there.
@@ -6058,15 +6018,27 @@ export function fenceBreakOffset(doc, offset) {
   return fenceBreakEnd(doc, offset, offset) != null;
 }
 
-// The blank has no height. A step that lands on it continues to the paragraph
-// on that side. A click, which has no direction, stays with the paragraph above.
-function paragraphGapLeave(doc, offset, direction) {
+// Vim's lines skip the blank between paragraphs (R112): the blank before
+// another paragraph, the blank Enter left before the caret line at the end of
+// the file, and the blank under a fence, a table, a diagram, an image, or a
+// rule when a block follows it. Every other blank is a vim line.
+function vimSkipsBlank(blocks, index) {
+  const next = blocks[index + 1];
+  if (!next) return false;
+  if (plainParagraph(next)) return true;
+  if (blankBlock(next) && !blocks[index + 2]) return true;
+  return structuralPadBlock(blocks[index - 1]) && !blankBlock(next);
+}
+
+// A vim step that lands on a blank vim skips continues to the block on that
+// side. The page's own caret stops on every blank (R7).
+export function vimGapLeave(doc, offset, direction) {
   const text = typeof doc === "string" ? doc : "";
   if (!Number.isFinite(offset)) return null;
   const at = Math.max(0, Math.min(text.length, Math.trunc(offset)));
   if (at >= text.length || text[at] !== "\n" || at === 0 || text[at - 1] !== "\n") return null;
   const blocks = plan(text, at).blocks;
-  const index = blocks.findIndex((block) => paragraphGapBlock(block) && at >= block.start && at <= block.end);
+  const index = blocks.findIndex((block) => block.vimGap === true && at >= block.start && at <= block.end);
   if (index < 0) return null;
   const forward = direction === "forward" || direction === "right";
   const neighbor = blocks[forward ? index + 1 : index - 1];
@@ -6083,14 +6055,9 @@ export function placeMove(doc, cursor, landed, direction, granularity) {
   if (crossed) next = inwardOffset(crossed, forward);
   const fence = skippedFence(doc, cursor, landed, forward);
   if (fence) next = forward ? fence.start : fence.end;
-  const gap = paragraphGapLeave(doc, next, direction);
-  if (gap != null && granularity !== "line") return gap;
   if (granularity === "line") {
-    if (gap != null) next = gap;
-    else {
-      const stop = lineGapStop(doc, cursor, next, forward);
-      if (stop != null) next = stop;
-    }
+    const stop = lineGapStop(doc, cursor, next, forward);
+    if (stop != null) next = stop;
     const cleared = lineClearedAtom(doc, cursor, landed, forward);
     if (cleared) {
       const at = inwardOffset(cleared, forward);
@@ -6102,8 +6069,6 @@ export function placeMove(doc, cursor, landed, direction, granularity) {
       if (forward ? at < next : at > next) next = at;
     }
   }
-  const pastBlank = headingBlankStep(doc, next, forward);
-  if (pastBlank != null) next = pastBlank;
   // A character step onto the break is the end of that line. A line step, and a
   // character step that was already on the break, continue to the next line.
   if (forward && (granularity === "line" || (granularity === "character" && cursor === next))) {
@@ -6165,32 +6130,6 @@ export function linkSpanAt(text, offset) {
   return null;
 }
 
-// The caret rests on the first offset of a hard-break marker. Offsets after that,
-// including the newline, are the hidden tail.
-function hardBreakEdge(doc, offset) {
-  const re = /( {2,}|\\)\n/g;
-  let match = re.exec(doc);
-  while (match) {
-    const last = match.index + match[1].length;
-    if (offset > match.index && offset <= last) return match.index;
-    match = re.exec(doc);
-  }
-  return null;
-}
-
-// End stops before the hidden marker. A landing in the tail, including the
-// newline, is that marker's first offset. A spaces-only break's newline is the
-// line's own caret, so it stays.
-export function endBeforeTail(doc, offset) {
-  const text = typeof doc === "string" ? doc : "";
-  const at = Math.max(0, Math.min(text.length, Number.isFinite(offset) ? Math.trunc(offset) : 0));
-  const edge = hardBreakEdge(text, at);
-  if (edge == null) return at;
-  const line = sourceLine(text, edge);
-  if (bareBreakLine(line, text) && at === line.end) return at;
-  return edge;
-}
-
 // A comment fence is not drawn. The blank before one that runs to the end of
 // the file is a paragraph gap, and that gap is the last caret in the page.
 // Its box is 0 px, so Ctrl+End draws nothing. The stop is the end of the line
@@ -6222,7 +6161,7 @@ export function endBeforeTrailingCommentFence(doc, cursor) {
   for (let i = blocks.length - 2; i >= 0; i -= 1) {
     const block = blocks[i];
     if (!block || paragraphGapBlock(block) || typeof block.end !== "number") continue;
-    return endBeforeTail(text, block.end);
+    return block.end;
   }
   return null;
 }
@@ -6241,12 +6180,6 @@ export function ruleLineStop(doc, from) {
   return next.start;
 }
 
-function visualEnd(doc, newlineIndex) {
-  if (newlineIndex < 0) return 0;
-  const line = sourceLine(doc, newlineIndex);
-  const cr = line.newline && line.end > line.start && doc[line.end - 1] === "\r" ? 1 : 0;
-  return line.end - cr - hardHideCount(line.text);
-}
 
 function markerAt(doc, index) {
   if (index < 0 || index >= doc.length) return null;
@@ -6296,39 +6229,12 @@ export function markerSplice(doc, from, to) {
   return { from, to, text, caret: from + (marks[0][1] - marks[0][0]), whole: true };
 }
 
-function snapBreak(next, keepSpaceTail) {
-  if (!next || next.refused || typeof next.doc !== "string") return next;
-  // A caret inside a hidden space run, or on a backslash, moves to the marker's
-  // first offset. The newline of a spaces-only break is itself a caret, so it
-  // stays. keepSpaceTail is a one-character delete of the text after trailing
-  // spaces: that newline stays, so the next backspace deletes one space.
-  const text = next.doc;
-  const at = next.cursor;
-  const re = /( {2,}|\\)\n/g;
-  let match = re.exec(text);
-  while (match) {
-    const last = match.index + match[1].length;
-    if (at > match.index && at <= last) {
-      const line = sourceLine(text, match.index);
-      if (bareBreakLine(line, text) && at === last) return next;
-      if (keepSpaceTail === true && at === last && next.anchor === next.cursor && text[match.index] === " ") return next;
-      return { ...next, cursor: match.index, anchor: match.index };
-    }
-    match = re.exec(text);
-  }
-  return next;
-}
-
-// A drawn comment marker, or the hidden tail of a hard break. direction "nearer"
-// is a click. The break's br is the newline and stays; a hidden space takes the line start.
-export function skipHidden(doc, offset, direction, options) {
+// A drawn comment marker is skipped whole, and so is the pair of a CRLF.
+// direction "nearer" is a click. Every other offset is a caret: the raw block
+// draws every character, and a blank line is a line (R1, R7, R38).
+export function skipHidden(doc, offset, direction) {
   const text = typeof doc === "string" ? doc : "";
   const at = Math.max(0, Math.min(text.length, Number.isFinite(offset) ? Math.trunc(offset) : 0));
-  // Raw motions keep a blank source line. The default stays the arrow's gap leave.
-  if (!options || options.gap !== false) {
-    const gap = paragraphGapLeave(text, at, direction);
-    if (gap != null) return gap;
-  }
   for (const token of commentTokens(text)) {
     if (at > token.start && at < token.end) {
       if (direction === "nearer") return at - token.start <= token.end - at ? token.start : token.end;
@@ -6338,26 +6244,6 @@ export function skipHidden(doc, offset, direction, options) {
   if (at > 0 && at < text.length && text[at - 1] === "\r" && text[at] === "\n") {
     if (direction === "forward" || direction === "right") return at + 1;
     return at - 1;
-  }
-  if (direction === "nearer") {
-    const re = /( {2,}|\\)\n/g;
-    let match = re.exec(text);
-    while (match) {
-      const last = match.index + match[1].length;
-      if (at > match.index && at < last) return match.index;
-      match = re.exec(text);
-    }
-    return at;
-  }
-  const edge = hardBreakEdge(text, at);
-  if (edge == null) return at;
-  if (direction === "backward" || direction === "left") return edge;
-  const re = /( {2,}|\\)\n/g;
-  let match = re.exec(text);
-  while (match) {
-    const last = match.index + match[1].length;
-    if (at > match.index && at <= last) return last + 1;
-    match = re.exec(text);
   }
   return at;
 }
@@ -6409,53 +6295,12 @@ function fileNewline(doc) {
   return paired ? "\r\n" : "\n";
 }
 
-// A paragraph, list item, or quote joins the line under it across one newline.
-function joinsDown(text) {
-  if (text === "" || imageLine(text) || text.startsWith("|") || fenceOpen(text)) return false;
-  const kind = classify(text).kind;
-  return kind === "p" || kind === "li" || kind === "ol" || kind === "quote";
-}
-
-// A paragraph, list item, or quote joins. An empty line does not, and neither
-// does a rule or a fence line. A letter on a fence line stays on that line.
-function caretLineJoins(text) {
-  if (text === "") return false;
-  if (fenceOpen(text) || isFenceClose(text)) return false;
-  const kind = classify(text).kind;
-  return kind === "p" || kind === "li" || kind === "ol" || kind === "quote";
-}
-
 // Fence lines are source. The opener's first byte is the line a paragraph can join.
 function enclosedByFence(doc, offset) {
   for (const fence of fenceContentRanges(doc)) {
     if (offset > fence.start && offset < fence.end) return true;
   }
   return false;
-}
-
-// A line that does not join is drawn under the block above until the insert
-// makes it join. An insert that does not start with a break writes one first.
-// A continuation is already in that block, so it stays there. A pasted line
-// that opens with "- " is already a new item, so that break would split it
-// from the list above. The empty row after a final newline is that line.
-function joinedLineBreak(doc, cursor, value, nl, paste) {
-  if (value === "" || value.startsWith(nl)) return false;
-  if (paste === true && value.startsWith("- ")) return false;
-  const line = sourceLine(doc, cursor);
-  // The caret on the row at the file length sits under the last line. Leaving
-  // that row out stores the letter on the line above, and the paragraph joins.
-  if (cursor !== line.start || line.start === 0) return false;
-  // An unclosed fence ends at the file length, so the caret there is still inside it.
-  const inFence = enclosedByFence(doc, cursor)
-    || (line.start === doc.length && enclosedByFence(doc, line.start - 1));
-  if (inFence || caretLineJoins(line.text)) return false;
-  // The marker keeps a heading out of the block above. A break written first
-  // would push that heading off the caret Delete just left in front of it.
-  if (classify(line.text).kind === "h") return false;
-  const prev = sourceLine(doc, line.start - 1);
-  // The line after a hard break belongs to the block above.
-  if (hardHideCount(prev.text) > 0) return false;
-  return joinsDown(prev.text);
 }
 
 // A paste repeats the marks it copied. An id that is already a comment token
@@ -6491,10 +6336,6 @@ export function insert(state, text, paste, raw, exact) {
   const from = Math.min(state.anchor, state.cursor);
   const to = Math.max(state.anchor, state.cursor);
   value = omitCopiedMarkers(state.doc, value, from, to);
-  // A raw insert is the source line. The leading break is for the formatted
-  // line, which would otherwise draw the letter on the block above. exact
-  // already names its bytes, so that break is not added.
-  if (from === to && raw !== true && exact !== true && joinedLineBreak(state.doc, from, value, nl, paste === true)) value = nl + value;
   if (value === "" && from === to) return state;
   return applySplice(state, from, to, value, from + value.length);
 }
@@ -6565,169 +6406,13 @@ function deleteSelection(state) {
   if (kept && kept.whole) {
     const next = splice(state, kept.from, kept.to, kept.text, kept.caret);
     if (next === state) return state;
-    return snapBreak({
+    return {
       ...next,
       changes: [{ from: kept.from, to: kept.to, inserted: kept.text, removed: state.doc.slice(kept.from, kept.to) }],
-    });
+    };
   }
-  if (kept) return snapBreak(applySplice(state, kept.from, kept.to, kept.text, kept.caret));
-  return snapBreak(applySplice(state, from, to, "", from));
-}
-
-function deleteBareLine(state, line) {
-  const caret = line.start === 0 ? 0 : visualEnd(state.doc, line.start - 1);
-  return snapBreak(applySplice(state, line.start, line.end + 1, "", caret));
-}
-
-// A following paragraph joins this line, or the item or quote this line continues.
-function absorbsParagraph(doc, line) {
-  let current = line;
-  while (current) {
-    if (enclosedByFence(doc, current.start)) return false;
-    const kind = classify(current.text).kind;
-    if (kind === "li" || kind === "ol" || kind === "quote") return true;
-    if (kind !== "p" || current.text === "" || imageLine(current.text) || current.text.startsWith("|")) return false;
-    if (keepsHeadingLine(current.text) || fenceOpen(current.text) || isFenceClose(current.text)) return false;
-    if (current.start === 0 || doc[current.start - 1] !== "\n") return false;
-    const above = sourceLine(doc, current.start - 1);
-    if (above.text === "" || above.start === current.start) return false;
-    current = above;
-  }
-  return false;
-}
-
-// The blank is the only separator between an item or a quote and the paragraph
-// under it. Removing it folds that paragraph into the block.
-function keepsParagraphApart(doc, blank) {
-  if (!blank || blank.text !== "" || !blank.newline) return false;
-  if (blank.start === 0 || doc[blank.start - 1] !== "\n") return false;
-  const prev = sourceLine(doc, blank.start - 1);
-  if (prev.text === "" || enclosedByFence(doc, prev.start)) return false;
-  const next = sourceLine(doc, blank.end + 1);
-  if (next.start !== blank.end + 1 || !proseParagraph(next.text) || enclosedByFence(doc, next.start)) return false;
-  return absorbsParagraph(doc, prev);
-}
-
-// Delete removes this line's break, so the next line moves up. The caret stays
-// on that line's first byte, before a marker. A trailing empty line has no
-// next text; the caret stays on the break that remains, not past it.
-// A line of spaces is not this: Backspace and Delete both rest on the line above.
-// A blank that keeps a paragraph out of an item or a quote stays.
-function deleteEmptyForward(state, line) {
-  if (keepsParagraphApart(state.doc, line)) return state;
-  const from = line.start;
-  const to = line.end + 1;
-  const caret = to === state.doc.length && from > 0 ? visualEnd(state.doc, from - 1) : from;
-  return snapBreak(applySplice(state, from, to, "", caret));
-}
-
-// Enter at the end of a paragraph writes a blank line and an empty caret line.
-// Backspace removes both breaks when the next line does not join that paragraph.
-// A following paragraph would become the same block if the blank went too, so
-// only the empty line goes and the caret rests at the end of the paragraph.
-// A newline on the caret line stays, so a file that already ended with one
-// keeps it. A caret past the last newline does not gain one. The second Enter
-// on an item or a quote leaves this same empty line. A caret inside a
-// paragraph does not.
-function paragraphEnterBackspace(doc, cursor) {
-  const line = sourceLine(doc, cursor);
-  if (cursor !== line.start || line.text !== "") return null;
-  if (line.start === 0 || doc[line.start - 1] !== "\n") return null;
-  const prev = sourceLine(doc, line.start - 1);
-  if (prev.text !== "" || prev.start === 0 || doc[prev.start - 1] !== "\n") return null;
-  const para = sourceLine(doc, prev.start - 1);
-  const kind = classify(para.text).kind;
-  if (para.text === "" || imageLine(para.text)) return null;
-  if (kind !== "p" && kind !== "li" && kind !== "ol" && kind !== "quote") return null;
-  const from = para.end > para.start && doc[para.end - 1] === "\r" ? para.end - 1 : para.end;
-  if (from >= cursor) return null;
-  if (line.newline) {
-    const next = sourceLine(doc, line.end + 1);
-    if (next.start === line.end + 1 && lineJoins(next.text) && !enclosedByFence(doc, next.start)) {
-      return { from: line.start, to: line.end + 1, caret: from };
-    }
-  }
-  return { from, to: cursor, caret: from };
-}
-
-// A prose paragraph. A line that is only a hard-break marker has no text to join.
-function proseParagraph(text) {
-  if (text === "" || imageLine(text) || text.startsWith("|")) return false;
-  if (fenceOpen(text) || isFenceClose(text)) return false;
-  if (classify(text).kind !== "p") return false;
-  const hide = hardHideCount(text);
-  return hide < text.length;
-}
-
-// The paragraph above the blank line that holds offset, or null.
-function paragraphBeforeBlank(doc, offset) {
-  const blank = sourceLine(doc, offset);
-  if (blank.text !== "" || blank.start === 0 || doc[blank.start - 1] !== "\n") return null;
-  const para = sourceLine(doc, blank.start - 1);
-  if (!proseParagraph(para.text) || enclosedByFence(doc, para.start)) return null;
-  return para;
-}
-
-// Where the paragraph's visible text ends. A hidden hard break is not text.
-function joinFrom(doc, para) {
-  const cr = para.end > para.start && doc[para.end - 1] === "\r" ? 1 : 0;
-  return para.end - cr - hardHideCount(para.text);
-}
-
-// One blank line is padding between two paragraphs. Backspace at the start of
-// the next one joins the text, and so does Delete at the end of the first.
-function paragraphPadBackspace(doc, cursor) {
-  const line = sourceLine(doc, cursor);
-  if (cursor !== line.start || !proseParagraph(line.text) || enclosedByFence(doc, cursor)) return null;
-  if (line.start === 0 || doc[line.start - 1] !== "\n") return null;
-  const para = paragraphBeforeBlank(doc, line.start - 1);
-  if (!para) return null;
-  const from = joinFrom(doc, para);
-  if (from < para.start || from >= cursor) return null;
-  return { from, to: cursor, caret: from };
-}
-
-function paragraphPadDelete(doc, cursor) {
-  const line = sourceLine(doc, cursor);
-  if (!line.newline || !proseParagraph(line.text) || enclosedByFence(doc, line.start)) return null;
-  const from = joinFrom(doc, line);
-  if (cursor < from || cursor > line.end) return null;
-  const blank = sourceLine(doc, line.end + 1);
-  if (blank.start !== line.end + 1 || blank.text !== "" || !blank.newline) return null;
-  const next = sourceLine(doc, blank.end + 1);
-  if (next.start !== blank.end + 1 || !proseParagraph(next.text) || enclosedByFence(doc, next.start)) return null;
-  return { from, to: next.start, caret: from };
-}
-
-// The caret is at the end of the marker line, on its break or past the text.
-function atMarkerLineEnd(doc, line, cursor) {
-  if (cursor === line.end) return true;
-  return cursor + 1 === line.end && doc[cursor] === "\r";
-}
-
-// Enter on a paragraph joined to a quote writes the break and the marker
-// together. At the end of that marker line, Backspace removes both, and the
-// newline the paragraph already had stays. A marker under the quote line
-// itself, or under a paragraph that is not in the quote, drops only the marker.
-function quoteContinuationBreak(doc, line, cursor) {
-  if (!atMarkerLineEnd(doc, line, cursor)) return null;
-  if (line.start === 0 || doc[line.start - 1] !== "\n") return null;
-  const prev = sourceLine(doc, line.start - 1);
-  if (prev.text === "" || classify(prev.text).kind !== "p") return null;
-  let start = prev.start;
-  let quoted = false;
-  while (start > 0 && doc[start - 1] === "\n") {
-    const above = sourceLine(doc, start - 1);
-    const kind = classify(above.text).kind;
-    if (kind === "quote") {
-      quoted = true;
-      break;
-    }
-    if (kind !== "p" || above.text === "") return null;
-    start = above.start;
-  }
-  if (!quoted) return null;
-  return prev.end > prev.start && doc[prev.end - 1] === "\r" ? prev.end - 1 : prev.end;
+  if (kept) return applySplice(state, kept.from, kept.to, kept.text, kept.caret);
+  return applySplice(state, from, to, "", from);
 }
 
 // Directly after a marker, Backspace removes that marker. A nested item outdents.
@@ -6746,11 +6431,7 @@ function markerBackspace(doc, cursor) {
     }
   }
   if (at !== (mode.marker || 0) || at === 0) return null;
-  if (kind === "quote") {
-    const from = quoteContinuationBreak(doc, line, cursor);
-    const start = from == null ? line.start : from;
-    return { from: start, to: cursor, caret: start };
-  }
+  if (kind === "quote") return { from: line.start, to: cursor, caret: line.start };
   if (mode.quoted) {
     const quote = mode.quote || 0;
     if (quote <= 0 || quote >= at) return null;
@@ -6787,118 +6468,34 @@ function hidesBreak(doc, line) {
   return mode.kind === "quote" || mode.kind === "li" || mode.kind === "ol";
 }
 
-// The newline is the space joinParts draws between two lines of one block.
-function paintedJoinSpace(doc, newlineAt) {
-  if (newlineAt < 0 || newlineAt >= doc.length || doc[newlineAt] !== "\n") return false;
-  const blocks = plan(doc, newlineAt).blocks;
-  for (let i = 0; i < blocks.length; i += 1) {
-    const block = blocks[i];
-    if (!block || block.start > newlineAt || block.end < newlineAt) continue;
-    const parts = block.parts || [];
-    for (let p = 0; p < parts.length; p += 1) {
-      const part = parts[p];
-      if (part && part.type === "run" && part.text === " " && part.start === newlineAt && part.end === newlineAt + 1) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-// That space is the newline in front of this line. Deleting the line's only
-// character would make the next line blank, and the space would disappear.
-// The newline becomes a space and the character goes, so the paragraph still
-// ends on the space that was drawn. A line with more text keeps the newline.
-function joinedSpaceBackspace(doc, cursor) {
-  if (cursor <= 0 || cursor > doc.length) return null;
-  const line = sourceLine(doc, cursor - 1);
-  const cr = line.newline && line.end > line.start && doc[line.end - 1] === "\r" ? 1 : 0;
-  const textEnd = line.end - cr;
-  if (textEnd !== line.start + 1) return null;
-  if (cursor !== textEnd && cursor !== line.end) return null;
-  const ch = doc[line.start];
-  if (ch === "\n" || ch === "\r") return null;
-  if (line.start === 0 || doc[line.start - 1] !== "\n") return null;
-  const newlineAt = line.start - 1;
-  if (!paintedJoinSpace(doc, newlineAt)) return null;
-  let from = newlineAt;
-  if (from > 0 && doc[from - 1] === "\r") from -= 1;
-  return { from, to: textEnd, text: " ", caret: from + 1 };
-}
-
-// from is the hidden marker. begin can sit earlier, on a syntax space that
-// shares the trailing run snapBreak treats as the marker start.
-function hiddenBreak(doc, line) {
-  if (!line || !line.newline || bareBreakLine(line, doc)) return null;
-  const hide = contentBreakHide(line.text);
-  if (hide <= 0) return null;
-  if (fenceOpen(line.text) || isFenceClose(line.text) || enclosedByFence(doc, line.start)) return null;
-  if (!hidesBreak(doc, line)) return null;
-  const cr = line.end > line.start && doc[line.end - 1] === "\r" ? 1 : 0;
-  const from = line.end - cr - hide;
-  if (from < line.start) return null;
-  const full = hardHideCount(line.text);
-  const begin = Math.min(from, line.end - cr - full);
-  return { from, to: line.end + 1, caret: from, hide, begin };
-}
-
-// The marker stays hidden when the joined line still ends on it. A blank line
-// does. Text on the next line leaves the spaces or the backslash visible.
-function markerStaysHidden(doc, line, hide) {
-  const after = line.end + 1;
-  let end = after;
-  while (end < doc.length && doc[end] !== "\n") end += 1;
-  if (end >= doc.length || doc[end] !== "\n") return false;
-  let tail = doc.slice(after, end);
-  if (tail.endsWith("\r")) tail = tail.slice(0, -1);
-  return contentBreakHide(line.text + tail) >= tail.length + hide;
-}
-
-export function backspace(state, raw) {
+// Each Backspace deletes one character, the one before the caret (R31). The
+// raw block draws every character, so the person sees which one goes. A list,
+// task, or quote marker goes whole (R32), a comment marker is never cut (R37),
+// a selection goes (R90), and a closed atom goes whole (R34). In a CRLF file
+// the pair is one newline (R5).
+export function backspace(state) {
   if (state.anchor !== state.cursor) return deleteSelection(state);
   if (state.cursor <= 0) return state;
   const doc = state.doc;
+  // A caret inside a CRLF pair stands before the pair (R5).
+  if (doc[state.cursor - 1] === "\r" && doc[state.cursor] === "\n") {
+    return backspace({ ...state, cursor: state.cursor - 1, anchor: state.cursor - 1 });
+  }
   const cutting = markerAt(doc, state.cursor - 1);
   if (cutting) {
     if (cutting.start === 0) return state;
-    return snapBreak(applySplice(state, cutting.start - 1, cutting.start, "", cutting.end - 1));
+    return applySplice(state, cutting.start - 1, cutting.start, "", cutting.end - 1);
   }
   const marked = markerBackspace(doc, state.cursor);
-  if (marked) return snapBreak(applySplice(state, marked.from, marked.to, "", marked.caret));
-  const line = sourceLine(doc, state.cursor);
-  if (bareBreakLine(line, doc)) return deleteBareLine(state, line);
-  if (/^[ \t]+$/.test(line.text)) return deleteBareLine(state, line);
-  // An empty CRLF line has a CR before its LF, so it is not a zero-width row.
-  // The enter pair under a paragraph still removes both breaks before that
-  // one-line delete.
-  const undone = paragraphEnterBackspace(doc, state.cursor);
-  if (undone) return snapBreak(applySplice(state, undone.from, undone.to, "", undone.caret));
-  if (line.text === "" && line.end > line.start) return deleteBareLine(state, line);
+  if (marked) return applySplice(state, marked.from, marked.to, "", marked.caret);
   const atom = renderedAtomAt(doc, state.cursor, (item) => state.cursor > item.start && state.cursor <= item.end);
   if (atom) return applySplice(state, atom.start, atom.end, "", atom.start);
-  if (doc[state.cursor - 1] === "\n") {
-    const prev = sourceLine(doc, state.cursor - 1);
-    const brk = hiddenBreak(doc, prev);
-    if (brk && brk.to === state.cursor && !markerStaysHidden(doc, prev, brk.hide)) {
-      return snapBreak(applySplice(state, brk.from, brk.to, "", brk.caret));
-    }
-  }
-  const pad = paragraphPadBackspace(doc, state.cursor);
-  if (pad) return snapBreak(applySplice(state, pad.from, pad.to, "", pad.caret));
-  // Source view shows the newline, so deleting the character leaves it.
-  if (raw !== true) {
-    const kept = joinedSpaceBackspace(doc, state.cursor);
-    if (kept) {
-      const next = snapBreak(applySplice(state, kept.from, kept.to, kept.text, kept.caret));
-      if (next && next.refused == null) return next;
-    }
-  }
-  const from = state.cursor > 1 && state.doc[state.cursor - 1] === "\n" && state.doc[state.cursor - 2] === "\r" ? state.cursor - 2 : state.cursor - 1;
-  const removed = state.doc.slice(from, state.cursor);
-  const keepSpaceTail = removed.length > 0 && removed.indexOf("\n") < 0 && removed.indexOf("\r") < 0;
-  return snapBreak(applySplice(state, from, state.cursor, "", from), keepSpaceTail);
+  const from = state.cursor > 1 && doc[state.cursor - 1] === "\n" && doc[state.cursor - 2] === "\r" ? state.cursor - 2 : state.cursor - 1;
+  return applySplice(state, from, state.cursor, "", from);
 }
 
+// Each Delete deletes one character, the one after the caret, under the same
+// exceptions as Backspace (R41, R42). The caret stays.
 export function deleteForward(state) {
   if (state.anchor !== state.cursor) return deleteSelection(state);
   if (state.cursor >= state.doc.length) return state;
@@ -6906,41 +6503,14 @@ export function deleteForward(state) {
   const cutting = markerAt(doc, state.cursor);
   if (cutting) {
     if (cutting.end >= doc.length) return state;
-    return snapBreak(applySplice(state, cutting.end, cutting.end + 1, "", cutting.start));
-  }
-  const line = sourceLine(doc, state.cursor);
-  if (line.text === "" && line.newline) return deleteEmptyForward(state, line);
-  if (bareBreakLine(line, doc)) return deleteBareLine(state, line);
-  if (/^[ \t]+$/.test(line.text)) return deleteBareLine(state, line);
-  // A blank under this paragraph is padding. Delete at the paragraph's end
-  // joins the next paragraph, hidden tail included, the same as Backspace there.
-  const pad = paragraphPadDelete(doc, state.cursor);
-  if (pad) return snapBreak(applySplice(state, pad.from, pad.to, "", pad.caret));
-  // Joining onto text would leave the hidden marker visible, so the marker
-  // goes with the newline. A blank line still hides it, and only the newline goes.
-  const brk = hiddenBreak(doc, line);
-  if (brk && state.cursor >= brk.begin && state.cursor < brk.to) {
-    if (!markerStaysHidden(doc, line, brk.hide)) {
-      return snapBreak(applySplice(state, brk.from, brk.to, "", brk.caret));
-    }
-    if (state.cursor < line.end) {
-      return snapBreak(applySplice(state, line.end, line.end + 1, "", state.cursor));
-    }
-  }
-  // A trailing run that is not a hidden break still drops only the newline.
-  const hide = line.newline ? hardHideCount(line.text) : 0;
-  if (hide > 0 && state.cursor >= line.end - hide && state.cursor < line.end) {
-    return snapBreak(applySplice(state, line.end, line.end + 1, "", state.cursor));
+    return applySplice(state, cutting.end, cutting.end + 1, "", cutting.start);
   }
   const atom = renderedAtomAt(doc, state.cursor, (item) => state.cursor >= item.start && state.cursor < item.end);
   if (atom) return applySplice(state, atom.start, atom.end, "", atom.start);
   const at = state.cursor;
-  // The CR of a CRLF is the break. Deleting only that CR leaves a bare LF.
-  if (doc[at] === "\r" && doc[at + 1] === "\n") {
-    return snapBreak(applySplice(state, at, at + 2, "", at));
-  }
+  if (doc[at] === "\r" && doc[at + 1] === "\n") return applySplice(state, at, at + 2, "", at);
   const from = doc[at] === "\n" && doc[at - 1] === "\r" ? at - 1 : at;
-  return snapBreak(applySplice(state, from, at + 1, "", from));
+  return applySplice(state, from, at + 1, "", from);
 }
 
 export function undo(state) {

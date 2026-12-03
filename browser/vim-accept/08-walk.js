@@ -170,10 +170,10 @@ cell("VW.4", "j steps over the blank under a paragraph onto each extra empty lin
   },
 });
 
-cell("VW.5", "j lands at the start of a line of only spaces", {
+cell("VW.5", "j lands on a line of spaces and keeps the column, since its spaces are characters (R112, R113)", {
   "a.md": {
     start: "al‸pha\n\n   \n\nbeta\n",
-    steps: [{ span: "j", expect: "alpha\n\n‸   \n\nbeta\n" }],
+    steps: [{ span: "j", expect: "alpha\n\n  ‸ \n\nbeta\n" }],
   },
 });
 
@@ -184,7 +184,7 @@ cell("VW.6", "j keeps the source column, which lands on the first letter after a
   },
 });
 
-cell("VW.7", "j stays put on a paragraph that a single newline or a hard break joins, and on a separate line stops before the hard break's trailing spaces", {
+cell("VW.7", "j stays put on a paragraph that a single newline or a hard break joins, and elsewhere keeps the column, since the spaces of a hard break are characters it can land on (R113)", {
   "joined.md": {
     start: "abcdef‸\nred  \nblue\n",
     steps: [{ span: "j", expect: "abcdef‸\nred  \nblue\n" }],
@@ -192,10 +192,10 @@ cell("VW.7", "j stays put on a paragraph that a single newline or a hard break j
   "raw.md": {
     raw: true,
     start: "abcdef‸\nred  \nblue\n",
-    steps: [{ span: "j", expect: "abcdef\nred‸  \nblue\n" }],
+    steps: [{ span: "j", expect: "abcdef\nred ‸ \nblue\n" }],
   },
   "apart.md": {
     start: "abcdef‸\n\nred  \n",
-    steps: [{ span: "j", expect: "abcdef\n\nred‸  \n" }],
+    steps: [{ span: "j", expect: "abcdef\n\nred ‸ \n" }],
   },
 });

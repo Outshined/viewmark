@@ -4,28 +4,26 @@ Contract: Every key, click, and clipboard action a person uses on the page, appl
 `editing.md` states the same rules for the owner, under the same numbers. A change to a rule here is made there too, and a change there is made here.
 
 Display.
-- R1 `[A]` Only the block holding the caret's focus is raw. A raw block shows its source characters, with two exceptions:
-  - Hard-break markers (two or more trailing spaces, or a trailing `\`) are hidden in both modes `[T wrapped paragraph hard break hides its marker]`.
-  - The `>` of a quote paragraph that spans several source lines is hidden even when raw `[T quoted paragraph is one block]`.
+- R1 `[U]` Only the block holding the caret's focus is raw. A raw block draws every character stored on its lines, and draws each source line as a line of its own, wrapped where it is long. That includes spaces at the end of a line, a line of only spaces or tabs, and the two or more spaces or the backslash of a hard break. List, task, and quote markers are drawn as before (R6): a list or task marker in the gutter, and the `>` of a quote paragraph that spans several source lines as its bar `[T quoted paragraph is one block]`. A comment marker is drawn as a handle (R105). Rendered blocks hide hard-break markers and draw a soft newline as a space, as `qa/lock-spans-test-plan.md` states for display. The owner decided this on 2026-12-03 (ticket 9v7mdrgu).
   
   A selection across blocks makes only the focus's block raw.
 - R2 `[D14]` A table or a diagram opens as source when its start ≤ caret ≤ its end. The end is the offset of the newline after its last line, or the end of the file when that line has no newline, so a caret at the end of the last row or of the closing fence line is inside.
-- R3 `[D2]` A file that ends with a newline has an empty line after it. While the caret is on that line, the page draws it as an empty line, and the caret is drawn there.
+- R3 `[D2]` A file that ends with a newline has an empty line after it. While the caret is on that line, the page draws it as an empty line, directly under the last line, and the caret is drawn there.
 - R4 `[D21]` Three points of the dialect that `qa/lock-spans-test-plan.md` leaves open, as the page draws them:
   - A line that holds only an image is its own block. The lines above and below it do not join it.
   - A table's body rows are the lines after its delimiter that start with `|`. Any other line ends the table, so a prose line right after a table is a paragraph, not a row.
   - A rule is exactly `---`, `***`, or `___`. Any other character on the line makes it prose.
 - R5 `[D18]` A file that uses `\r\n` is drawn and edited as if each `\r\n` were one newline. Every newline the page writes into that file is `\r\n`, and no edit leaves a lone `\r`.
 - R6 `[U]` Markdown syntax is not visible, and no space is held for it, until its block is the current one. A list item's bullet or number is not hidden: the closed item draws it in the gutter left of the text. When the item turns raw, its source marker is drawn in that same gutter, so the item's text does not move, at any nesting level. `browser/list-marker.browser.js` checks this; the cells do not measure horizontal position.
-- R7 `[U]` In formatted text, the space between two paragraphs is padding, not an empty line. The blank line stays in the raw markdown. The caret moves from line to line, and the last line of a paragraph is about half a line taller than the line above it. That is the visual break. Line behaviors stay as they are. There is no line between two paragraphs, so the caret cannot stop there: it goes from the last line of one paragraph to the first line of the next. The caret can stop on any line that is not only markdown structure the renderer consumes `[U]`. So it can stop on a line of only spaces or a tab between two paragraphs, at the line's start (D16). It cannot stop on the blank line between a fence, a table, a diagram, an image, or a rule and the block after it, which is space, as the blank between two paragraphs is `[U]`.
+- R7 `[U]` In formatted text, the space between two paragraphs is padding, not an empty line. The blank line stays in the raw markdown. The last line of a paragraph is about half a line taller than the line above it. That is the visual break. A blank line is a block of its own, and the caret can stand on it, as on any line. While the caret is there, the blank line is the raw block and is drawn as an empty line, as R3 draws the empty line after a final newline. So the caret moves through the gap as Obsidian moves it: ↓ from the last line of one paragraph stops on the blank line, and the next ↓ goes to the first line of the next paragraph. The same holds for the blank line after a fence, a table, a diagram, an image, or a rule. On a line of only spaces or tabs, the caret can stand before and after each of them (R1). While the caret is elsewhere, that line is drawn empty, so as drawn its start is its only boundary: a click on it, or ↑ or ↓ onto it, lands at its start (R73, R80). The owner decided this on 2026-12-03 (ticket 9v7mdrgu).
 
 Typing.
 - R10 `[T rules R10]` A typed character goes in at the caret, and the caret follows it. A selection is replaced by it.
-- R11 `[D2]` The first character typed on the empty line after the final newline, when that line sits directly under a paragraph line, an item, or a quote, is written after a blank line, so it starts its own block (R24). The same holds on any empty line directly under a paragraph line, an item, or a quote, and at the start of a rule or a fence line directly under one: a character, or a paste that does not already start with a newline, writes one newline first. A paste that starts with a newline does not gain another. A continuation line of a paragraph, an item, or a quote stays in its block (R10). The implementer added this extension, and it is not approved. List items pasted on the empty line under a list join that list, with no newline first `[U]`: nothing in a list pasted into another list says it should break off as a new list, a person who wants a new list makes one, and the page does what surprises the person least. R99 still decides where the text is drawn.
+- R11 `[U]` A character typed on an empty line writes that character and nothing else, as in Obsidian, so it lands where the caret was drawn (R99). On the empty line directly under a paragraph line, an item, or a quote, with no blank line between, the character continues that block: the raw block draws it on a line of its own, and rendered text joins it as R31 says. So while the caret is on that empty line, the line is drawn as the last line of that block, which stays rendered: at the item's text, or beside the quote's bar. The same holds at the start of a line that begins another block directly under a paragraph line: a character typed there continues the paragraph, so while the caret is there the paragraph has no space under it, and the caret is drawn directly under its last line. A paste is written as its own text and nothing else. List items pasted on the empty line under a list join that list `[U]`: nothing in a list pasted into another list says it should break off as a new list, a person who wants a new list makes one, and the page does what surprises the person least. This follows from the owner's decisions of 2026-12-03 (ticket 9v7mdrgu): the page draws that empty line as the block's last line, so a newline written first would put the character a line below the caret, against R99.
 
 Enter.
-- R18 `[U]` Backspace does the same thing at a place, whether the caret moved around or not, and whatever made that place. It is not an undo of Enter. One Backspace does not take back Enter on an item, a quote line, or inside a paragraph. The markdown needs a blank line where the rendered text does not, so the page makes the changes the markdown needs, so that the rendered text makes sense to the person. So Backspace on the empty line under a paragraph removes that line and the blank line above it, and the caret goes to the end of the paragraph. When another block follows that empty line, the blank line above stays, so the two blocks stay apart: `one\n\n‸\ntwo\n` becomes `one‸\n\ntwo\n`, not the one paragraph `one\ntwo`. After Enter on an item or a quote line, Backspace removes one marker, as R32 does at that place. D34 gives the places.
-- R19 `[T enter on a list item continues that item]` Where no rule below applies, Enter writes one newline at the caret, and then R24 applies.
+- R18 `[U]` Backspace does the same thing at a place, whether the caret moved around or not, and whatever made that place. It is not an undo of Enter, but Enter writes one newline (R19, R24) and each Backspace deletes one character (R31), so one Backspace takes back one Enter, as in Obsidian: `one‸` Enter gives `one\n‸`, drawn directly under `one`, and Backspace gives `one‸`. At the start of a paragraph under another paragraph, with a blank line between, the first Backspace removes the blank line, so the two become one paragraph, and the second joins its two lines. After Enter on an item or a quote line, Backspace removes one marker, as R32 does at that place. The owner decided this on 2026-12-03 (ticket 9v7mdrgu). It retires D34.
+- R19 `[T enter on a list item continues that item]` Where no rule below applies, Enter writes one newline at the caret and nothing else, as in Obsidian.
 - R20 `[T enter on a list item continues that item]` On a list item (bullet, ordered, nested, or quoted), Enter writes a newline and that item's marker. An ordered number goes up by one. Text after the caret moves to the new item.
   - This applies anywhere in the item's block, including a continuation line `[D4]`.
   - Later ordered items at the same level are renumbered to follow on `[D4]`.
@@ -37,14 +35,9 @@ Enter.
   - An empty quoted item becomes the empty quote line `> `.
   - Enter on an empty quote line `> ` removes the `> `.
   
-  R24 applies to the line that is left `[D1]`.
-- R23 `[U]` With the caret inside a paragraph's text, not at its end, Enter splits the paragraph into two, with one blank line between them, and the caret starts the second. A soft newline at the split point becomes part of that blank line. This overrides `[T enter at the end of a line inserts a blank line below the caret]`.
-- R24 `[D1]` Text typed on the line that Enter gives the caret is drawn as its own block. Where the dialect would join that line to the line above or below into one block, Enter writes a blank line between them. In formatted text that blank line is padding, not a line (R7), so the caret's line is drawn directly under the block above. `browser/paragraph-gap.browser.js` checks the drawing.
-  - A paragraph line, an item, and a quote take the next line as continuation.
-  - A paragraph line takes the line before it.
-  - A heading, a rule, a fence, a table, and an image line (R4) do neither.
-  
-  `[T enter before a blank line keeps the caret line from joining]` asserts it.
+  Nothing else is written, as in Obsidian. The line that is left is the empty line under the list or the quote, and a character typed there is written as R11 says. The owner decided this on 2026-12-03 (ticket 9v7mdrgu). It retires D1.
+- R23 `[U]` With the caret inside a paragraph's text, not at its end, Enter writes one newline, as in Obsidian, and the caret starts the new line. The two lines stay one paragraph: the raw block draws them as two lines, and rendered text joins them as R31 says, as Obsidian does with strict line breaks on. A second Enter writes a blank line, which splits the paragraph in two. The owner decided this on 2026-12-03 (ticket 9v7mdrgu).
+- R24 `[U]` At the end of a paragraph, a heading, a rule, or a closing fence, Enter writes one newline and nothing else, as in Obsidian, and the caret starts the next line. Under a paragraph, an item, or a quote, that line is drawn directly under the block's last line (R3, R7), and a character typed there is written as R11 says. A second Enter writes the blank line that ends the paragraph, so two Enters start a new paragraph, as in Obsidian. The owner decided this on 2026-12-03 (ticket 9v7mdrgu). It retires D1. `browser/paragraph-gap.browser.js` checks the drawing.
 - R25 `[D3]` Enter with the caret at the start of a block's text moves that block down one line and keeps the caret before the same character. So does Enter at column 0 of the block's first line. What is left above:
   - an item or a quote line leaves an empty item, or `> `, above it (R20 and R21 applied at the start);
   - a heading, a rule, or a paragraph leaves an empty line;
@@ -55,17 +48,16 @@ Enter.
 - R29 `[D4]` Enter on a selection first deletes the selection, then acts as Enter at the caret that is left.
 
 Backspace.
-- R30 `[U]` `[T backspace at the visual start of a line joins it upward]` With the caret on an empty line, Backspace removes that line, and the caret is drawn at the end of the line above. At the start of the file it does nothing `[T rules R30]`.
-  - A line drawn empty counts as empty: one that holds only spaces, tabs, or a `\r`, or a line of spaces inside a paragraph that the dialect draws as an empty visual line `[D16]`.
-  - The end of a line is before its hidden trailing markers `[D17]`.
-- R31 `[T backspace at the visual start of a line joins it upward]` Otherwise Backspace deletes the one character before the caret. A soft newline, drawn as a space, is such a character `[T wrapped paragraph maps the joining space and edits at that newline]`. Backspace of the only character on a line that newline joins leaves the newline as a space `[T rules R31]`.
+- R30 `[U]` `[T backspace at the visual start of a line joins it upward]` With the caret on an empty line, Backspace removes that line's newline, so the line goes, and the caret is drawn at the end of the line above. At the start of the file it does nothing `[T rules R30]`.
+  - A line of only spaces or tabs is not empty. The raw block draws its characters, and Backspace deletes one of them (R31). The owner decided this on 2026-12-03 (ticket 9v7mdrgu). It retires D16.
+- R31 `[U]` `[T backspace at the visual start of a line joins it upward]` Otherwise Backspace deletes the one character before the caret, whatever it is: a letter, a space, a backslash, or the newline at the start of a line. Each Backspace deletes exactly one character, and the raw block draws it (R1). The only exceptions are a list, task, or quote marker (R32), a comment marker (R37), and a selection (R34, R35). In rendered text a soft newline is drawn as a space `[T wrapped paragraph maps the joining space and edits at that newline]`, and in the raw block it ends the line. Backspace of the only character on a line leaves that line's newline `[T rules R31]`. The owner decided this on 2026-12-03 (ticket 9v7mdrgu).
 - R32 `[D5]` Backspace directly after a list, task, or quote marker, with nothing between the marker and the caret, removes one marker:
   - a task item's `[ ] ` or `[x] ` goes first, then its list marker `[D19]`;
   - a top-level item's marker;
   - a quote line's `> `;
   - a quoted item's list marker, leaving `> `;
   - a nested item is not unmarked: it is outdented one level, as Shift+Tab does.
-- R33 `[U]` After a hard break, Backspace deletes the newline and the hidden trailing spaces or backslash with it.
+- R33 `[U]` After a hard break, Backspace at the start of the next line deletes the newline and nothing else. The trailing spaces or the backslash stay, drawn at the end of the line above, and the caret goes after them. The owner decided this on 2026-12-03 (ticket 9v7mdrgu).
 - R34 `[T rules R34]` `[D14]` A selection that covers exactly a table, a diagram, or an image deletes it whole. With R2 as `[D14]` states it, a caret at a table's end is inside the open table, so Backspace there deletes one source character. On a raw image line, Backspace deletes one source character `[T rules R34]`. With a picture line selected, Backspace and Delete each remove that line. The picture file stays while a session has the document open. A file that no image line names is removed when the last session closes the document.
 - R35 `[T rules R90]` A selection is deleted.
 - R36 `[T rules R36]` A delete that empties a comment's text removes the comment's opening and closing markers and its thread.
@@ -74,9 +66,9 @@ Backspace.
 - R39 `[D6]` A selection delete that covers one marker of a comment and not the other keeps the comment around what is left of its text. The covered marker moves to the edge of the deletion, and the caret is drawn outside the comment.
 
 Delete.
-- R40 `[U]` With the caret on an empty line, Delete removes that line, and the caret stays before the next line's text. Where exactly the caret stays is D31. D16 and D17 apply as in R30. Delete pulls the previous line up, and the page then copes with whatever that does to the markdown below it. D31 gives QA's reading, with examples.
+- R40 `[U]` With the caret on an empty line, Delete removes the newline that ends that line, and nothing else, so the line under it moves up into its place, and the caret stays at its start (D31). A line of only spaces or tabs is not empty, as in R30.
 - R41 `[T rules R41]` Otherwise Delete removes the one character after the caret. At the end of the file it does nothing, even on the empty line after the final newline.
-- R42 `[D15]` `[D35]` When only hidden hard-break markers lie between the caret and the newline, Delete removes that newline and the markers. This is the mirror of R33.
+- R42 `[U]` Each Delete deletes one character, the one after the caret, under the same exceptions as Backspace (R31). At the end of a line it deletes the newline and nothing else. Spaces or a backslash before the newline are drawn, so Delete before them deletes one of them. The owner decided this on 2026-12-03 (ticket 9v7mdrgu). It retires D15 and D35.
 
 Word delete.
 - R50 `[D7]` Ctrl+Backspace deletes back to the start of a group:
@@ -99,7 +91,7 @@ Tab.
 
 Moving.
 - R70 `[T shift-arrow keeps the anchor and an unshifted arrow collapses]` ← and → move one character through the source as it is drawn. On the raw block, that includes its markers.
-  - Hidden source characters (R1) are skipped, so an arrow never lands between them `[D17]`.
+  - The raw block draws every source character (R1), so an arrow stops at every offset of it. The only hidden characters an arrow skips are a comment marker (R38) and the next line's marker that R71 passes.
   - Shift extends the selection from the anchor.
   - An unshifted arrow key with a selection, including ↑ and ↓, moves from the focus.
   - Alt with an arrow still moves one character. Ctrl+← and Ctrl+→ move by word `[U]`; where they stop is D29.
@@ -111,10 +103,9 @@ Moving.
 - R73 `[D10]` ↑ and ↓ move to the visual line above or below. They land on the boundary nearest the x where this run of vertical moves began, measured on the lines as drawn just before each press. Repeated presses keep that x.
   - On the first line, ↑ goes to the start of the file.
   - On the last line, ↓ goes to the end of the file (R3).
-- R74 `[D11]` Home goes to the start of the visual line's text, after a hidden or drawn marker. A second Home goes to the start of the visual line. End goes to the end of the visual line, before hidden trailing markers `[D17]`. Ctrl+Home and Ctrl+End are the browser's own: the first and last boundary drawn in the document. Shift with any of them extends the selection.
+- R74 `[D11]` Home goes to the start of the visual line's text, after a hidden or drawn marker. A second Home goes to the start of the visual line. End goes to the end of the visual line, after its last character, trailing spaces included `[U]`. Ctrl+Home and Ctrl+End are the browser's own: the first and last boundary drawn in the document. Shift with any of them extends the selection.
   - `[U]` End works on visual lines: it goes to the end of the visual line the caret is on. End puts the caret after the line's last character, a space included, in raw and in rendered text. A character typed there goes in at the caret, like any typed character, and wraps as normal text does.
   - So where a visual line wraps at a space, End goes after that space, and the caret is drawn at the end of the line it was on. A letter typed there goes in after the space, and wraps with the next word to the start of the next line. Where a line breaks inside a word, as a long URL does, End goes after the last character of that full line, and a letter typed there starts the next line. Raw text is the same.
-  - QA's reading, not the owner's: the hidden trailing markers of D17 are not drawn on the line, so End still stops before them.
   - Where a visual line wraps at a space, Home on the next line goes after that space, and the caret is drawn at the start of that line `[D27]`.
 - R75 `[D11]` Escape changes nothing and keeps the focus. PageUp and PageDown are the browser's own. The next edit acts where they leave the caret.
 
@@ -181,7 +172,7 @@ Vim keys.
 - R110 `[A]` The page menu item Vim keys is off until it is checked. The browser remembers the choice for every document it opens, and stores it as `viewmark.vim`. The hub does not store it. A status beside the document menu shows `N` for normal, `I` for insert, `V` for character visual, and `VL` for line visual. A count or an operator that is still waiting shows there instead of the letter. Normal and both visual modes draw a block caret. Insert keeps the thin caret.
 - R111 `[A]` Escape, or Ctrl-[, leaves insert or visual and returns to normal. `i` inserts at the caret, `a` after the next character, `I` at the first non-blank of the vim line, `A` at the end of that line, and `gI` at the first column. `o` opens a line below and `O` a line above, then insert. In visual, `o` and `O` swap the ends of the highlight. `v` and `V` enter or leave those two visual modes, and each switches to the other. In insert, Ctrl-W or Command-W deletes the word before the caret, Ctrl-U deletes back to the start of the source line, Ctrl-T adds a leading tab, Ctrl-D removes one, and Ctrl-O runs one normal command and then returns to insert. Arrow keys in insert move and stay in insert. ↑ and ↓ in insert move one drawn row, as they do with vim keys off `[U]`. In the other modes that W chord is taken and does not change the text, so it does not close the browser tab.
 - R112 `[A]` A vim line in the formatted view is a rendered block. `j` and `k` move by that block, not by a source line and not by a wrapped row. A code fence is the exception: inside it, `j` and `k` move one line of code, and `V` selects lines of code, as in stock vim `[U]` (g92jk6em). A paragraph is one line when it wraps, and a single newline inside it stays on that line. The blank between paragraphs is not a line, so `j` does not land there. The newline between two comment fences is not a line. `gj` and `gk` move by display row. `g0`, `g^`, and `g$` are that row's start, first non-blank, and end. In the raw view a vim line is one source line, and those `g` motions are `j`, `k`, `0`, `^`, and `$`. `w` can leave the line. `dw` and `cw` stop at the end of it. A linewise delete in the formatted view also takes the blank under the block. A linewise change leaves that blank and opens one empty line. `j` does not step onto the empty row after a final newline. `k` from that row returns to the last block.
-- R113 `[A]` Comment markers and the tail of a hard break are skipped. The caret does not sit inside them. `r` and `~` change ordinary text on the vim line. A count that would include a line break or a comment marker changes nothing. Deleting one side of a comment keeps the comment on the text that remains. Deleting both sides takes the comment with the text.
+- R113 `[A]` Comment markers are skipped. The caret does not sit inside them. The spaces or the backslash of a hard break are characters on the line, as in stock vim `[U]`. `r` and `~` change ordinary text on the vim line. A count that would include a line break or a comment marker changes nothing. Deleting one side of a comment keeps the comment on the text that remains. Deleting both sides takes the comment with the text.
 - R114 `[A]` `gc` comments the highlight. In visual or visual line, `gc` on a highlight that is not already a comment adds one and opens an empty note. The mode stays visual or visual line until Ctrl-Enter or Command-Enter saves the note and returns to normal. A refused range, such as a highlight that is only a list marker, writes nothing and leaves the highlight. `gc` with the caret on an existing comment makes that thread current, and visual or visual line `gc` does the same when the highlight is already inside that comment. Then `r` replies, `R` resolves or reopens for the author of the first note, `X` deletes for that author, `Y` copies the link, and `i` opens the earliest note this session authored. Escape deselects the thread, discards an unsaved reply or revision, and normal navigation resumes. Normal `gc` off a comment does nothing. `c` is still change. In visual line, `R` still changes the highlighted lines. While a thread is current, `R` resolves or reopens for the first note's author instead. Elsewhere `R` is not replace mode.
 - R115 `[A]` `y` and `p` use one unnamed register, which is not the clipboard. `"` does not select another register. `p` puts after the caret and `P` before it. A linewise register opens its own line. `]p` and `[p` put that line and then reindent it, as one edit. Ctrl-C copies a visual selection to the clipboard and stays visual. Ctrl-X cuts it and returns to normal. Ctrl-V pastes the clipboard. That paste works in normal, in visual, and in insert. There is no visual-block mode. `u` undoes in normal, and Ctrl-R redoes. Ctrl-Z undoes as well, including in visual, and Ctrl-Y and Ctrl-Shift-Z redo. In normal, `U` changes nothing. In visual, `u` and `U` change case. `.` in normal repeats the last change at the caret, and a count typed before `.` replaces the count stored on that change. There are no macros and no marks. Ctrl-A selects the whole file as a line visual selection.
 - R116 `[A]` Search text is literal. `/` and `?` remember earlier patterns for the life of the page. That history is page memory. It is not stored in the document and it is not sent to the hub. Up-arrow recalls the previous pattern. Down-arrow walks back to the draft. Matches are painted while the pattern is typed and after Enter. `:noh` clears that paint and leaves the pattern, so `n` still repeats. `/` searches forward and `?` backward. Enter runs the line and Escape closes it. `n` and `N` repeat the search. `*` and `#` search the word under the caret as a whole word, and `g*` and `g#` search it without that limit. `gn` and `gN` select the next or previous hit. A search wraps once. No hit leaves the caret where it is.
@@ -284,7 +275,7 @@ Notation:
   - `offline` drops the page's socket and refuses new connections, so the page stays away while the next keys run. `online` accepts connections again and waits for the `file` message.
   - `walk` presses → until the caret stops moving. At every stop, it checks three things:
     - the caret moved forward;
-    - it is not strictly inside a hidden marker, meaning hard-break spaces or a backslash after the end of a line's text (D17), or the inside of a comment marker (D6);
+    - it is not strictly inside a comment marker (D6);
     - it is drawn at its boundary.
 
     The cell's expectation is where the walk stops.
@@ -413,11 +404,8 @@ The owner decided these `[U]`:
 
 The owner approved D1 to D22 as correct enough to start. A later default is approved unless it says it is not, or says which part is QA's reading. A change to a default changes the cells listed with it.
 
-- D1. Text typed on the line Enter gives the caret is drawn as its own block. Where the dialect would join it to a neighbor, Enter writes a blank line between them (R22, R24).
-  - Why: with a single newline, text typed on the new line joins the paragraph next to it with a space. That looks like Enter did nothing.
-  - Cost: Enter at the end of a paragraph leaves an empty line between the paragraph and the caret. One Backspace right after Enter takes it all back (R18).
-  - Cells: `EN.p.2`, `EN.p.3`, `EN.p.5`, `EN.p.6`, `EN.bl.2`, `EN.h.3`, `EN.hr.3`, `EN.fc.6`, `EN.li.8`, `EN.li.10`, `EN.ol.5`, `EN.q.4`, `EN.tk.4`, and the `EB` and `EF` cells.
-- D2. The empty line after a final newline is drawn while the caret is on it. The caret can get there by a click below, by ↓, or by Enter (R3, R73, R83). The first character typed there under a paragraph, an item, or a quote starts its own block (R11).
+- D1. Retired on 2026-12-03 (ticket 9v7mdrgu). Enter writes one newline, as in Obsidian (R19, R22, R23, R24). Text typed on the line Enter gives the caret, under a paragraph, continues that paragraph, and rendered text joins it with a space (R31), as Obsidian does with strict line breaks on. Two Enters start a new paragraph. Cells: `EN.p.*`, `EN.sp.*`, `EN.h.3`, `EN.hr.3`, `EN.fc.6`, `EN.li.8`, `EN.li.10`, `EN.ol.5`, `EN.q.4`, `EN.tk.4`, `CR.2`, and the `EB` and `EF` cells.
+- D2. The empty line after a final newline is drawn while the caret is on it, directly under the last line. The caret can get there by a click below, by ↓, or by Enter (R3, R73, R83). The first character typed there under a paragraph, an item, or a quote continues that block (R11).
   - Why: otherwise the caret at the end of such a file has no line. `placeCaret` finds no point, and the DOM caret keeps its last position, so the next Backspace acts on the wrong character.
   - Contradicts: `[T a trailing newline is not its own block]`, but only while the caret is on that line.
   - Cells: every `EF` cell, `EN.p.3`, `EN.fu.1`, `TC.tb.1`, `UR.11`, `BG.p-eof`, `BG.p-eof2`, `MV.av.5`, `CK.eof.1`.
@@ -443,7 +431,7 @@ The owner approved D1 to D22 as correct enough to start. A later default is appr
 - D9. → from the end of a line lands after the next line's hidden marker (R71). Cells: `MV.li.1`, `MV.h.1`, `MV.q.1`, `MV.hr.1`.
 - D10. ↑ and ↓ keep a goal x across presses (R73). Cells: `MV.av.*`.
 - D11. Movement keys (R74, R75, R90):
-  - Home is smart: it goes after the marker first, as in Obsidian. End stops before hidden trailing markers.
+  - Home is smart: it goes after the marker first, as in Obsidian. End goes after trailing spaces (R74).
   - Ctrl+Home, Ctrl+End, PageUp, PageDown, Ctrl+A, and Escape are the browser's own.
   - The next edit acts where they leave the caret.
   - Cells: `MV.he.*`, `MV.ce.*`, `MV.pg.1`, `MV.esc.1`, `SX.7`, `SX.8`, `SX.11`, `CB.1`, `CB.4`, `EF.15`.
@@ -457,10 +445,9 @@ The owner approved D1 to D22 as correct enough to start. A later default is appr
 - D14. A caret at the end of a table's last row, or of a diagram's closing line, is inside the atom, which opens (R2, R34, R72).
   - Why: typing at the end of the last row puts the caret there (`TC.tb.1`, `EN.tb.2`). Closing the table under the caret while a person types in it is wrong. It also hides where the caret is drawn.
   - Cells: `BG.mm-p`, `EB.tb.1`, `EN.tb.1`, `EN.tb.2`, `TC.tb.1`, `MV.tb.2`, `BS.tb.1`, `UR.9`.
-- D15. Delete at the end of a visual line whose break is hidden, as with two trailing spaces, removes the break (R42), and by D35 its hidden markers with it. The alternative removes an invisible space and turns the break into a soft join. Cells: `DL.hb.1`, `DL.hb.2`.
-- D16. A line drawn empty is empty for Backspace and Delete (R30, R40). That includes a line of spaces, a line holding a tab, a `\r` line, and a line of spaces inside a paragraph. It has one caret position, at its start (D17): a click, ↓, and ↑ all land there. Otherwise Backspace removes one invisible character and nothing visibly changes, which is the reported symptom. Cells: `BG.ws.*`.
-- D17. The end of a line is before its hidden trailing markers (R30, R70, R74). Offsets 3, 4, and 5 of `red  \n` draw at the same x, and this decides which one a caret means. Cells: `MV.hb.1`, `MV.he.9`.
-  - The owner decided on 2026-10-16 that this does not hold for spaces just typed: after spaces typed at the end of a line, the caret is drawn after them, not back before them `[U]` (ticket xhx944ku).
+- D15. Retired on 2026-12-03 (ticket 9v7mdrgu). R42 deletes one character. Cells: `DL.hb.1`, `DL.hb.2`.
+- D16. Retired on 2026-12-03 (ticket 9v7mdrgu). A line of only spaces or tabs is drawn with its characters in the raw block, so it is not empty, and the caret can stand at each of its offsets (R1, R30). Cells: `BG.ws.*`.
+- D17. Retired on 2026-12-03 (ticket 9v7mdrgu). The raw block draws trailing spaces, so offsets 3, 4, and 5 of `red  \n` draw at different x, and the end of a line is after them (R1, R74). Cells: `MV.hb.1`, `MV.he.9`.
 - D18. A `\r\n` file is drawn and edited as `\n`, and keeps its line endings (R5, R91). Cells: `CR.*`.
 - D19. A task item `- [ ] ` continues as `- [ ] ` on Enter, and leaves the list when empty. Backspace removes `[ ] ` first (R20, R22, R32). Cells: `EN.tk.*`, `BS.tk.*`.
 - D20. A middle-click pastes the primary selection, and a drag of selected text moves it (R88). Cells: `CK.mid.1`, `DD.1`.
@@ -481,7 +468,6 @@ The owner approved D1 to D22 as correct enough to start. A later default is appr
   - It writes a backslash and the file's newline at the caret: `he‸llo` → `he\\\n‸llo`.
   - In a quote, the new line starts with `> `.
   - A heading cannot hold a break, so Shift+Enter on a heading is Enter. In a fence it writes one newline, as R27.
-  - The line after a hard break belongs to the block above, so R11's newline-first does not apply there.
   - Cells: the `SE` cells.
   - Approved on a condition: the markdown has to stay valid, and its rendering has to read sensibly. So, with a word typed after the break, the file keeps the new line in the same block, and the rendered block draws it on its own line with no backslash. CommonMark reads a backslash at the very end of a block as a backslash, so Shift+Enter with nothing typed after it leaves a file another renderer draws with a backslash. R1 says the page hides it, and `browser/shift-enter.browser.js` checks that it does, with a word typed after the break and without. QA's proposal for a clean form of that case, one other viewers render as the page draws it, is on ticket `acc28bfp`, not approved. In a quote or an item whose paragraph runs over two source lines, Shift+Enter at the end of the first line puts the caret after the next line's `> ` or indent (`SE.q.2`, `SE.li.2`).
 - D29. Where Ctrl+← and Ctrl+→ stop (R70).
@@ -494,11 +480,8 @@ The owner approved D1 to D22 as correct enough to start. A later default is appr
   - Cells: I13 on every cell; `browser/comments.browser.js`.
   - Not approved.
 - D31. Where the caret stays after Delete on an empty line (R40).
-  - The owner's rule: Delete pulls the previous line up, and the page then copes with whatever that does to the markdown below it.
-  - QA's reading, not approved. Delete removes the empty line, so the line under it moves up into its place. The page then changes whatever else the markdown needs, so every block keeps its kind and the page shows the same blocks, one line closer. Delete removes what follows the caret, so the previous line, in the owner's answer, is read as the line under the empty one.
-  - The caret stays at the start of the line that moved up, before any markdown marker on it. Whether that is before `- ` or before `a` is not decided.
-  - Examples: `# Title\n‸\n- a\n` becomes `# Title\n‸- a\n`, the item right under the heading. `- a\n‸\n# Next\n` becomes `- a\n‸# Next\n`. `‸\ntwo\n` becomes `‸two\n`. None of these needs another change, because a list can start under a heading and a heading ends a list.
-  - Where removing the line would change a block: in `- a\n‸\nnext\n`, removing the blank line gives `- a\nnext\n`, which markdown reads as one item, `a next`. The same happens after a quote, and after a table, where the next line is read as another row. The file needs that blank line to keep `next` a paragraph. QA proposes that the page draw such a blank line as R7 draws the one between paragraphs, with no height and no caret stop, so there is no empty line there to delete. Not approved.
+  - Delete removes the newline that ends the empty line and nothing else (R40), so the line under it moves up into its place, and the caret stays at the same offset, the start of that line, before any markdown marker on it.
+  - Examples: `# Title\n‸\n- a\n` becomes `# Title\n‸- a\n`. `- a\n‸\n# Next\n` becomes `- a\n‸# Next\n`. `‸\ntwo\n` becomes `‸two\n`. `- a\n‸\nnext\n` becomes `- a\n‸next\n`, and `next` continues the item: the raw block draws it on the item's next line, and rendered text joins it to `a`.
   - Cells: `DL.bl.*`.
 - D32. Where a triple-click's selection starts and ends (R85).
   - It runs from after the first line's markdown marker (`- `, `1. `, `> `, `# `, a task's `[ ] `) to the end of the block's last line, without its newline.
@@ -514,15 +497,8 @@ The owner approved D1 to D22 as correct enough to start. A later default is appr
   - Composed text joins the run as typed characters do, once it is committed (R93).
   - Each character is still sent to the hub as it is typed, so other sessions see it at once. Only the undo history groups it.
   - Cells: `UR.1`, `UR.g.1` to `UR.g.6`.
-- D34. Backspace and Delete where the markdown has a blank line that the rendered text does not show (R7, R18). This is QA's reading of the owner's rule (R18), not approved.
-  - On the empty line directly under a paragraph, an item, or a quote, after one blank line, Backspace removes the empty line and the blank line. The caret goes to the end of the line above them. It does not matter how the caret got there, or what happened since: `EB.p.5`, `EB.p.6`, and `EB.p.7`. When another block follows the empty line, only the empty line goes, and the blank line above it stays, so the blocks stay apart: `one\n\n‸\ntwo\n` becomes `one‸\n\ntwo\n`. Removing the blank line too would give `one\ntwo`, one paragraph drawn `one two` (`BG.p-bl3`, `BG.rep.1`).
-  - At the start of a paragraph directly under another paragraph, with one blank line between them, Backspace joins the two with no space: the blank line and the newline both go. Delete at the end of the first paragraph does the same. So `he\n\n‸llo` becomes `he‸llo`, and `one\n\n‸two` becomes `one‸two`. The blank line under a list item or a quote has no height either, so QA proposes the same there: `- alpha\n\n‸two` becomes `- alpha‸two`, and `> alpha\n\n‸two` becomes `> alpha‸two` (`BS.pad.3`, `BS.pad.4`).
-    - Why: the person sees two paragraphs, with no space between the end of one and the start of the next, so the join writes none.
-    - It matches R33, the owner's rule that a hard break joins its two lines directly.
-    - Spaces at the end of the first paragraph are not seen, so they go too. Kept, they would turn the newline into a hard break, and `blue` in `red  \n\n‸blue` would be drawn on a line of its own in the same paragraph.
-  - After Enter on an item or a quote line, Backspace removes one marker, as R32 does at that place. Whether a later ordered item is renumbered then is not decided; `EB.ol.2` expects `1. a\n2. ‸\n3. b\n` to give `1. a\n‸\n3. b\n`, which is what the page does.
-  - Cells: `EB.*`, `EF.3`, `EF.4`, `EF.9`, `BS.pad.1` to `BS.pad.4`, `DL.pad.1`, `DL.pad.2`.
-- D35. Delete before a hard break removes its hidden markers too (R42), as Backspace does after one (R33). Hidden markers are not the person's problem. Cells: `DL.hb.1`, `DL.hb.2`.
+- D34. Retired on 2026-12-03 (ticket 9v7mdrgu). Each Backspace and each Delete deletes one character (R18, R31, R42), as in Obsidian. Cells: `EB.*`, `EF.3`, `EF.4`, `EF.9`, `BS.pad.1` to `BS.pad.4`, `DL.pad.1`, `DL.pad.2`, which now check that.
+- D35. Retired on 2026-12-03 (ticket 9v7mdrgu), with D15.
 - D36. Retired. R106 replaces it: a closed tab lets go of its file and its blocks at once.
 - D37. A rename or a move keeps each session's caret at its place in the text (R106, R94). The owner's rule: renaming a file does not touch the caret of anyone who has it open. Tested by `browser/file-life.browser.js`.
 
@@ -615,19 +591,19 @@ Items.
 - `EN.li.5` `‸- alpha\n` Enter → `\n‸- alpha\n` [D3]
 - `EN.li.6` `+ alpha‸\n` Enter → `+ alpha\n+ ‸\n`
 - `EN.li.7` `* alpha‸\n` Enter → `* alpha\n* ‸\n`
-- `EN.li.8` `- alpha\n- ‸\n` Enter → `- alpha\n\n‸\n` · the caret's line has no marker, and no block is an item except `alpha` [U] [D1]
+- `EN.li.8` `- alpha\n- ‸\n` Enter → `- alpha\n‸\n` · the marker goes and nothing else is written, as in Obsidian; the caret's line has no marker [U]
 - `EN.li.9` `- ‸\n` Enter → `‸\n` [U]
-- `EN.li.10` `- alpha\n- ‸\n- gamma\n` Enter → `- alpha\n\n‸\n- gamma\n` [U] [D1]
+- `EN.li.10` `- alpha\n- ‸\n- gamma\n` Enter → `- alpha\n‸\n- gamma\n` [U]
 - `EN.li.11` `- alpha\nbe‸ta\n` Enter → `- alpha\nbe\n- ‸ta\n` · first item `alpha be` [D4]
 - `EN.ol.1` `1. alpha‸\n` Enter → `1. alpha\n2. ‸\n`
 - `EN.ol.2` `3) alpha‸\n` Enter → `3) alpha\n4) ‸\n`
 - `EN.ol.3` `9. alpha‸\n` Enter → `9. alpha\n10. ‸\n`
 - `EN.ol.4` `1. alpha‸\n2. beta\n` Enter → `1. alpha\n2. ‸\n3. beta\n` [D4]
-- `EN.ol.5` `1. alpha\n2. ‸\n` Enter → `1. alpha\n\n‸\n` [U] [D1]
+- `EN.ol.5` `1. alpha\n2. ‸\n` Enter → `1. alpha\n‸\n` [U]
 - `EN.tk.1` `- [ ] alpha‸\n` Enter → `- [ ] alpha\n- [ ] ‸\n` [D19]
 - `EN.tk.2` `- [x] alpha‸\n` Enter → `- [x] alpha\n- [ ] ‸\n` · the new task is unchecked [D19]
 - `EN.tk.3` `- [ ] ‸\n` Enter → `‸\n` [U] [D19]
-- `EN.tk.4` `- [ ] alpha\n- [ ] ‸\n` Enter → `- [ ] alpha\n\n‸\n` [U] [D1] [D19]
+- `EN.tk.4` `- [ ] alpha\n- [ ] ‸\n` Enter → `- [ ] alpha\n‸\n` [U] [D19]
 - `EN.li.12` `- a‸\n# H\n` Enter → `- a\n- ‸\n# H\n`
 - `EN.nl.1` `- a\n  - b‸\n` Enter → `- a\n  - b\n  - ‸\n`
 - `EN.nl.2` `- a\n  - ‸\n` Enter → `- a\n- ‸\n` [U]
@@ -645,7 +621,7 @@ Quotes.
 - `EN.q.1` `> alpha‸\n` Enter → `> alpha\n> ‸\n` · one bar beside both lines [U]
 - `EN.q.2` `> al‸pha\n` Enter → `> al\n> ‸pha\n` [U]
 - `EN.q.3` `> ‸alpha\n` Enter → `> \n> ‸alpha\n` [U] [D3]
-- `EN.q.4` `> alpha\n> ‸\n` Enter → `> alpha\n\n‸\n` · no bar beside the caret's line [U] [D1]
+- `EN.q.4` `> alpha\n> ‸\n` Enter → `> alpha\n‸\n` · no bar beside the caret's line [U]
 - `EN.q.5` `> ‸\n` Enter → `‸\n` [U]
 - `EN.q.6` `> alpha‸\n> beta\n` Enter → `> alpha\n> ‸\n> beta\n` [U]
 - `EN.qc.1` `> alpha\nbe‸ta\n` Enter → `> alpha\nbe\n> ‸ta\n` · bar beside `alpha be` and `ta` [U]
@@ -655,22 +631,22 @@ Quotes.
 Paragraphs.
 
 ```text
-- `EN.p.1` `he‸llo\n` Enter → `he\n\n‸llo\n` · two blocks; the blank line between them is padding, not an empty line on screen (R7) [U]
-- `EN.p.2` `hello‸\n` Enter → `hello\n\n‸\n` [D1]
-- `EN.p.3` `hello‸` Enter → `hello\n\n‸` · the caret is drawn on its own line, directly under `hello`, with no empty line between (R7) [D1] [D2]
+- `EN.p.1` `he‸llo\n` Enter → `he\n‸llo\n` · one paragraph: the raw block draws `he` and `llo` as two lines, and rendered text joins them with a space (R23, R31) [U]
+- `EN.p.2` `hello‸\n` Enter → `hello\n‸\n` [U]
+- `EN.p.3` `hello‸` Enter → `hello\n‸` · the caret is drawn on its own line, directly under `hello` (R3) [U] [D2]
 - `EN.p.4` `‸hello\n` Enter → `\n‸hello\n` [D3]
-- `EN.p.5` `hello‸\n\nworld\n` Enter → `hello\n\n‸\n\nworld\n` [D1]
-- `EN.p.6` `hello‸\n# Title\n` Enter → `hello\n\n‸\n# Title\n` [D1]
-- `EN.sp.1` `alpha‸\nbeta\n` Enter → `alpha\n\n‸beta\n` [U]
+- `EN.p.5` `hello‸\n\nworld\n` Enter → `hello\n‸\n\nworld\n` [U]
+- `EN.p.6` `hello‸\n# Title\n` Enter → `hello\n‸\n# Title\n` [U]
+- `EN.sp.1` `alpha‸\nbeta\n` Enter → `alpha\n‸\nbeta\n` · the caret's empty line separates `alpha` and `beta`, which are now two paragraphs [U]
 - `EN.sp.2` `alpha\n‸beta\n` Enter → `alpha\n\n‸beta\n` [U]
-- `EN.sp.3` `alpha\nbe‸ta\n` Enter → `alpha\nbe\n\n‸ta\n` · first block `alpha be` [U]
-- `EN.hb.1` `red  \nbl‸ue\n` Enter → `red  \nbl\n\n‸ue\n` [U]
+- `EN.sp.3` `alpha\nbe‸ta\n` Enter → `alpha\nbe\n‸ta\n` · one paragraph, `alpha be ta` in rendered text [U]
+- `EN.hb.1` `red  \nbl‸ue\n` Enter → `red  \nbl\n‸ue\n` [U]
 - `EN.bl.1` `one\n\n‸\n\ntwo\n` Enter → `one\n\n\n‸\n\ntwo\n`
-- `EN.ii.1` `see ![box](box.svg)‸ here\n` Enter → `see ![box](box.svg)\n\n‸ here\n` [U]
-- `EN.cm.1` `See {c1}th‸is{/c1} now.` + CM, Enter → `See {c1}th\n\n‸is{/c1} now.` + CM · the highlight covers `th` and `is` [U]
-- `EN.mk.1` `a **bo‸ld** b\n` Enter → `a **bo\n\n‸ld** b\n` · neither line pairs its `**`, so both show them [U]
-- `EN.lk.1` `a [te‸xt](https://x.test/p) b\n` Enter → `a [te\n\n‸xt](https://x.test/p) b\n` · neither line holds a link [U]
-- `EN.sel.1` `al«pha be‸ta\n` Enter → `al\n\n‸ta\n` [D4]
+- `EN.ii.1` `see ![box](box.svg)‸ here\n` Enter → `see ![box](box.svg)\n‸ here\n` [U]
+- `EN.cm.1` `See {c1}th‸is{/c1} now.` + CM, Enter → `See {c1}th\n‸is{/c1} now.` + CM · the highlight covers `th` and `is` [U]
+- `EN.mk.1` `a **bo‸ld** b\n` Enter → `a **bo\n‸ld** b\n` [U]
+- `EN.lk.1` `a [te‸xt](https://x.test/p) b\n` Enter → `a [te\n‸xt](https://x.test/p) b\n` [U]
+- `EN.sel.1` `al«pha be‸ta\n` Enter → `al\n‸ta\n` [D4]
 - `EN.sel.2` `- al«ph‸a\n` Enter → `- al\n- ‸a\n` [D4]
 ```
 
@@ -679,18 +655,18 @@ Headings, rules, fences, tables, images.
 ```text
 - `EN.h.1` `# Ti‸tle\n` Enter → `# Ti\n‸tle\n` · heading `Ti`, then the paragraph `tle`
 - `EN.h.2` `# Title‸\n` Enter → `# Title\n‸\n`
-- `EN.h.3` `# Title‸\nmore\n` Enter → `# Title\n‸\n\nmore\n` [D1]
+- `EN.h.3` `# Title‸\nmore\n` Enter → `# Title\n‸\nmore\n` [U]
 - `EN.h.4` `# ‸Title\n` Enter → `\n# ‸Title\n` [D3]
 - `EN.h.5` `# H‸\n- a\n` Enter → `# H\n‸\n- a\n` · no blank line, because neither a heading nor an item joins the caret's line
 - `EN.hr.1` `---‸\n` Enter → `---\n‸\n`
 - `EN.hr.2` `‸---\n` Enter → `\n‸---\n` [D3]
-- `EN.hr.3` `---‸\ntwo\n` Enter → `---\n‸\n\ntwo\n` [D1]
+- `EN.hr.3` `---‸\ntwo\n` Enter → `---\n‸\ntwo\n` [U]
 - `EN.fc.1` "```js\nlet ‸x\n```\n" Enter → "```js\nlet \n‸x\n```\n"
 - `EN.fc.2` "```js\nlet x‸\n```\n" Enter → "```js\nlet x\n‸\n```\n"
 - `EN.fc.3` "```md\n- it‸em\n```\n" Enter → "```md\n- it\n‸em\n```\n" · no marker inside a fence [D4]
 - `EN.fc.4` "```js‸\nlet x\n```\n" Enter → "```js\n‸\nlet x\n```\n"
 - `EN.fc.5` "```js\nlet x\n```‸\n" Enter → "```js\nlet x\n```\n‸\n"
-- `EN.fc.6` "```js\nlet x\n```‸\ntwo\n" Enter → "```js\nlet x\n```\n‸\n\ntwo\n" [D1]
+- `EN.fc.6` "```js\nlet x\n```‸\ntwo\n" Enter → "```js\nlet x\n```\n‸\ntwo\n" [U]
 - `EN.fu.1` "```js\nlet x‸" Enter → "```js\nlet x\n‸" · the caret's line is fence body [D2]
 - `EN.mm.1` "x\n\n```mermaid\ngraph TD‸\nA-->B\n```\n" Enter → "x\n\n```mermaid\ngraph TD\n‸\nA-->B\n```\n" · route `click diagram`, then the boundary
 - `EN.tb.1` `x\n\n| a |\n| --- |\n| ‸1 |\n` →, →, →, Enter → `x\n\n| a |\n| --- |\n| 1 |\n‸\n` · the caret's line is under the table, which closes once the caret leaves it · route `click cell 1` [D4] [D14]
@@ -714,61 +690,61 @@ Headings, rules, fences, tables, images.
 Each cell starts from the state a person leaves after typing, then backs out.
 
 ```text
-- `EB.p.1` `hello‸\n` Enter, Backspace → `hello‸\n` · Backspace on the empty line under a paragraph removes it and the blank line [U] [D34]
-- `EB.p.2` `hello‸\n` Enter, Backspace, Backspace → `hell‸\n` · the second Backspace is an ordinary one [U] [D34]
-- `EB.p.3` `he‸llo\n` Enter, Backspace → `he‸llo\n` · at the start of the second paragraph, Backspace joins the two with no space, as `BS.pad.1` does [U] [D34]
-- `EB.p.4` `he‸llo\n` Enter, Backspace, Backspace → `h‸llo\n` [U] [D34]
-- `EB.p.5` `hello‸\n` Enter, ↑, ↓, Backspace → `hello‸\n` · away and back to the same empty line, Backspace acts the same [U] [D34]
-- `EB.p.6` `hello‸\n` Enter, x, Backspace, Backspace → `hello‸\n` · a letter typed and removed in between changes nothing [U] [D34]
-- `EB.p.7` `one\n\n‸\n` Backspace → `one‸\n` · the place counts, not how it was made [U] [D34]
-- `EB.li.1` `- alpha‸\n` Enter, Backspace → `- alpha\n‸\n` · Backspace removes the new item's marker, as R32 does at that place; it does not take back the Enter [U] [D5] [D34]
-- `EB.li.2` `- alpha‸\n` Enter, Backspace, Backspace → `- alpha‸\n` · the second Backspace removes the empty line (R30) [U] [D5] [D34]
-- `EB.ol.1` `1. alpha‸\n` Enter, Backspace → `1. alpha\n‸\n` · the new item's marker goes (R32) [U] [D5] [D34]
-- `EB.ol.2` `1. a‸\n2. b\n` Enter, Backspace → `1. a\n‸\n3. b\n` · the new item's marker goes (R32); whether `b` is renumbered then is not decided, and this is today's result [U] [D5] [D34]
-- `EB.nl.1` `- a\n  - b‸\n` Enter, Backspace → `- a\n  - b\n- ‸\n` · the new nested item is outdented one level, as R32 does at that place [U] [D5] [D34]
-- `EB.q.1` `> alpha‸\n` Enter, Backspace → `> alpha\n‸\n` · the new line's `> ` goes (R32) [U] [D5] [D34]
-- `EB.ql.1` `> - alpha‸\n` Enter, Backspace → `> - alpha\n> ‸\n` · the new quoted item's list marker goes, leaving `> ` (R32) [U] [D5] [D34]
+- `EB.p.1` `hello‸\n` Enter, Backspace → `hello‸\n` · Enter wrote one newline, and one Backspace takes it back, as in Obsidian [U]
+- `EB.p.2` `hello‸\n` Enter, Enter, Backspace → `hello\n‸\n` · the Backspace takes back the second newline, and the caret is drawn on the empty line directly under `hello` [U]
+- `EB.p.3` `he‸llo\n` Enter, Backspace → `he‸llo\n` [U]
+- `EB.p.4` `he‸llo\n` Enter, Enter, Backspace → `he\n‸llo\n` · one newline goes; `he` and `llo` are one paragraph, drawn on two lines in the raw block [U]
+- `EB.p.5` `hello‸\n` Enter, ↑, ↓, Backspace → `hello‸\n` · ↑ goes to `hello` and ↓ comes back to the caret's line; Backspace acts as in `EB.p.1` [U]
+- `EB.p.6` `hello‸\n` Enter, x, Backspace, Backspace → `hello‸\n` · a letter typed and removed in between changes nothing, and the second Backspace acts as in `EB.p.1` [U]
+- `EB.p.7` `one\n\n‸\n` Backspace → `one\n‸\n` · the place counts, not how it was made [U]
+- `EB.li.1` `- alpha‸\n` Enter, Backspace → `- alpha\n‸\n` · Backspace removes the new item's marker, as R32 does at that place; it does not take back the Enter [U] [D5]
+- `EB.li.2` `- alpha‸\n` Enter, Backspace, Backspace → `- alpha‸\n` · the second Backspace removes the empty line (R30) [U] [D5]
+- `EB.ol.1` `1. alpha‸\n` Enter, Backspace → `1. alpha\n‸\n` · the new item's marker goes (R32) [U] [D5]
+- `EB.ol.2` `1. a‸\n2. b\n` Enter, Backspace → `1. a\n‸\n3. b\n` · the new item's marker goes (R32); whether `b` is renumbered then is not decided, and this is today's result [U] [D5]
+- `EB.nl.1` `- a\n  - b‸\n` Enter, Backspace → `- a\n  - b\n- ‸\n` · the new nested item is outdented one level, as R32 does at that place [U] [D5]
+- `EB.q.1` `> alpha‸\n` Enter, Backspace → `> alpha\n‸\n` · the new line's `> ` goes (R32) [U] [D5]
+- `EB.ql.1` `> - alpha‸\n` Enter, Backspace → `> - alpha\n> ‸\n` · the new quoted item's list marker goes, leaving `> ` (R32) [U] [D5]
 - `EB.h.1` `# Title‸\n` Enter, Backspace → `# Title‸\n`
 - `EB.hr.1` `---‸\n` Enter, Backspace → `---‸\n`
 - `EB.fc.1` "```js\nlet x‸\n```\n" Enter, Backspace → "```js\nlet x‸\n```\n"
 - `EB.tb.1` `x\n\n| a |\n| --- |\n| ‸1 |\n` →, →, →, Enter, Backspace → `x\n\n| a |\n| --- |\n| 1 |‸\n` · route `click cell 1` [D14]
 - `EB.bl.1` `one\n\n‸\n\ntwo\n` Enter, Backspace → `one\n\n‸\n\ntwo\n`
-- `EB.mk.1` `a **bold**‸\n` Enter, Backspace → `a **bold**‸\n` [U] [D34]
-- `EB.hb.1` `red  \nblue‸\n` Enter, Backspace → `red  \nblue‸\n` [U] [D34]
-- `EB.qc.1` `> alpha\nbeta‸\n` Enter, Backspace → `> alpha\nbeta‸\n` [U] [D34]
-- `EB.sp.1` `alpha\nbeta‸\n` Enter, Backspace → `alpha\nbeta‸\n` [U] [D34]
+- `EB.mk.1` `a **bold**‸\n` Enter, Backspace → `a **bold**‸\n` [U]
+- `EB.hb.1` `red  \nblue‸\n` Enter, Backspace → `red  \nblue‸\n` [U]
+- `EB.qc.1` `> alpha\nbeta‸\n` Enter, Backspace → `> alpha\nbeta\n‸\n` · Enter continues the quote with `> `, and Backspace removes that marker (R21, R32) [U]
+- `EB.sp.1` `alpha\nbeta‸\n` Enter, Backspace → `alpha\nbeta‸\n` [U]
 ```
 
 ### EF: end of file (R3, R30, R73, R83)
 The leading suspect for the empty-line Backspace bug lives here. Each cell checks I3 with extra care: the caret must be drawn on the line that owns its offset, never left where the browser last had it.
 
 ```text
-- `EF.1` `hello\n‸` x → `hello\n\nx‸` · route `click below` · drawn on the line under `hello` before the key; `x` starts its own paragraph there, where the caret was (R11, R99) [D2]
-- `EF.2` `hello‸` Enter → `hello\n\n‸` [D1] [D2]
-- `EF.3` `hello‸` Enter, Backspace → `hello‸` · Backspace on the empty line under a paragraph removes it and the blank line [U] [D2] [D34]
-- `EF.4` `hello‸` Enter, Backspace, Backspace → `hell‸` [U] [D2] [D34]
+- `EF.1` `hello\n‸` x → `hello\nx‸` · route `click below` · drawn directly under `hello` before the key, and `x` is drawn there: it continues the paragraph (R11, R99) [D2]
+- `EF.2` `hello‸` Enter → `hello\n‸` [U] [D2]
+- `EF.3` `hello‸` Enter, Backspace → `hello‸` [U] [D2]
+- `EF.4` `hello‸` Enter, Enter, Backspace → `hello\n‸` · drawn on the empty line directly under `hello` [U] [D2]
 - `EF.5` `hello\n‸` Backspace → `hello‸` · route `click below` [D2]
 - `EF.6` `hello\n‸` ← → `hello‸\n` · route `click below` [D2]
 - `EF.7` `hello‸\n` ↓ → `hello\n‸` · drawn on the empty line under `hello` [D2]
-- `EF.8` `- a‸` Enter, Enter → `- a\n\n‸` [U] [D1] [D2]
-- `EF.9` `- a‸` Enter, Enter, Backspace → `- a‸` · the second Enter leaves the list on an empty line under a blank line, and Backspace there removes that line and the blank line [U] [D2] [D34]
-- `EF.10` `> a‸` Enter, Enter → `> a\n\n‸` [U] [D1] [D2]
+- `EF.8` `- a‸` Enter, Enter → `- a\n‸` · the second Enter removes the marker the first wrote, and nothing else (R22) [U] [D2]
+- `EF.9` `- a‸` Enter, Enter, Backspace → `- a‸` [U] [D2]
+- `EF.10` `> a‸` Enter, Enter → `> a\n‸` [U] [D2]
 - `EF.11` `# T‸` Enter, Backspace → `# T‸` [D2]
-- `EF.12` `hello\n\n‸` Backspace → `hello‸` · route `click below` · the same place and bytes as after Enter in `EF.3`, so the same result (R18) [D2] [D34]
+- `EF.12` `hello\n\n‸` Backspace → `hello\n‸` · route `click below` · the same place and bytes as after Enter in `EF.3`, so the same result (R18) [D2]
 - `EF.13` "```js\nlet x‸" Enter, Backspace → "```js\nlet x‸" [D2]
 - `EF.14` `‸` Enter, Backspace → `‸` · the empty file · route `click below` [D2]
 - `EF.15` `al‸pha\n\n` Ctrl+End, Backspace → `alpha‸\n` · Ctrl+End lands on the drawn empty line [D11]
-- `EF.16` `hello\n\n‸` Backspace, Backspace → `hell‸` · route `click below` · the first Backspace gives `hello‸`, as in `EF.12`, and the second takes `o` [D2] [D34]
+- `EF.16` `hello\n\n‸` Backspace, Backspace → `hello‸` · route `click below` · the first Backspace gives `hello\n‸`, as in `EF.12`, and the second takes that newline [D2]
 ```
 
 ### BS: Backspace (R30–R37)
 ```text
 - `BS.p.1` `al‸pha\n` Backspace → `a‸pha\n`
 - `BS.p.2` `‸alpha\n` Backspace → same
-- `BS.p.3` `one\n\n‸two\n` Backspace → `one‸two\n` · the paragraphs join with no space, as `BS.pad.1` does [D34]
+- `BS.p.3` `one\n\n‸two\n` Backspace → `one\n‸two\n` · one newline goes: one paragraph, drawn on two lines in the raw block [U]
 - `BS.sp.1` `alpha\n‸beta\n` Backspace → `alpha‸beta\n` · one word `alphabeta`
-- `BS.hb.1` `red  \n‸blue\n` Backspace → `red‸blue\n` · the hard break and its spaces go [U]
-- `BS.hb.2` "red\\\n‸blue\n" Backspace → "red‸blue\n" · the hard break and its backslash go [U]
+- `BS.hb.1` `red  \n‸blue\n` Backspace → `red  ‸blue\n` · only the newline goes; the two spaces stay, drawn before the caret [U]
+- `BS.hb.2` "red\\\n‸blue\n" Backspace → "red\\‸blue\n" · only the newline goes; the backslash stays, drawn before the caret [U]
 - `BS.h.1` `# ‸Title\n` Backspace → `#‸Title\n` · prose `#Title`
 - `BS.h.2` `one\n‸# Title\n` Backspace → `one‸# Title\n` · prose `one# Title`
 - `BS.h.3` `###### ‸Title\n` Backspace → `######‸Title\n` · prose
@@ -807,10 +783,10 @@ The leading suspect for the empty-line Backspace bug lives here. Each cell check
 - `BS.cm.2` `See {c1}‸this{/c1} now.` + CM, Backspace → `See{c1}‸this{/c1} now.` + CM [D6]
 - `BS.cm.3` `See {c1}this{/c1} ‸now.` + CM, Backspace → `See {c1}this{/c1}‸now.` + CM
 - `BS.cm.4` `See {c1}this{/c1}‸ now.` + CM, Backspace → `See {c1}thi{/c1}‸ now.` + CM [D6]
-- `BS.pad.1` `one\n\n‸two\n` Backspace → `one‸two\n` · the paragraphs join with no space, as `EB.p.3` does at the same place (R18) [U] [D34]
-- `BS.pad.2` `red  \n\n‸blue\n` Backspace → `red‸blue\n` · the unseen spaces at the end of the first paragraph go too, so no hard break is made [D34]
-- `BS.pad.3` `- alpha\n\n‸two\n` Backspace → `- alpha‸two\n` · the paragraph joins the item with no space, as `BS.pad.1` joins two paragraphs [D34]
-- `BS.pad.4` `> alpha\n\n‸two\n` Backspace → `> alpha‸two\n` · the paragraph joins the quote with no space, as `BS.pad.1` joins two paragraphs [D34]
+- `BS.pad.1` `one\n\n‸two\n` Backspace → `one\n‸two\n` · as `EB.p.3` at the same place (R18) [U]
+- `BS.pad.2` `red  \n\n‸blue\n` Backspace → `red  \n‸blue\n` · the spaces are drawn and stay, so `blue` now follows a hard break [U]
+- `BS.pad.3` `- alpha\n\n‸two\n` Backspace → `- alpha\n‸two\n` · `two` continues the item [U]
+- `BS.pad.4` `> alpha\n\n‸two\n` Backspace → `> alpha\n‸two\n` · `two` continues the quote [U]
 - `BS.mk.1` `a **bold**‸ b\n` Backspace → `a **bold*‸ b\n` · the unpaired marks are drawn
 - `BS.mk.2` `a **‸bold** b\n` Backspace → `a *‸bold** b\n`
 - `BS.st.1` `a ~~gone~~‸ b\n` Backspace → `a ~~gone~‸ b\n`
@@ -822,18 +798,18 @@ The leading suspect for the empty-line Backspace bug lives here. Each cell check
 ```
 
 ### BG: Backspace on an empty line (R30)
-This is the grid behind the reported bug. Every cell is decided by R30 `[U]`. The routes each cell runs are listed under Routes, and the expectation is the same for every route. Unless the cell's note says otherwise, the caret is drawn at the end of the line above, on that line's box, and the empty line is gone from the drawn page. The `BG.rep.1` cell runs in the burst pass P4, where its three Backspaces arrive faster than the hub replies.
+This is the grid behind the reported bug. Every cell is decided by R30 `[U]`. The routes each cell runs are listed under Routes, and the expectation is the same for every route. Unless the cell's note says otherwise, the caret is drawn at the end of the line above, on that line's box, and the empty line is gone from the drawn page. A cell whose caret ends on a blank line says so, and there the blank line is drawn as an empty line (R7). The `BG.rep.1` cell runs in the burst pass P4, where its three Backspaces arrive faster than the hub replies.
 
 Line above varies; the line below is `two`.
 
 ```text
 - `BG.h-p` `# Title\n‸\ntwo\n` Backspace → `# Title‸\ntwo\n` · raw heading, drawn after `Title`; `two` stays a paragraph
 - `BG.h6-p` `###### Title\n‸\ntwo\n` Backspace → `###### Title‸\ntwo\n`
-- `BG.hr-p` `---\n\n‸two\n` ↑ → `---‸\n\ntwo\n` · ↑ skips the blank under the rule and lands at the end of that line · route `click`
-- `BG.fc-p` "```js\nlet x\n```\n\n‸two\n" ↑ → "```js\nlet x\n```‸\n\ntwo\n" · ↑ skips the blank under the fence and lands at the end of its closing line · route `click`
-- `BG.mm-p` "```mermaid\nA-->B\n```\n\n‸two\n" ↑ → "```mermaid\nA-->B\n```‸\n\ntwo\n" · ↑ skips the blank under the diagram and lands at the end of its closing line · route `click` [D14]
-- `BG.im-p` `![box](box.svg)\n\n‸two\n` ↑ → `![box](box.svg)‸\n\ntwo\n` · ↑ skips the blank under the image and lands at the end of the image line · route `click` [D21]
-- `BG.bl-p` `one\n\n‸\ntwo\n` Backspace → `one‸\n\ntwo\n` · the second blank line goes, and the caret goes past the gap to the end of `one` (R7, R30); that a second blank line in a row is an empty line the caret can stop on is QA's proposal, not approved
+- `BG.hr-p` `---\n\n‸two\n` ↑ → `---\n‸\ntwo\n` · ↑ stops on the blank line under the rule, drawn as an empty line (R7) · route `click` [U]
+- `BG.fc-p` "```js\nlet x\n```\n\n‸two\n" ↑ → "```js\nlet x\n```\n‸\ntwo\n" · ↑ stops on the blank line under the fence (R7) · route `click` [U]
+- `BG.mm-p` "```mermaid\nA-->B\n```\n\n‸two\n" ↑ → "```mermaid\nA-->B\n```\n‸\ntwo\n" · ↑ stops on the blank line under the diagram (R7) · route `click` [U] [D14]
+- `BG.im-p` `![box](box.svg)\n\n‸two\n` ↑ → `![box](box.svg)\n‸\ntwo\n` · ↑ stops on the blank line under the image (R7) · route `click` [U] [D21]
+- `BG.bl-p` `one\n\n‸\ntwo\n` Backspace → `one\n‸\ntwo\n` · one newline goes, and the caret is on the blank line under `one`, drawn as an empty line (R7, R30) [U]
 - `BG.bof-p` `‸\ntwo\n` Backspace → same
 ```
 
@@ -850,11 +826,11 @@ The line above is `one`, or ends with `one`; the line below varies.
 - `BG.p-tb` `one\n‸\n| a |\n| --- |\n| 1 |\n` Backspace → `one‸\n| a |\n| --- |\n| 1 |\n` · the table stays a table
 - `BG.p-im` `one\n‸\n![box](box.svg)\n` Backspace → `one‸\n![box](box.svg)\n` · the image stays its own block [D21]
 - `BG.p-bl` `one\n‸\n\ntwo\n` Backspace → `one‸\n\ntwo\n`
-- `BG.p-bl2` `one\n\n‸\n\ntwo\n` Backspace → `one‸\n\ntwo\n` · the empty line goes, the caret goes to the end of `one`, and the paragraphs stay apart [D34]
-- `BG.p-bl3` `one\n\n‸\ntwo\n` Backspace → `one‸\n\ntwo\n` · the empty line between two paragraphs goes, and they stay two paragraphs; removing the blank line too would join them [D34]
+- `BG.p-bl2` `one\n\n‸\n\ntwo\n` Backspace → `one\n‸\n\ntwo\n` · one newline goes, and the caret is on the empty line directly under `one` [U]
+- `BG.p-bl3` `one\n\n‸\ntwo\n` Backspace → `one\n‸\ntwo\n` · the paragraphs stay apart, and the caret is on the blank line between them (R7) [U]
 - `BG.p-end` `one\n‸\n` Backspace → `one‸\n`
 - `BG.p-eof` `one\n‸` Backspace → `one‸` · the empty line after the final newline [D2]
-- `BG.p-eof2` `one\n\n‸` Backspace → `one‸` · the same place and bytes as after Enter at the end of `one`, so the same result as `EF.3` (R18) [D2] [D34]
+- `BG.p-eof2` `one\n\n‸` Backspace → `one\n‸` · the same place and bytes as after Enter at the end of `one`, so the same result as `EF.3` (R18) [D2]
 ```
 
 Same construct above and below.
@@ -865,40 +841,40 @@ Same construct above and below.
 - `BG.nl-nl` `- a\n  - b\n‸\n  - c\n` Backspace → `- a\n  - b‸\n  - c\n`
 - `BG.q-q` `> a\n‸\n> b\n` Backspace → `> a‸\n> b\n` · two quote lines under one bar
 - `BG.h-h` `# A\n‸\n# B\n` Backspace → `# A‸\n# B\n`
-- `BG.fc-fc` "```\na\n```\n\n‸```\nb\n```\n" ↑ → "```\na\n```‸\n\n```\nb\n```\n" · ↑ skips the blank between the fences and lands at the end of the first fence's closing line · route `click`
-- `BG.tb-tb` `| a |\n| --- |\n| 1 |\n\n‸| b |\n| --- |\n| 2 |\n` ↑ → `| a |\n| --- |\n| 1 |‸\n\n| b |\n| --- |\n| 2 |\n` · ↑ skips the blank between the tables and lands at the end of `| 1 |` · route `click`
+- `BG.fc-fc` "```\na\n```\n\n‸```\nb\n```\n" ↑ → "```\na\n```\n‸\n```\nb\n```\n" · ↑ stops on the blank line between the fences (R7) · route `click` [U]
+- `BG.tb-tb` `| a |\n| --- |\n| 1 |\n\n‸| b |\n| --- |\n| 2 |\n` ↑ → `| a |\n| --- |\n| 1 |\n‸\n| b |\n| --- |\n| 2 |\n` · ↑ stops on the blank line between the tables (R7) · route `click` [U]
 - `BG.fb-fb` "```\na\n‸\nb\n```\n" Backspace → "```\na‸\nb\n```\n" · an empty line inside a fence body
 ```
 
-Lines drawn empty that are not (D16).
+Lines of only spaces or a tab, drawn with their characters in the raw block (R1, R30).
 
 ```text
-- `BG.ws.1` `one\n\n‸ \n\ntwo\n` Backspace → `one\n‸\n\ntwo\n` · a line holding one space has one caret position, at its start; drawn on the first empty line [D16] [D17]
-- `BG.ws.2` `one\n\n‸\t\n\ntwo\n` Backspace → `one\n‸\n\ntwo\n` · the same for a tab [D16] [D17]
-- `BG.ws.3` `a  \n‸  \nb\n` Backspace → `a‸  \nb\n` · the line of spaces has one caret position, at its start; one block, `b` on its second visual line [D16] [D17]
-- `BG.ws.4` `one\n\n‸  \n\ntwo\n` Backspace → `one\n‸\n\ntwo\n` · two spaces; the line still has one caret position, at its start [D16] [D17]
-- `BG.rep.1` `one\n\n\n‸\ntwo\n` Backspace, Backspace → `one‸\n\ntwo\n` · the empty lines go one at a time, and the paragraphs stay apart [D34]
+- `BG.ws.1` `one\n\n‸ \n\ntwo\n` Backspace → `one\n‸ \n\ntwo\n` · the line's newline goes, and its space stays, drawn after the caret (R1, R30) [U]
+- `BG.ws.2` `one\n\n‸\t\n\ntwo\n` Backspace → `one\n‸\t\n\ntwo\n` · the same for a tab [U]
+- `BG.ws.3` `a  \n‸  \nb\n` Backspace → `a  ‸  \nb\n` · the newline goes, and all four spaces stay, drawn · routes `click`, `up` and `emptied`: ↓ from the end of `a  ` keeps that column, past both spaces (R73) [U]
+- `BG.ws.4` `one\n\n‸  \n\ntwo\n` Backspace → `one\n‸  \n\ntwo\n` · two spaces, both drawn after the caret [U]
+- `BG.rep.1` `one\n\n\n‸\ntwo\n` Backspace, Backspace → `one\n‸\ntwo\n` · each press removes one newline, and the paragraphs stay apart [U]
 ```
 
 Files with `\r\n` (D18).
 
 ```text
-- `CR.1b` "one\r\n\r\n‸two\r\n" Backspace → "one‸two\r\n" · no lone `\r`; the paragraphs join with no space, as `BS.pad.1` does [D18] [D34] (R7)
-- `CR.2` "one‸\r\ntwo\r\n" Enter → "one\r\n\r\n‸two\r\n" [U] [D18]
-- `CR.3` "‸one\r\n\r\ntwo\r\n" End → "one‸\r\n\r\ntwo\r\n" · three blocks: `one`, an empty line, and `two`; End stops before the `\r` [D17] [D18]
+- `CR.1b` "one\r\n\r\n‸two\r\n" Backspace → "one\r\n‸two\r\n" · no lone `\r`; one newline goes, as `BS.pad.1` does [D18] [U]
+- `CR.2` "one‸\r\ntwo\r\n" Enter → "one\r\n‸\r\ntwo\r\n" [U] [D18]
+- `CR.3` "‸one\r\n\r\ntwo\r\n" End → "one‸\r\n\r\ntwo\r\n" · three blocks: `one`, an empty line, and `two`; End stops before the `\r`, which is part of the newline [D18]
 - `CR.4` "one\r\n\r\n‸\r\n\r\ntwo\r\n" x → "one\r\n\r\nx‸\r\n\r\ntwo\r\n" · `x` is its own block [D18]
 - `CR.5` "one‸\r\ntwo\r\n" Delete → "one‸two\r\n" · Delete takes the pair, and no lone `\n` is left in a `\r\n` file [D18]
-- `CR.6` "one‸\r\n\r\ntwo\r\n" Delete → "one‸two\r\n" · the paragraphs join with no space, as `DL.pad.1` does [D18] [D34]
+- `CR.6` "one‸\r\n\r\ntwo\r\n" Delete → "one‸\r\ntwo\r\n" · one newline goes, as `DL.pad.1` does [D18] [U]
 ```
 
 ### DL: Delete (R40, R41)
 ```text
 - `DL.p.1` `al‸pha\n` Delete → `al‸ha\n`
 - `DL.p.2` `alpha‸` Delete → same
-- `DL.p.3` `one‸\n\ntwo\n` Delete → `one‸two\n` · the paragraphs join with no space, as `DL.pad.1` does [D34]
+- `DL.p.3` `one‸\n\ntwo\n` Delete → `one‸\ntwo\n` · one newline goes, as `DL.pad.1` does [U]
 - `DL.sp.1` `alpha‸\nbeta\n` Delete → `alpha‸beta\n`
-- `DL.hb.1` `red‸  \nblue\n` Delete → `red‸blue\n` · one line `redblue` · route `click red¦` [D15] [D35]
-- `DL.hb.2` "red‸\\\nblue\n" Delete → "red‸blue\n" [D15] [D35]
+- `DL.hb.1` `red‸  \nblue\n` Delete → `red‸ \nblue\n` · one space goes; with one space left the newline is a soft one · route `click red¦` [U]
+- `DL.hb.2` "red‸\\\nblue\n" Delete → "red‸\nblue\n" · the backslash goes [U]
 - `DL.qc.1` `> alpha‸\nbeta\n` Delete → `> alpha‸beta\n`
 - `DL.hr.1` `---‸\ntwo\n` Delete → `---‸two\n` · prose `---two`
 - `DL.mm.1` "one‸\n```mermaid\nA-->B\n```\n" Delete → "one‸```mermaid\nA-->B\n```\n" · no diagram; the opener is prose
@@ -917,8 +893,8 @@ Files with `\r\n` (D18).
 - `DL.tb.1` `x\n\n| a |\n| --- |\n| ‸1 |\n` Delete → `x\n\n| a |\n| --- |\n| ‸ |\n` · route `click cell 1`
 - `DL.cm.1` `See‸ {c1}this{/c1} now.` + CM, Delete → `See‸{c1}this{/c1} now.` + CM
 - `DL.cm.2` `See {c1}this‸{/c1} now.` + CM, Delete → `See {c1}this‸{/c1}now.` + CM [D6]
-- `DL.pad.1` `one‸\n\ntwo\n` Delete → `one‸two\n` · the paragraphs join with no space, as Backspace does from the other side (R18) [U] [D34]
-- `DL.pad.2` `red‸  \n\nblue\n` Delete → `red‸blue\n` · the unseen spaces go too · route `click red¦` [D34]
+- `DL.pad.1` `one‸\n\ntwo\n` Delete → `one‸\ntwo\n` · one newline goes, as Backspace does from the other side (R18) [U]
+- `DL.pad.2` `red‸  \n\nblue\n` Delete → `red‸ \n\nblue\n` · the spaces are drawn, and Delete takes one · route `click red¦` [U]
 - `DL.sel.1` `ab«cde‸f\n` Delete → `ab‸f\n` · route `drag`
 - `DL.eof.1` `one‸\n` Delete → `one‸` · the final newline goes
 - `EF.17` `one\n‸` Delete → same · route `click below` [D2]
@@ -994,8 +970,8 @@ Files with `\r\n` (D18).
 - `MV.tb.3` `x‸\n| a |\n| --- |\n| 1 |\n` ↓ → `x\n‸| a |\n| --- |\n| 1 |\n` · the table opens as source
 - `MV.mm.1` "tw‸o\n```mermaid\nA-->B\n```\ntwo\n" ↓ → "two\n```mermaid\nA-->B\n```\ntw‸o\n" · the diagram stays drawn; both lines read `two`, so the same x is the same column
 - `MV.mm.2` "x‸\n```mermaid\nA-->B\n```\ntwo\n" → → "x\n‸```mermaid\nA-->B\n```\ntwo\n" · the diagram opens as source
-- `MV.av.1` `al‸pha\n\nalpha\n` ↓ → `alpha\n\nal‸pha\n` · one ↓ goes past the gap to the next paragraph, with the goal x (R7) [D10]
-- `MV.av.2` `alpha\n\nal‸pha\n` ↑ → `al‸pha\n\nalpha\n` · one ↑ goes past the gap (R7) [D10]
+- `MV.av.1` `al‸pha\n\nalpha\n` ↓ → `alpha\n‸\nalpha\n` · ↓ stops on the blank line between the paragraphs (R7) [D10] [U]
+- `MV.av.2` `alpha\n\nal‸pha\n` ↑ → `alpha\n‸\nalpha\n` · ↑ stops on the blank line (R7) [D10] [U]
 - `MV.av.3` `- alpha\n\n- be‸ta\n` ↑, ↑ → on `- alpha` [D10]
 - `MV.av.4` `al‸pha\n` ↑ → `‸alpha\n` [D10]
 - `MV.av.5` `alpha‸\n` ↓ → `alpha\n‸` · drawn on the empty line under `alpha` [D2] [D10]
@@ -1007,7 +983,7 @@ Files with `\r\n` (D18).
 - `MV.av.11` "```\na‸bcdef\nab\nabcdef\n```\n" ↓, →, ↓ → "```\nabcdef\nab\nab‸cdef\n```\n" · so does a horizontal move [D10]
 - `MV.sh.1` `‸hello fox\n` Shift+→, Shift+→ → `«he‸llo fox\n`
 - `MV.sh.2` `‸hello fox\n` Shift+→, Shift+→, → → `hel‸lo fox\n`
-- `MV.sh.3` `‸hello fox\n\nnext\n` Shift+↓ → `«hello fox\n\n‸next\n` · the selection reaches the next paragraph, past the gap (R7)
+- `MV.sh.3` `‸hello fox\n\nnext\n` Shift+↓ → `«hello fox\n‸\nnext\n` · the selection reaches the blank line, the next line down (R7) [U]
 - `MV.sh.4` `‸hello fox\n` Ctrl+→ → `hello ‸fox\n` · the start of the next word [U] [D29]
 - `MV.cw.1` `hello fox‸\n` Ctrl+← → `hello ‸fox\n` [U] [D29]
 - `MV.cw.2` `hello‸ fox\n` Ctrl+→ → `hello ‸fox\n` · over the space to the next word [U] [D29]
@@ -1016,28 +992,28 @@ Files with `\r\n` (D18).
 - `MV.cw.5` `hello ‸fox\n` Ctrl+→ → `hello fox‸\n` · no word after, so the end of the last word [U] [D29]
 - `MV.cw.6` `‸don't stop\n` Ctrl+→ → `don't ‸stop\n` · the apostrophe is part of the word [U] [D29]
 - `MV.cw.7` `x **bold** ‸y\n` Ctrl+← → `x ‸**bold** y\n` · drawn before `bold` [U] [D29]
-- `MV.pad.1` `one\n\n‸two\n` ← → `one‸\n\ntwo\n` · from the start of a paragraph, ← goes to the end of the paragraph above, past the space [U] (R7)
-- `MV.pad.2` `one‸\n\ntwo\n` → → `one\n\n‸two\n` · the caret goes past the space to the start of the next paragraph [U] (R7)
-- `MV.pad.3` `‸one\n\ntwo\n` ↓ → `one\n\n‸two\n` · ↓ goes from line to line, past the space [U] (R7)
-- `MV.pad.4` `one\n\ntwo‸\n` ↑ → `one‸\n\ntwo\n` · ↑ goes from line to line, past the space [U] (R7)
+- `MV.pad.1` `one\n\n‸two\n` ← → `one\n‸\ntwo\n` · ← stops on the blank line between the paragraphs, drawn as an empty line [U] (R7)
+- `MV.pad.2` `one‸\n\ntwo\n` → → `one\n‸\ntwo\n` · → stops on the blank line [U] (R7)
+- `MV.pad.3` `‸one\n\ntwo\n` ↓ → `one\n‸\ntwo\n` · ↓ stops on the blank line, as in Obsidian [U] (R7)
+- `MV.pad.4` `one\n\ntwo‸\n` ↑ → `one\n‸\ntwo\n` · ↑ stops on the blank line [U] (R7)
 - `MV.ce.1` `al‸pha\n` Ctrl+End → `alpha‸\n` · the empty line after the final newline is drawn only once the caret is on it [D11]
 - `MV.ce.2` `one\n\nal‸pha\n` Ctrl+Home → `‸one\n\nalpha\n` [D11]
 - `MV.pg.1` `‸` + FILL PageDown → later in the file · I9's `Q` lands at that caret [D11]
 - `MV.esc.1` `al‸pha\n` Escape → same · the focus stays in the editor [D11]
 - `MV.lg.1` `‸` + URL + `\n` End → the end of its visual line · drawn inside the editor, at the end of the full first line, and `scrollX` stays 0; the `Q` goes in at the caret and starts the second line (R74, R99) [D11]
-- `MV.qc.1` `one\n\n> ‸alpha\nbeta\n` ← → `one\n‸\n> alpha\nbeta\n` · the hidden `> ` is skipped [D17]
-- `MV.hb.1` `red‸  \nblue\n` → → `red  \n‸blue\n` · the hidden spaces are skipped [D17]
+- `MV.qc.1` `one\n\n> ‸alpha\nbeta\n` ← → `one\n‸\n> alpha\nbeta\n` · the `> ` is drawn as the quote's bar, so ← passes it and stops on the blank line (R6, R7) [U]
+- `MV.hb.1` `red‸  \nblue\n` → → `red ‸ \nblue\n` · the raw block draws the spaces, so → moves over one of them [U]
 - `MV.rtl.1` "של‸ום עולם\n" → → on `שלום` · drawn inside the line; the caret starts inside the word, because a click at the end of a right-to-left run can map to either end of it. The plan does not decide between visual and logical order in right-to-left text.
 - `MV.he.1` `alpha be‸ta\n` Home, x → `x‸alpha beta\n` [D11]
 - `MV.he.2` `al‸pha beta\n` End, x → `alpha betax‸\n` [D11]
 - `MV.he.3` `- al‸pha\n` Home, x → `- x‸alpha\n` · Home stops after the marker first [D11]
 - `MV.he.3b` `- al‸pha\n` Home, Home, x → `x‸- alpha\n` · the second Home goes before the marker [D11]
-- `MV.he.4` `alpha\nbe‸ta\n` Home, x → `x‸alpha\nbeta\n` · Home goes to the start of the visual line, not of the source line [D11]
-- `MV.he.5` `al‸pha\nbeta\n` End, x → `alpha\nbetax‸\n` [D11]
-- `MV.he.6` `one\n\nal‸pha\n` Home, Backspace → `one‸alpha\n` · Home goes to the start of `alpha`, and Backspace there joins the paragraphs with no space, as `BS.pad.1` does [D11] [D34]
+- `MV.he.4` `alpha\nbe‸ta\n` Home, x → `alpha\nx‸beta\n` · the raw block draws each source line as a line of its own, so the visual line starts at `beta` (R1) [D11]
+- `MV.he.5` `al‸pha\nbeta\n` End, x → `alphax‸\nbeta\n` · the visual line ends after `alpha` (R1) [D11]
+- `MV.he.6` `one\n\nal‸pha\n` Home, Backspace → `one\n‸alpha\n` · Home goes to the start of `alpha`, and Backspace there removes one newline, as `BS.pad.1` does [D11] [U]
 - `MV.he.7` `one\n# Ti‸tle\n` Home, Home, Backspace → `one‸# Title\n` [D11]
 - `MV.he.8` LONG@200 + `\n` Home → the start of its visual line · the start of the visual line holding offset 200, which is not the start of the paragraph [D11]
-- `MV.he.9` `r‸ed  \nblue\n` End, x → `redx‸  \nblue\n` · End stops before the hidden spaces [D11] [D17]
+- `MV.he.9` `r‸ed  \nblue\n` End, x → `red  x‸\nblue\n` · End goes after the trailing spaces (R74) [D11] [U]
 - `MV.he.10` `> al‸pha\n` Home, x → `> x‸alpha\n` · Home stops after the quote marker first [D11]
 - `MV.he.11` WRAP@300 + `\n` Home → the start of its visual line · a later visual line of a paragraph whose source is filled to 77 columns; the caret is drawn at that line's start, and the `Q` appears there (R99) [D11] [D27]
 - `MV.he.12` BIG@700 + `\n` Home → the start of its visual line · the same on one 1323-character line [D11] [D27]
@@ -1151,7 +1127,7 @@ The caret starts on `x`, so the target block is drawn rendered when it is clicke
 - `SX.8` `al‸pha\n\nbeta\n` Ctrl+A, Backspace → `‸` [D11]
 - `SX.9` `‸hello fox\n` Shift+→, Shift+→, x → `x‸llo fox\n`
 - `SX.10` `«See {c1}th‸is{/c1} now.` + CM, Backspace → `‸{c1}is{/c1} now.` + CM · route `drag` · the highlight covers `is` [D6]
-- `SX.11` `one\n\nalpha‸\n\ntwo\n` Shift+Home, Backspace, Backspace → `one‸\n\ntwo\n` · the second Backspace removes the emptied line, and the paragraphs stay apart [D11] [D34]
+- `SX.11` `one\n\nalpha‸\n\ntwo\n` Shift+Home, Backspace, Backspace → `one\n‸\n\ntwo\n` · the second Backspace removes one newline, and the caret is on the empty line directly under `one` [D11] [U]
 - `SX.12` `al‸pha\n` Ctrl+A, Backspace, x → `x‸` [D11]
 ```
 
@@ -1225,15 +1201,15 @@ The page, A, holds the caret marked in the source. B, a second user who talks to
 - `MS.16` `one\n\n‸two\n` B: click `o¦ne`, Backspace → same; B → `o‸ne\n\ntwo\n` · joining `two` to the paragraph B is in is refused, and A sees the name qa-two flash on one [D26]
 ```
 
-### WK: walking the caret (R1, R70, D6, D14, D17)
+### WK: walking the caret (R1, R70, D6, D14)
 Each cell walks the caret from the start of the file to where → stops. These check that every offset the caret can rest at has one drawn place.
 
 ```text
 - `WK.1` `‸one\n\ntwo\n` walk → `one\n\ntwo\n‸` [D2]
-- `WK.2` `‸red  \nblue\n` walk → `red  \nblue\n‸` · never between the hidden spaces [D2] [D17]
-- `WK.3` "‸red\\\nblue\n" walk → "red\\\nblue\n‸" · never after the hidden backslash [D2] [D17]
+- `WK.2` `‸red  \nblue\n` walk → `red  \nblue\n‸` · stops between the spaces, as at any character [D2] [U]
+- `WK.3` "‸red\\\nblue\n" walk → "red\\\nblue\n‸" · stops after the backslash, as after any character [D2] [U]
 - `WK.4` `‸See {c1}this{/c1} now.` + CM, walk → "See {c1}this{/c1} now.\n‸\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nNote.\n```\n" · never inside a marker; the walk stops on the blank line before the hidden thread and does not enter it [D6]
 - `WK.5` `‸x\n\n| a |\n| --- |\n| 1 |\n\ny\n` walk → `x\n\n| a |\n| --- |\n| 1 |\n\ny\n‸` · the table opens as the caret enters it [D2] [D14]
-- `WK.6` `‸a  \n  \nb\n` walk → `a  \n  \nb\n‸` · the line of hidden spaces has one stop [D2] [D16] [D17]
+- `WK.6` `‸a  \n  \nb\n` walk → `a  \n  \nb\n‸` · stops at each offset of the line of spaces [D2] [U]
 - `WK.7` "‸x\n\n```mermaid\nA-->B\n```\n\ny\n" walk → "x\n\n```mermaid\nA-->B\n```\n\ny\n‸" · the diagram opens as the caret enters it [D2] [D14]
 ```

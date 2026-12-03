@@ -175,11 +175,11 @@ test("VI.3: I on a list item or a heading inserts before its marker, the first n
   await command(page, hub, "head.md", "# Ti‸tle\n", "Ix", "x‸# Title\n", { mode: "I" });
 });
 
-test("VI.4: A on a line that ends in a hard break inserts before the trailing spaces", async (t) => {
+test("VI.4: A on a line that ends in a hard break appends after the trailing spaces, which are characters on the line (R113)", async (t) => {
   const { hub, page } = await setup(t, {
     "break.md": check("r‸ed  \nblue\n").doc,
   });
-  await command(page, hub, "break.md", "r‸ed  \nblue\n", "Ax", "redx‸  \nblue\n", { mode: "I" });
+  await command(page, hub, "break.md", "r‸ed  \nblue\n", "Ax", "red  x‸\nblue\n", { mode: "I" });
 });
 
 test("VI.5: diw deletes the word under the caret and stays in Normal", async (t) => {

@@ -410,11 +410,11 @@ test("VN.12: $ goes to the line's last character, a trailing space included", as
   const { hub, page } = await setup(t, { [FILE]: "alpha \n", "b.md": "red  \nblue\n" });
   const revA = (await hub.show(FILE)).rev;
   // qvqa6h7q, settled by stock vim as the default (R109): with the block caret, $ lands on the
-  // trailing space, the line's last character.
+  // trailing space, the line's last character. The spaces of a hard break are characters too (R113).
   await runMove(page, hub, FILE, "‸alpha \n", ["$"], "alpha‸ \n", revA);
   await page.open("b.md");
   const revB = (await hub.show("b.md")).rev;
-  await runMove(page, hub, "b.md", "r‸ed  \nblue\n", ["$"], "red‸  \nblue\n", revB);
+  await runMove(page, hub, "b.md", "r‸ed  \nblue\n", ["$"], "red ‸ \nblue\n", revB);
 });
 
 test("VN.13: Home goes where 0 goes and End where $ goes, in Normal and Visual, and with Vim keys off Home goes to the text after a list marker and End to the end of the drawn row", async (t) => {

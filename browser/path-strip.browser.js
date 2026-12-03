@@ -122,8 +122,9 @@ function arrowBody() {
   for (let i = 0; i < 40; i += 1) lead.push(para(i));
   const tail = [];
   for (let i = 40; i < 120; i += 1) tail.push(para(i));
-  // The blank under a heading is a real line, so the paragraph sits on the next line.
-  // One ArrowUp then enters the heading. The blank under the fence is padding.
+  // The paragraph sits directly under the heading, so one ArrowUp enters the heading. The
+  // blank line under a paragraph or a fence is a stop of its own, so ArrowUp from the block
+  // below takes two presses (R7).
   return [
     lead.join("\n\n"),
     "```\nfence line stays visible\n```",
@@ -287,8 +288,14 @@ test("ArrowUp leaves the caret below the path strip", async (t) => {
     assert.ok(parked.caretTop >= parked.stripBottom - 1, `${item.label}: caret top ${parked.caretTop} is under the strip before ArrowUp`);
     await page.key("↑");
     await page.quiet();
-    const caret = await page.caret();
+    let caret = await page.caret();
     const stripBottom = await page.eval(`document.querySelector("#editor .md-path-strip").getBoundingClientRect().bottom`);
+    if (doc[caret.focus] === "\n" && doc[caret.focus - 1] === "\n") {
+      assert.ok(caret.rect && caret.rect.top >= stripBottom - 1, `${item.label}: on the blank line, caret top ${caret.rect && caret.rect.top} is under the strip ${stripBottom}`);
+      await page.key("↑");
+      await page.quiet();
+      caret = await page.caret();
+    }
     assert.ok(Number.isInteger(caret.focus), `${item.label}: the caret is not in the page`);
     assert.ok(item.inside(caret.focus), `${item.label}: ArrowUp landed at ${caret.focus}, not on ${item.covered}`);
     const line = await page.eval(`(() => {

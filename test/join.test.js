@@ -34,8 +34,12 @@ test("a line after a blank under a paragraph is drawn as a block of its own (R11
   assert.equal(one.text.includes("a"), false);
 });
 
-test("a continuation line, and a line after a hard break, is drawn in the block above (R11, R26)", () => {
-  assert.deepEqual(prose("alpha\nx‸beta\n").map((block) => block.text), ["alpha xbeta"]);
+test("a continuation line, and a line after a hard break, is drawn in the block above, on a line of its own while that block is raw (R1, R11, R26)", () => {
+  const raw = prose("alpha\nx‸beta\n");
+  assert.equal(raw.length, 1);
+  assert.deepEqual(raw[0].parts.map((part) => (part.type === "break" ? "\n" : part.text)), ["alpha", "\n", "xbeta"]);
+  const rendered = prose("‸\n\nalpha\nxbeta\n");
+  assert.deepEqual(rendered.map((block) => block.text), ["alpha xbeta"]);
   for (const [marked, above, below] of [
     ["- item\nX‸more\n", "item", "Xmore"],
     ["> said\nX‸more\n", "said", "Xmore"],

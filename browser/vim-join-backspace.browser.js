@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { launchBrowser, Page, startHub } from "./harness.js";
 
-// A newline inside a paragraph is drawn as a space. Backspace of the only
-// character on that joined line leaves the space, and the next letter stays
-// on the paragraph.
+// A newline inside a paragraph is drawn as a space in rendered text, and the
+// raw block draws it as the end of a line (R1, R31). Each Backspace deletes one
+// character (R18): Backspace of the only character on the second line deletes
+// that character and leaves the newline, and the next letter goes on that line.
 
 function caretBrief(caret) {
   if (!caret) return null;
@@ -27,7 +28,7 @@ async function setup(t, text) {
   return { hub, page, file };
 }
 
-test("vim insert Backspace of the last letter on a joined line between paragraphs keeps the space", async (t) => {
+test("vim insert Backspace of the last letter on a joined line between paragraphs deletes that letter alone", async (t) => {
   const text = "Before.\n\nhello\nworld\n\nAfter.\n";
   const { hub, page, file } = await setup(t, text);
   assert.ok(await page.clickOffset(text.indexOf("world") + 4), "no point on d");
@@ -44,10 +45,10 @@ test("vim insert Backspace of the last letter on a joined line between paragraph
   assert.equal(left.text, "Before.\n\nhello\nw\n\nAfter.\n", JSON.stringify({ focus: caret && caret.focus, anchor: caret && caret.anchor, path: caret && caret.focusPath }));
   await page.key("Backspace");
   await page.quiet();
-  assert.equal((await hub.show(file)).text, "Before.\n\nhello \n\nAfter.\n");
+  assert.equal((await hub.show(file)).text, "Before.\n\nhello\n\n\nAfter.\n");
   await page.key("x");
   await page.quiet();
-  assert.equal((await hub.show(file)).text, "Before.\n\nhello x\n\nAfter.\n");
+  assert.equal((await hub.show(file)).text, "Before.\n\nhello\nx\n\nAfter.\n");
 });
 
 test("vim A then Backspace deletes only the trailing space between paragraphs", async (t) => {
@@ -278,7 +279,7 @@ test("a fast Backspace while typing at the end of a line deletes one character",
   assert.equal((await hub.show(file)).text, "Before.\n\nhello\n\nAfter.\n");
 });
 
-test("vim insert Backspace of the last letter on a joined line keeps the space", async (t) => {
+test("vim insert Backspace of the last letter on a joined line deletes that letter alone", async (t) => {
   const { hub, page, file } = await setup(t, "hello\nworld\n");
   assert.ok(await page.clickOffset(10), "no point on d");
   await page.quiet();
@@ -292,8 +293,8 @@ test("vim insert Backspace of the last letter on a joined line keeps the space",
   assert.equal((await hub.show(file)).text, "hello\nw\n");
   await page.key("Backspace");
   await page.quiet();
-  assert.equal((await hub.show(file)).text, "hello \n");
+  assert.equal((await hub.show(file)).text, "hello\n\n");
   await page.key("x");
   await page.quiet();
-  assert.equal((await hub.show(file)).text, "hello x\n");
+  assert.equal((await hub.show(file)).text, "hello\nx\n");
 });

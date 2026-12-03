@@ -1,5 +1,5 @@
 // Pure key match. The page applies the effect. This module does not touch the editor.
-import { backspace, caretAfterEdit, codeFenceBodies, codeSpanAt, commentStorageReason, commentThreads, createState, deleteForward, endBeforeTail, enterBreak, findSpans, imageLine, insert, lineCaret, linkSpanAt, lockSpans, markerSplice, plan, skipHidden, snapSourceFenceLines, sourceLine, sourceLineComment, syntaxSpans, wordStop } from "./doc.js";
+import { backspace, caretAfterEdit, codeFenceBodies, codeSpanAt, commentStorageReason, commentThreads, createState, deleteForward, enterBreak, findSpans, imageLine, insert, linkSpanAt, lockSpans, markerSplice, plan, skipHidden, snapSourceFenceLines, sourceLine, sourceLineComment, syntaxSpans, vimGapLeave, wordStop } from "./doc.js";
 
 const REPEAT_CAP = 10000;
 const PAGE = 20;
@@ -313,7 +313,7 @@ function renderedLines(doc, cursor, expandFences) {
   const lines = [];
   for (let i = 0; i < blocks.length; i += 1) {
     const block = blocks[i];
-    if (block.classes && block.classes.includes("md-paragraph-gap")) continue;
+    if (block.vimGap === true) continue;
     if (typeof block.start !== "number" || typeof block.end !== "number") continue;
     if (inCommentFenceGap(gaps, block)) continue;
     // j and k step a line of code. The fence stays one block for a linewise delete.
@@ -430,7 +430,7 @@ function stepLine(index, delta, count, length) {
 function lineDollar(doc, line) {
   let end = line.end;
   if (end > line.start && doc[end - 1] === "\r" && end < doc.length && doc[end] === "\n") end -= 1;
-  return endBeforeTail(doc, end);
+  return end;
 }
 
 // The Normal block caret covers one glyph. A break is not a glyph, so a column
@@ -440,12 +440,14 @@ function glyphOnLine(doc, at, line) {
   return at;
 }
 
-// $ is the vim line's end. A hard break inside that line stops on the tail's edge.
+// $ is the vim line's end. A hard break inside that line ends a drawn line,
+// so $ stops at the end of that source line, whose spaces or backslash are
+// characters on it (R113).
 function dollarOffset(doc, cursor, raw) {
   const line = lineBounds(doc, cursor, raw);
   const src = sourceLine(doc, cursor);
-  const tail = endBeforeTail(doc, src.end);
-  if (tail < src.end && tail >= line.start && tail <= line.end) return legal(doc, tail, 1, raw);
+  const end = src.text.endsWith("\r") ? src.end - 1 : src.end;
+  if (src.newline && end < line.end && /( {2,}|\\)$/.test(doc.slice(src.start, end))) return legal(doc, end, 1, raw);
   return legal(doc, lineDollar(doc, line), 1, raw);
 }
 
@@ -453,7 +455,8 @@ function hiddenEdge(doc, offset, direction, raw) {
   const dir = direction < 0 ? "backward" : "forward";
   let at = clamp(offset, doc.length);
   for (let i = 0; i < 6; i += 1) {
-    const next = skipHidden(doc, at, dir, { gap: !raw });
+    const gap = raw ? null : vimGapLeave(doc, at, dir);
+    const next = gap != null ? gap : skipHidden(doc, at, dir);
     if (next === at) break;
     at = next;
   }
@@ -471,7 +474,7 @@ function restOnDrawn(doc, line, offset, direction, limit) {
   let block = null;
   for (const item of blocks) {
     if (!item || typeof item.start !== "number" || typeof item.end !== "number") continue;
-    if (item.classes && item.classes.includes("md-paragraph-gap")) continue;
+    if (item.vimGap === true) continue;
     if (offset < item.start || offset > item.end) continue;
     block = item;
   }
@@ -537,8 +540,6 @@ function placeColumn(doc, line, column, raw, direction, exclusive) {
   let offset = line.start + (column < 0 ? 0 : column);
   if (offset > stop) offset = stop;
   if (offset < line.start) offset = line.start;
-  offset = lineCaret(doc, offset);
-  offset = endBeforeTail(doc, offset);
   // A bare break's caret is its newline. That choice stays. A snap past the
   // last glyph of a line that has one does not.
   const holdBreak = exclusive || offset > stop;
@@ -556,7 +557,7 @@ function placeColumn(doc, line, column, raw, direction, exclusive) {
 }
 
 function legal(doc, offset, direction, raw) {
-  let at = endBeforeTail(doc, clamp(offset, doc.length));
+  let at = clamp(offset, doc.length);
   at = hiddenEdge(doc, at, direction, raw);
   return at;
 }
@@ -598,7 +599,7 @@ function stepMarkerGap(gap, delta, count, length) {
 
 function paragraphGapAt(doc, cursor) {
   for (const block of plan(doc, cursor).blocks) {
-    if (!block || !block.classes || !block.classes.includes("md-paragraph-gap")) continue;
+    if (!block || block.vimGap !== true) continue;
     if (typeof block.start !== "number" || typeof block.end !== "number") continue;
     if (cursor >= block.start && cursor <= block.end) return true;
   }
@@ -844,8 +845,8 @@ function screenColumn(doc, line, column) {
 
 function markerChar(doc, index) {
   if (index < 0 || index >= doc.length) return false;
-  const forward = skipHidden(doc, index, "forward", { gap: false });
-  const back = skipHidden(doc, index, "backward", { gap: false });
+  const forward = skipHidden(doc, index, "forward");
+  const back = skipHidden(doc, index, "backward");
   return forward !== index || back !== index;
 }
 
@@ -856,8 +857,8 @@ function commentMarkerSpan(doc, index) {
   if (index < 0 || index >= doc.length) return null;
   const probes = index + 1 < doc.length ? [index, index + 1] : [index];
   for (const probe of probes) {
-    const fwd = skipHidden(doc, probe, "forward", { gap: false });
-    const back = skipHidden(doc, probe, "backward", { gap: false });
+    const fwd = skipHidden(doc, probe, "forward");
+    const back = skipHidden(doc, probe, "backward");
     if (fwd === probe && back === probe) continue;
     const start = back < probe ? back : probe;
     const end = fwd > probe ? fwd : probe;
@@ -999,7 +1000,7 @@ function matchBracket(doc, cursor) {
 function gapSpan(doc, cursor, span) {
   const blocks = plan(doc, cursor).blocks;
   for (const block of blocks) {
-    if (!block.classes || !block.classes.includes("md-paragraph-gap")) continue;
+    if (block.vimGap !== true) continue;
     if (span.start >= block.start && span.start <= block.end) return true;
   }
   return false;
@@ -1576,7 +1577,7 @@ function offsetOnDrawn(doc, offset) {
   const drawn = [];
   for (const block of blocks) {
     if (!block || typeof block.start !== "number" || typeof block.end !== "number") continue;
-    if (block.classes && block.classes.includes("md-paragraph-gap")) continue;
+    if (block.vimGap === true) continue;
     drawn.push(block);
     if (at >= block.start && at <= block.end) return at;
   }
@@ -1700,7 +1701,7 @@ function pastVimLine(doc, at) {
     let gap = false;
     for (let i = 0; i < blocks.length; i += 1) {
       const block = blocks[i];
-      if (block && block.start === end && block.classes && block.classes.includes("md-paragraph-gap")) {
+      if (block && block.start === end && block.vimGap === true) {
         gap = true;
         break;
       }
@@ -1740,7 +1741,7 @@ function putJoinsBackward(doc, at, text) {
   for (let i = 0; i < blocks.length; i += 1) {
     const block = blocks[i];
     if (!block || typeof block.start !== "number" || typeof block.end !== "number") continue;
-    if (block.classes && block.classes.includes("md-paragraph-gap")) continue;
+    if (block.vimGap === true) continue;
     if (block.start < at && block.end > at) return true;
   }
   return false;
@@ -1755,7 +1756,7 @@ function putJoinsForward(doc, at, text) {
   for (let i = 0; i < blocks.length; i += 1) {
     const block = blocks[i];
     if (!block || typeof block.start !== "number" || typeof block.end !== "number") continue;
-    if (block.classes && block.classes.includes("md-paragraph-gap")) continue;
+    if (block.vimGap === true) continue;
     if (block.start >= at && block.start < end && block.end > end) return true;
   }
   return false;
@@ -2327,7 +2328,7 @@ function joinUnits(doc, cursor, raw) {
   }
   const blocks = [];
   for (const block of plan(doc, cursor).blocks) {
-    if (block.classes && block.classes.includes("md-paragraph-gap")) continue;
+    if (block.vimGap === true) continue;
     if (typeof block.start !== "number" || typeof block.end !== "number") continue;
     blocks.push(block);
   }
@@ -2379,7 +2380,7 @@ function everyJoinUnit(doc, raw, at) {
   if (raw) return dropPhantom(doc, rawLines(doc));
   const blocks = [];
   for (const block of plan(doc, at).blocks) {
-    if (block.classes && block.classes.includes("md-paragraph-gap")) continue;
+    if (block.vimGap === true) continue;
     if (typeof block.start !== "number" || typeof block.end !== "number") continue;
     blocks.push(block);
   }

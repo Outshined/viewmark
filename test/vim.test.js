@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { playVimChange, vimKey, vimMatchStarts, vimSubmit, visualBlockOffset, visualKeepGlyph, VIM_SEARCH_LIMIT } from "../src/vim.js";
-import { backspace, caretAfterEdit, codeFenceBodies, codeSpanAt, commentStorageReason, commentThreads, createState, deleteForward, enterBreak, insert, linkSpanAt, plan, selectedSlice, skipHidden, sourceLine, undo } from "../src/doc.js";
+import { backspace, caretAfterEdit, codeFenceBodies, codeSpanAt, commentStorageReason, commentThreads, createState, deleteForward, enterBreak, insert, linkSpanAt, plan, selectedSlice, skipHidden, vimGapLeave, sourceLine, undo } from "../src/doc.js";
 
 const CARET = "‸";
 
@@ -258,20 +258,19 @@ test("linkSpanAt finds a link or picture label around an offset, and not bare br
   assert.equal(image.slice(picture.labelStart, picture.labelEnd), "alt");
 });
 
-test("skipHidden steps over a paragraph gap, a comment marker, and a hard-break tail", () => {
-  assert.equal(skipHidden("one\n\ntwo\n", 4, "forward"), 5);
-  assert.equal(skipHidden("one\n\ntwo\n", 4, "backward"), 3);
-  assert.equal(skipHidden("one\n\ntwo\n", 4, "nearer"), 3);
-  assert.equal(skipHidden("one\n\ntwo\n", 4, "forward", { gap: false }), 4);
-  assert.equal(skipHidden("one\n\ntwo\n", 4, "backward", { gap: false }), 4);
+test("skipHidden steps over a comment marker and the middle of a CRLF, and vim's lines leave the blank between paragraphs (R7, R38, R112, R113)", () => {
+  assert.equal(skipHidden("one\n\ntwo\n", 4, "forward"), 4);
+  assert.equal(skipHidden("one\n\ntwo\n", 4, "backward"), 4);
+  assert.equal(skipHidden("one\n\ntwo\n", 4, "nearer"), 4);
+  assert.equal(vimGapLeave("one\n\ntwo\n", 4, "forward"), 5);
+  assert.equal(vimGapLeave("one\n\ntwo\n", 4, "backward"), 3);
   const comment = "See {c1}this{/c1} now.";
   assert.equal(skipHidden(comment, 5, "forward"), 8);
-  assert.equal(skipHidden(comment, 5, "forward", { gap: false }), 8);
-  assert.equal(skipHidden(comment, 16, "backward", { gap: false }), 12);
-  assert.equal(skipHidden("red  \nblue\n", 4, "forward", { gap: false }), 6);
-  assert.equal(skipHidden("red  \nblue\n", 5, "backward", { gap: false }), 3);
-  assert.equal(skipHidden("alpha\r\nbeta\r\n", 6, "forward", { gap: false }), 7);
-  assert.equal(skipHidden("alpha\r\nbeta\r\n", 6, "backward", { gap: false }), 5);
+  assert.equal(skipHidden(comment, 16, "backward"), 12);
+  assert.equal(skipHidden("red  \nblue\n", 4, "forward"), 4);
+  assert.equal(skipHidden("red  \nblue\n", 5, "backward"), 5);
+  assert.equal(skipHidden("alpha\r\nbeta\r\n", 6, "forward"), 7);
+  assert.equal(skipHidden("alpha\r\nbeta\r\n", 6, "backward"), 5);
 });
 
 // AGENTS.md: vim keys are matched by src/vim.js and the page applies the effect.
@@ -844,8 +843,8 @@ test("VN.12: $ puts the block on the last glyph of the line, trailing spaces inc
   const spaced = run("‸alpha \n", ["$"]);
   assert.equal(spaced.show, "alpha‸ \n");
   const broken = run("r‸ed  \nblue\n", ["$"]);
-  assert.equal(broken.show, "red‸  \nblue\n");
-  assert.equal(broken.cursor, 3);
+  assert.equal(broken.show, "red ‸ \nblue\n");
+  assert.equal(broken.cursor, 4);
 });
 
 // The Normal block covers the last glyph. x deletes that glyph and leaves the break.
@@ -907,6 +906,9 @@ test("the block covers the last glyph: $, l, j, and k stop on it, x deletes it, 
   const append = run("al‸pha\n", ["A"]);
   assert.equal(append.vim.mode, "insert");
   assert.equal(append.show, "alpha‸\n");
+  // The spaces of a hard break are characters on the line, so A appends after them (R113).
+  const appendBreak = run("r‸ed  \nblue\n", ["A"]);
+  assert.equal(appendBreak.show, "red  ‸\nblue\n");
   const crlf = run("be‸ta\r\n", ["$"]);
   assert.equal(crlf.show, "bet‸a\r\n");
   const crlfCut = run("be‸ta\r\n", ["$", "x"]);
@@ -1223,21 +1225,21 @@ test("VW.4: j walks each extra empty line between paragraphs", () => {
   assert.equal(run(twice.show, ["j"], { vim: twice.vim }).show, "one\n\n\n\n‸two\n");
 });
 
-test("VW.5: j lands on a line of spaces", () => {
-  assert.equal(run("al‸pha\n\n   \n\nbeta\n", ["j"]).show, "alpha\n\n‸   \n\nbeta\n");
+test("VW.5: j lands on a line of spaces and keeps the column, since its spaces are characters (R112, R113)", () => {
+  assert.equal(run("al‸pha\n\n   \n\nbeta\n", ["j"]).show, "alpha\n\n  ‸ \n\nbeta\n");
 });
 
 test("VW.6: j skips a hidden bold marker and lands on the text", () => {
   assert.equal(run("al‸pha\n\n**bold** text\n", ["j"]).show, "alpha\n\n**‸bold** text\n");
 });
 
-test("VW.7: j keeps the column but stops before hidden hard-break spaces", () => {
+test("VW.7: j keeps the column, and the spaces of a hard break are characters it can land on (R113)", () => {
   const raw = run("abcdef‸\nred  \nblue\n", ["j"], { raw: true });
-  assert.equal(raw.show, "abcdef\nred‸  \nblue\n");
+  assert.equal(raw.show, "abcdef\nred ‸ \nblue\n");
   const joined = run("abcdef‸\nred  \nblue\n", ["j"]);
   assert.equal(joined.show, "abcdef‸\nred  \nblue\n");
   const apart = run("abcdef‸\n\nred  \n", ["j"]);
-  assert.equal(apart.show, "abcdef\n\nred‸  \n");
+  assert.equal(apart.show, "abcdef\n\nred ‸ \n");
 });
 
 test("VW.8: the caret does not rest inside a comment marker, and f and % skip markers", () => {
@@ -4499,19 +4501,19 @@ test("i repeats before the caret, and 2. writes the chunk twice", () => {
   assert.equal(moved.show, "aXb‸Xcd");
 });
 
-test("dot repeats the newline Enter inserted", () => {
+test("dot repeats the newline Enter inserted, and Enter writes one newline (R23)", () => {
   const once = run("al‸pha beta\n", ["i", "Enter", "Escape"], { type: true });
-  assert.equal(once.doc, "al\n\npha beta\n");
-  assert.equal(once.show, "al\n\n‸pha beta\n");
+  assert.equal(once.doc, "al\npha beta\n");
+  assert.equal(once.show, "al\n‸pha beta\n");
   assert.deepEqual(once.vim.change.log.map((entry) => entry.t), ["enter"]);
   const again = run(once.show, ["."], { type: true, vim: once.vim });
-  assert.equal(again.doc, "al\n\n\npha beta\n");
+  assert.equal(again.doc, "al\n\npha beta\n");
   const moved = run("zo‸om\n", ["."], { type: true, vim: once.vim });
-  assert.equal(moved.doc, "zo\n\nom\n");
+  assert.equal(moved.doc, "zo\nom\n");
   const typed = run("al‸pha\n", ["i", "Enter", "x", "Escape"], { type: true });
-  assert.equal(typed.doc, "al\n\nxpha\n");
+  assert.equal(typed.doc, "al\nxpha\n");
   const both = run("zo‸om\n", ["."], { type: true, vim: typed.vim });
-  assert.equal(both.doc, "zo\n\nxom\n");
+  assert.equal(both.doc, "zo\nxom\n");
 });
 
 test("an insert log replays backspace, and an empty i inserts nothing", () => {

@@ -207,36 +207,33 @@ rule("A typed character goes in at the caret, and the caret follows it. A select
   ["```js\nlet x‸", { type: "\n" }, "```js\nlet x\n‸", "EN.fu.1"],
 ]);
 
-rule("The first character typed on an empty line directly under a paragraph, an item, or a quote, or at the start of a rule or a fence directly under one, starts its own block: a character, or a paste that does not already start with a newline, writes one newline first (R11, D2; editing.md marks these sentences not approved)", [
-  ["hello\n‸", { type: "Q" }, "hello\n\nQ‸", "EF.1"],
-  ["hello\r\n‸", { type: "Q" }, "hello\r\n\r\nQ‸"],
-  ["- a\n‸", { type: "Q" }, "- a\n\nQ‸"],
-  ["1. a\n‸", { type: "Q" }, "1. a\n\nQ‸"],
-  ["> a\n‸", { type: "Q" }, "> a\n\nQ‸"],
-  ["> said\nmore\n‸", { type: "Q" }, "> said\nmore\n\nQ‸"],
-  ["alpha\nbeta\n‸", { type: "Q" }, "alpha\nbeta\n\nQ‸"],
-  ["one\n‸", ["Delete", { type: "Q" }], "one\n\nQ‸", "EF.17"],
-  ["hello\n‸", { paste: "a\nb" }, "hello\n\na\nb‸"],
-  ["hello\n‸", { type: "- a" }, "hello\n\n- a‸"],
-  // Open question for the owner: editing.md marks the newline-first sentences of
-  // R11 as the implementer's, not approved. The page writes no newline before a
-  // pasted list item under a paragraph, and these rows keep that until the owner decides.
-  ["hello\n‸", { paste: "- a" }, "hello\n- a‸", "a pasted list item under a paragraph writes no newline first (R11 newline-first sentences not approved)"],
-  ["hello\n‸\n", { paste: "- a" }, "hello\n- a‸\n", "a pasted list item under a paragraph writes no newline first (R11 newline-first sentences not approved)"],
-  ["hello\n‸\n", { type: "world" }, "hello\n\nworld‸\n"],
-  ["hello\n‸\n", { type: "a\nb" }, "hello\n\na\nb‸\n"],
-  ["hello\r\n‸\r\n", { type: "a\r\nb" }, "hello\r\n\r\na\r\nb‸\r\n"],
-  ["one\n‸\ntwo\n", { type: "a\nb" }, "one\n\na\nb‸\ntwo\n"],
-  ["hello\n‸---\n", { type: "x" }, "hello\n\nx‸---\n"],
-  ["x\n‸```mermaid\nA-->B\n```\ntwo\n", { type: "Q" }, "x\n\nQ‸```mermaid\nA-->B\n```\ntwo\n"],
-  ["x\r\n‸```mermaid\r\nA-->B\r\n```\r\ntwo\r\n", { type: "Q" }, "x\r\n\r\nQ‸```mermaid\r\nA-->B\r\n```\r\ntwo\r\n"],
+rule("A character typed on an empty line writes that character and nothing else, as in Obsidian. On the empty line directly under a paragraph, an item, or a quote, it continues that block. A paste is written as its own text and nothing else (R11, R99)", [
+  ["hello\n‸", { type: "Q" }, "hello\nQ‸", "EF.1"],
+  ["hello\r\n‸", { type: "Q" }, "hello\r\nQ‸"],
+  ["- a\n‸", { type: "Q" }, "- a\nQ‸"],
+  ["1. a\n‸", { type: "Q" }, "1. a\nQ‸"],
+  ["> a\n‸", { type: "Q" }, "> a\nQ‸"],
+  ["> said\nmore\n‸", { type: "Q" }, "> said\nmore\nQ‸"],
+  ["alpha\nbeta\n‸", { type: "Q" }, "alpha\nbeta\nQ‸"],
+  ["one\n‸", ["Delete", { type: "Q" }], "one\nQ‸", "EF.17"],
+  ["hello\n‸", { paste: "a\nb" }, "hello\na\nb‸"],
+  ["hello\n‸", { type: "- a" }, "hello\n- a‸"],
+  ["hello\n‸", { paste: "- a" }, "hello\n- a‸"],
+  ["hello\n‸\n", { paste: "- a" }, "hello\n- a‸\n"],
+  ["hello\n‸\n", { type: "world" }, "hello\nworld‸\n"],
+  ["hello\n‸\n", { type: "a\nb" }, "hello\na\nb‸\n"],
+  ["hello\r\n‸\r\n", { type: "a\r\nb" }, "hello\r\na\r\nb‸\r\n"],
+  ["one\n‸\ntwo\n", { type: "a\nb" }, "one\na\nb‸\ntwo\n"],
+  ["hello\n‸---\n", { type: "x" }, "hello\nx‸---\n"],
+  ["x\n‸```mermaid\nA-->B\n```\ntwo\n", { type: "Q" }, "x\nQ‸```mermaid\nA-->B\n```\ntwo\n"],
+  ["x\r\n‸```mermaid\r\nA-->B\r\n```\r\ntwo\r\n", { type: "Q" }, "x\r\nQ‸```mermaid\r\nA-->B\r\n```\r\ntwo\r\n"],
 ]);
 
-rule("A paste that starts with a newline does not gain another (R11)", [
+rule("A paste that starts with a newline is written as it is, and gains no other newline (R11)", [
   ["hello\n‸\n", { type: "\nZ" }, "hello\n\nZ‸\n"],
 ]);
 
-rule("A continuation line of a wrapped paragraph, item, or quote stays in that block, so text typed or pasted there writes no newline first (R11)", [
+rule("Text typed or pasted on a continuation line of a wrapped paragraph, item, or quote goes in at the caret, and the line stays in that block (R11)", [
   ["alpha\n‸beta\n", { type: "x" }, "alpha\nx‸beta\n"],
   ["- item\n‸more\n", { type: "X" }, "- item\nX‸more\n"],
   ["1. item\n‸more\n", { type: "X" }, "1. item\nX‸more\n"],
@@ -245,7 +242,7 @@ rule("A continuation line of a wrapped paragraph, item, or quote stays in that b
   ["- item\n‸more\n", { type: "a\nb" }, "- item\na\nb‸more\n"],
 ]);
 
-rule("A line the block above does not join takes the first character with no newline first (R11, R27)", [
+rule("A character typed on a line the block above does not join goes in at the caret (R11, R27)", [
   ["# Title\n‸", { type: "Q" }, "# Title\nQ‸"],
   ["```\ncode\n‸", { type: "Q" }, "```\ncode\nQ‸"],
   ["```\r\ncode\r\n‸", { type: "Q" }, "```\r\ncode\r\nQ‸"],
@@ -257,7 +254,7 @@ rule("A line the block above does not join takes the first character with no new
   ["```js\nlet x\n‸", { type: "Q" }, "```js\nlet x\nQ‸", "EN.fu.1"],
 ]);
 
-rule("A line after a hard break belongs to the block above, so text typed there is not given a newline first (R26, D28)", [
+rule("A line after a hard break belongs to the block above, and text typed there goes in at the caret (R11, R26, D28)", [
   ["hello\\\n‸", { type: "Q" }, "hello\\\nQ‸"],
   ["red  \n‸", { type: "Q" }, "red  \nQ‸"],
   ["hello\\\n‸\n", { type: "x" }, "hello\\\nx‸\n"],
@@ -266,13 +263,13 @@ rule("A line after a hard break belongs to the block above, so text typed there 
   ["hello\\\r\n‸\r\n", { type: "x" }, "hello\\\r\nx‸\r\n"],
 ]);
 
-rule("List items pasted on the empty line under a list join that list, with no newline first (R11)", [
+rule("List items pasted on the empty line under a list join that list. Other text typed or pasted there continues the last item (R11)", [
   ["- a\n- b\n‸\n", { paste: "- a\n- b" }, "- a\n- b\n- a\n- b‸\n", "CB.5"],
   ["- a\r\n- b\r\n‸\r\n", { paste: "- a\r\n- b" }, "- a\r\n- b\r\n- a\r\n- b‸\r\n"],
   ["- a\n‸", { paste: "- b" }, "- a\n- b‸"],
-  ["- a\n- b\n‸\n", { type: "x" }, "- a\n- b\n\nx‸\n"],
-  ["- a\n- b\n‸\n", { type: "- a\n- b" }, "- a\n- b\n\n- a\n- b‸\n"],
-  ["- a\n- b\n‸\n", { paste: "a\nb" }, "- a\n- b\n\na\nb‸\n"],
+  ["- a\n- b\n‸\n", { type: "x" }, "- a\n- b\nx‸\n"],
+  ["- a\n- b\n‸\n", { type: "- a\n- b" }, "- a\n- b\n- a\n- b‸\n"],
+  ["- a\n- b\n‸\n", { paste: "a\nb" }, "- a\n- b\na\nb‸\n"],
 ]);
 
 rule("A linewise put names its bytes, and opens its own line with no newline first (R115)", [
@@ -285,17 +282,17 @@ rule("Raw draws every byte, and the hub stores a key typed in raw as typed (R107
 ]);
 
 rule("A \\r\\n file is drawn and edited as if each \\r\\n were one newline, and every newline written into it is \\r\\n (R5, D18)", [
-  ["one‸\r\ntwo\r\n", "Enter", "one\r\n\r\n‸two\r\n", "CR.2"],
+  ["one‸\r\ntwo\r\n", "Enter", "one\r\n‸\r\ntwo\r\n", "CR.2"],
   ["one\r\n\r\n‸\r\n\r\ntwo\r\n", { type: "x" }, "one\r\n\r\nx‸\r\n\r\ntwo\r\n", "CR.4"],
-  ["one\n‸\ntwo\n", { type: "a\r\nb" }, "one\n\na\nb‸\ntwo\n"],
+  ["one\n‸\ntwo\n", { type: "a\r\nb" }, "one\na\nb‸\ntwo\n"],
   ["one\r\n‸\r\ntwo\r\n", "Backspace", "one‸\r\ntwo\r\n"],
-  ["one\r\n\r\n‸two\r\n", "Backspace", "one‸two\r\n", "CR.1b"],
+  ["one\r\n\r\n‸two\r\n", "Backspace", "one\r\n‸two\r\n", "CR.1b"],
   ["one‸\r\ntwo\r\n", "Delete", "one‸two\r\n", "CR.5"],
-  ["one‸\r\n\r\ntwo\r\n", "Delete", "one‸two\r\n", "CR.6"],
+  ["one‸\r\n\r\ntwo\r\n", "Delete", "one‸\r\ntwo\r\n", "CR.6"],
   ["ab\r‸\ncd", "Delete", "ab‸cd"],
-  ["hello\r\nw‸\r\n", "Backspace", "hello ‸\r\n"],
-  ["hello\r\nw\r‸\n", "Backspace", "hello ‸\r\n"],
-  ["hello‸\r\n", "Enter", "hello\r\n\r\n‸\r\n"],
+  ["hello\r\nw‸\r\n", "Backspace", "hello\r\n‸\r\n"],
+  ["hello\r\nw\r‸\n", "Backspace", "hello\r\n‸\r\n"],
+  ["hello‸\r\n", "Enter", "hello\r\n‸\r\n"],
   ["hello‸\r\n", ["Enter", "Backspace"], "hello‸\r\n", "EB.p.1"],
 ]);
 
@@ -321,25 +318,28 @@ rule("On a quote line, Enter starts a new line with > (R21)", [
   ["> alpha\nbeta‸", "Enter", "> alpha\nbeta\n> ‸"],
 ]);
 
-rule("Enter on an empty item leaves the list, and Enter on an empty > line leaves the quote (R22)", [
-  ["1. alpha\n2. ‸\n", "Enter", "1. alpha\n\n‸\n", "EN.ol.5"],
-  ["> alpha\n> ‸\n", "Enter", "> alpha\n\n‸\n", "EN.q.4"],
+rule("Enter on an empty item leaves the list, and Enter on an empty > line leaves the quote. Nothing else is written, as in Obsidian (R22)", [
+  ["1. alpha\n2. ‸\n", "Enter", "1. alpha\n‸\n", "EN.ol.5"],
+  ["> alpha\n> ‸\n", "Enter", "> alpha\n‸\n", "EN.q.4"],
   ["> ‸\n", "Enter", "‸\n", "EN.q.5"],
-  ["- a\n- ‸", "Enter", "- a\n\n‸"],
+  ["- a\n- ‸", "Enter", "- a\n‸"],
 ]);
 
-rule("Inside a paragraph's text, Enter splits the paragraph in two, with one blank line between them, and the caret starts the second (R23)", [
-  ["he‸llo\n", "Enter", "he\n\n‸llo\n", "EN.p.1"],
-  ["> alpha\n\nbe‸ta\n", "Enter", "> alpha\n\nbe\n\n‸ta\n"],
+rule("Inside a paragraph's text, Enter writes one newline, as in Obsidian, and the caret starts the new line. A second Enter writes a blank line, which splits the paragraph in two (R23)", [
+  ["he‸llo\n", "Enter", "he\n‸llo\n", "EN.p.1"],
+  ["he‸llo\n", ["Enter", "Enter"], "he\n\n‸llo\n"],
+  ["> alpha\n\nbe‸ta\n", "Enter", "> alpha\n\nbe\n‸ta\n"],
 ]);
 
-rule("Where a single newline would join the caret's line to a paragraph, an item, or a quote, Enter writes a blank line between them (R24, D1)", [
-  ["hello‸\n", "Enter", "hello\n\n‸\n", "EN.p.2"],
-  ["hello‸", "Enter", "hello\n\n‸", "EN.p.3"],
-  ["hello‸\n\nworld\n", "Enter", "hello\n\n‸\n\nworld\n", "EN.p.5"],
-  ["# Title‸\nmore\n", "Enter", "# Title\n‸\n\nmore\n", "EN.h.3"],
-  ["one\n‸\ntwo\n", "Enter", "one\n\n‸\n\ntwo\n"],
-  ["alpha‸\nbeta\n", "Enter", "alpha\n\n‸beta\n", "EN.sp.1"],
+rule("At the end of a paragraph, a heading, a rule, or a closing fence, Enter writes one newline and nothing else, as in Obsidian. Text typed on that line continues the paragraph, and two Enters start a new paragraph (R24)", [
+  ["hello‸\n", "Enter", "hello\n‸\n", "EN.p.2"],
+  ["hello‸", "Enter", "hello\n‸", "EN.p.3"],
+  ["hello‸\n\nworld\n", "Enter", "hello\n‸\n\nworld\n", "EN.p.5"],
+  ["# Title‸\nmore\n", "Enter", "# Title\n‸\nmore\n", "EN.h.3"],
+  ["one\n‸\ntwo\n", "Enter", "one\n\n‸\ntwo\n"],
+  ["alpha‸\nbeta\n", "Enter", "alpha\n‸\nbeta\n", "EN.sp.1"],
+  ["hello‸\n", [ "Enter", { type: "x" }], "hello\nx‸\n"],
+  ["hello‸\n", ["Enter", "Enter"], "hello\n\n‸\n"],
 ]);
 
 rule("Enter at the start of a block's text moves the block down one line, and the caret stays before the same character (R25, D3)", [
@@ -372,21 +372,21 @@ rule("In a fence, Enter writes one newline (R27)", [
 ]);
 
 rule("Enter with a selection deletes the selection first (R29)", [
-  ["al«pha be‸ta\n", "Enter", "al\n\n‸ta\n", "EN.sel.1"],
+  ["al«pha be‸ta\n", "Enter", "al\n‸ta\n", "EN.sel.1"],
   ["- al«ph‸a\n", "Enter", "- al\n- ‸a\n", "EN.sel.2"],
 ]);
 
-rule("On an empty line, Backspace removes the line, and the caret goes to the end of the line above, before its hidden trailing markers. At the start of the file it does nothing (R30, D16, D17)", [
+rule("On an empty line, Backspace removes that line's newline, and the caret goes to the end of the line above, after any spaces or backslash there. At the start of the file it does nothing (R30)", [
   ["one\n‸\ntwo\n", "Backspace", "one‸\ntwo\n"],
   ["one\n‸\ntwo", "Backspace", "one‸\ntwo"],
   ["Title\n‸\n", "Backspace", "Title‸\n"],
   ["‸\nBody", "Backspace", "‸\nBody"],
-  ["red  \n‸\ntwo\n", "Backspace", "red‸  \ntwo\n", "BG.hbe-p"],
-  ["red\\\n‸\ntwo\n", "Backspace", "red‸\\\ntwo\n", "BG.bse-p"],
+  ["red  \n‸\ntwo\n", "Backspace", "red  ‸\ntwo\n", "BG.hbe-p"],
+  ["red\\\n‸\ntwo\n", "Backspace", "red\\‸\ntwo\n", "BG.bse-p"],
   ["- a\n‸\nnext\n", "Backspace", "- a‸\nnext\n"],
 ]);
 
-rule("Otherwise Backspace deletes the one character before the caret. A newline drawn as a space is such a character (R31)", [
+rule("Otherwise Backspace deletes the one character before the caret: a letter, a space, a backslash, or the newline at the start of a line (R31)", [
   ["aX‸b", "Backspace", "a‸b", "T-backspace"],
   ["hel‸lo\n", "Backspace", "he‸lo\n"],
   ["- ab‸\n", "Backspace", "- a‸\n"],
@@ -408,21 +408,21 @@ rule("Otherwise Backspace deletes the one character before the caret. A newline 
   ["x\n\nQ‸```mermaid\nA-->B\n```\ntwo\n", "Backspace", "x\n\n‸```mermaid\nA-->B\n```\ntwo\n"],
 ]);
 
-rule("Backspace of the only character on a line that a newline joins leaves the newline as a space (R31)", [
-  ["hello\nw‸\n", "Backspace", "hello ‸\n"],
-  ["hello\nw‸\n", ["Backspace", { type: "x" }], "hello x‸\n"],
-  ["hello\nw‸", "Backspace", "hello ‸"],
-  ["hello\nw‸", ["Backspace", { type: "x" }], "hello x‸"],
-  ["alpha\nbeta\nw‸\n", "Backspace", "alpha\nbeta ‸\n"],
-  ["hello\nw‸\n\nnext\n", "Backspace", "hello ‸\n\nnext\n"],
-  ["Before.\n\nhello\nw‸\n\nAfter.\n", ["Backspace", { type: "x" }], "Before.\n\nhello x‸\n\nAfter.\n"],
-  ["- hello\nw‸\n", "Backspace", "- hello ‸\n"],
-  ["> hello\nw‸\n", "Backspace", "> hello ‸\n"],
-  ["1. hello\nw‸\n", "Backspace", "1. hello ‸\n"],
-  ["- [ ] hello\nw‸\n", "Backspace", "- [ ] hello ‸\n"],
+rule("Backspace of the only character on a line leaves that line's newline, and the raw block draws the empty line (R1, R31)", [
+  ["hello\nw‸\n", "Backspace", "hello\n‸\n"],
+  ["hello\nw‸\n", ["Backspace", { type: "x" }], "hello\nx‸\n"],
+  ["hello\nw‸", "Backspace", "hello\n‸"],
+  ["hello\nw‸", ["Backspace", { type: "x" }], "hello\nx‸"],
+  ["alpha\nbeta\nw‸\n", "Backspace", "alpha\nbeta\n‸\n"],
+  ["hello\nw‸\n\nnext\n", "Backspace", "hello\n‸\n\nnext\n"],
+  ["Before.\n\nhello\nw‸\n\nAfter.\n", ["Backspace", { type: "x" }], "Before.\n\nhello\nx‸\n\nAfter.\n"],
+  ["- hello\nw‸\n", "Backspace", "- hello\n‸\n"],
+  ["> hello\nw‸\n", "Backspace", "> hello\n‸\n"],
+  ["1. hello\nw‸\n", "Backspace", "1. hello\n‸\n"],
+  ["- [ ] hello\nw‸\n", "Backspace", "- [ ] hello\n‸\n"],
 ]);
 
-rule("After spaces typed at the end of a line, the caret stays after them, and Backspace deletes one character at a time (R31, D17)", [
+rule("After spaces typed at the end of a line, the caret stays after them, and Backspace deletes one character at a time (R1, R31)", [
   ["Before.\n\nhello‸\n\nAfter.\n", [{ type: "." }, { type: " " }, { type: " " }, { type: "w" }, "Backspace"], "Before.\n\nhello.  ‸\n\nAfter.\n"],
   ["Before.\n\nhello‸\n\nAfter.\n", [{ type: "." }, { type: " " }, { type: " " }, { type: "w" }, "Backspace", "Backspace"], "Before.\n\nhello. ‸\n\nAfter.\n"],
   ["Before.\n\nhello‸\n\nAfter.\n", [{ type: "." }, { type: " " }, { type: " " }, { type: "w" }, "Backspace", "Backspace", "Backspace"], "Before.\n\nhello.‸\n\nAfter.\n"],
@@ -430,28 +430,28 @@ rule("After spaces typed at the end of a line, the caret stays after them, and B
   ["Before.\n\nhello‸\n\nAfter.\n", [{ type: " " }, { type: " " }, { type: " " }, "Backspace", "Backspace"], "Before.\n\nhello ‸\n\nAfter.\n"],
 ]);
 
-rule("A line drawn empty, such as a line of spaces or a line holding a tab, is empty for Backspace and Delete, which remove the whole line (D16, R30, R40)", [
-  ["one\n\n‸ \n\ntwo\n", "Backspace", "one\n‸\n\ntwo\n", "BG.ws.1"],
-  ["one\n\n ‸\n\ntwo\n", "Backspace", "one\n‸\n\ntwo\n"],
-  ["one\n\n‸ \n\ntwo\n", "Delete", "one\n‸\n\ntwo\n"],
-  ["one\n\n ‸\n\ntwo\n", "Delete", "one\n‸\n\ntwo\n"],
-  ["one\n\n‸\t\n\ntwo\n", "Backspace", "one\n‸\n\ntwo\n", "BG.ws.2"],
-  ["one\n\n\t‸\n\ntwo\n", "Backspace", "one\n‸\n\ntwo\n"],
-  ["one\n\n‸\t\n\ntwo\n", "Delete", "one\n‸\n\ntwo\n"],
-  ["one\n\n\t‸\n\ntwo\n", "Delete", "one\n‸\n\ntwo\n"],
+rule("A line of only spaces or tabs is not empty: Backspace and Delete delete one character there, as anywhere (R30, R31, R42)", [
+  ["one\n\n‸ \n\ntwo\n", "Backspace", "one\n‸ \n\ntwo\n", "BG.ws.1"],
+  ["one\n\n ‸\n\ntwo\n", "Backspace", "one\n\n‸\n\ntwo\n"],
+  ["one\n\n‸ \n\ntwo\n", "Delete", "one\n\n‸\n\ntwo\n"],
+  ["one\n\n ‸\n\ntwo\n", "Delete", "one\n\n ‸\ntwo\n"],
+  ["one\n\n‸\t\n\ntwo\n", "Backspace", "one\n‸\t\n\ntwo\n", "BG.ws.2"],
+  ["one\n\n\t‸\n\ntwo\n", "Backspace", "one\n\n‸\n\ntwo\n"],
+  ["one\n\n‸\t\n\ntwo\n", "Delete", "one\n\n‸\n\ntwo\n"],
+  ["one\n\n\t‸\n\ntwo\n", "Delete", "one\n\n\t‸\ntwo\n"],
 ]);
 
-rule("A caret does not sit inside a hidden marker: an edit inside hard-break spaces leaves the caret before them (D17)", [
-  ["red  ‸ \n", "Backspace", "red‸  \n"],
+rule("The raw block draws a hard break's spaces, so Backspace among them deletes one, and the caret stays where it is drawn (R1, R31)", [
+  ["red  ‸ \n", "Backspace", "red ‸ \n"],
 ]);
 
 rule("Directly after a list, task, or quote marker, Backspace removes the marker (R32, D5)", [
   ["hello\n> ‸", "Backspace", "hello\n‸"],
 ]);
 
-rule("After a hard break, Backspace deletes the newline and the hidden trailing spaces or backslash with it, so the two lines join with nothing between them (R33)", [
-  ["red  \n‸blue\n", "Backspace", "red‸blue\n", "BS.hb.1"],
-  ["red\\\n‸blue\n", "Backspace", "red‸blue\n", "BS.hb.2"],
+rule("After a hard break, Backspace at the start of the next line deletes the newline and nothing else. The spaces or the backslash stay, and the caret goes after them (R33)", [
+  ["red  \n‸blue\n", "Backspace", "red  ‸blue\n", "BS.hb.1"],
+  ["red\\\n‸blue\n", "Backspace", "red\\‸blue\n", "BS.hb.2"],
 ]);
 
 rule("A selection that covers exactly a table or an image deletes it whole. A caret at a table's end is inside the open table, and Backspace in an open table or on a raw image line deletes one source character (R34, D14)", [
@@ -463,24 +463,21 @@ rule("A selection that covers exactly a table or an image deletes it whole. A ca
   [`${TABLE}‸\n`, ["Backspace", "Backspace"], "| a | b |\n| --- | --- |\n| 1 | 2 ‸\n", "BS.tb.1"],
 ]);
 
-rule("Backspace does the same thing at a place, whether the caret moved around or not. It is not an undo of Enter: on the empty line Enter leaves under a paragraph, Backspace removes that line and the blank line above it (R18, D34, not approved)", [
+rule("Backspace does the same thing at a place, whether the caret moved around or not. Enter writes one newline, so one Backspace takes it back, as in Obsidian (R18)", [
   ["hello‸\n", ["Enter", "Backspace"], "hello‸\n", "EB.p.1"],
-  ["one\n\n‸\n", "Backspace", "one‸\n", "EB.p.7"],
-  ["hello‸\n", ["Enter", "Backspace", "Backspace"], "hell‸\n", "EB.p.2"],
+  ["one\n\n‸\n", "Backspace", "one\n‸\n", "EB.p.7"],
+  ["hello‸\n", ["Enter", "Enter", "Backspace"], "hello\n‸\n", "EB.p.2"],
   ["he‸llo\n", ["Enter", "Backspace"], "he‸llo\n", "EB.p.3"],
-  ["he‸llo\n", ["Enter", "Backspace", "Backspace"], "h‸llo\n", "EB.p.4"],
+  ["he‸llo\n", ["Enter", "Enter", "Backspace"], "he\n‸llo\n", "EB.p.4"],
   ["hello‸\n", ["Enter", { type: "x" }, "Backspace", "Backspace"], "hello‸\n", "EB.p.6"],
   ["hello‸\n\nworld\n", ["Enter", "Backspace"], "hello‸\n\nworld\n"],
   ["hello‸", ["Enter", "Backspace"], "hello‸", "EF.3"],
-  ["hello\n\n‸", "Backspace", "hello‸", "BG.p-eof2"],
-  ["hello‸", ["Enter", "Backspace", "Backspace"], "hell‸", "EF.4"],
+  ["hello\n\n‸", "Backspace", "hello\n‸", "BG.p-eof2"],
+  ["hello‸", ["Enter", "Enter", "Backspace"], "hello\n‸", "EF.4"],
   ["- a‸", ["Enter", "Enter", "Backspace"], "- a‸", "EF.9"],
-  ["- a\n\n‸", "Backspace", "- a‸"],
+  ["- a\n\n‸", "Backspace", "- a\n‸"],
   ["- a‸\n", ["Enter", "Enter", "Backspace"], "- a‸\n"],
-  ["one\n\n‸\ntwo\n", "Backspace", "one‸\n\ntwo\n", "BG.p-bl3"],
-  ["> alpha\nbeta‸\n", ["Enter", "Backspace"], "> alpha\nbeta‸\n", "EB.qc.1"],
-  ["> alpha\nbeta\n> ‸\n", "Backspace", "> alpha\nbeta‸\n"],
-  ["> alpha\nbeta‸", ["Enter", "Backspace"], "> alpha\nbeta‸"],
+  ["one\n\n‸\ntwo\n", "Backspace", "one\n‸\ntwo\n", "BG.p-bl3"],
 ]);
 
 rule("After Enter on an item or a quote line, Backspace removes one marker, as it does there anyway (R18, R32, D5)", [
@@ -488,26 +485,27 @@ rule("After Enter on an item or a quote line, Backspace removes one marker, as i
   ["1. alpha‸\n", ["Enter", "Backspace"], "1. alpha\n‸\n", "EB.ol.1"],
   ["> quote‸\n", ["Enter", "Backspace"], "> quote\n‸\n", "EB.q.1"],
   ["- a\ncont‸\n", ["Enter", "Backspace"], "- a\ncont\n‸\n"],
+  ["> alpha\nbeta‸\n", ["Enter", "Backspace"], "> alpha\nbeta\n‸\n", "EB.qc.1"],
+  ["> alpha\nbeta\n> ‸\n", "Backspace", "> alpha\nbeta\n‸\n"],
+  ["> alpha\nbeta‸", ["Enter", "Backspace"], "> alpha\nbeta\n‸"],
 ]);
 
-rule("At the start of a paragraph directly under another paragraph, Backspace joins the two with no space, and Delete at the end of the first paragraph does the same. Spaces at the end of the first paragraph are not seen, so they go too (R18, R33, D34, not approved)", [
-  ["he\n\n‸llo", "Backspace", "he‸llo", "BS.pad.1"],
-  ["one\n\n‸two", "Backspace", "one‸two"],
-  ["one\n\n‸two\n", "Backspace", "one‸two\n", "BS.p.3"],
-  ["hello\n\n‸ world\n", "Backspace", "hello‸ world\n"],
-  ["red  \n\n‸blue", "Backspace", "red‸blue", "BS.pad.2"],
-  ["red  \n\n‸blue\n", "Backspace", "red‸blue\n"],
-  ["red\\\n\n‸blue\n", "Backspace", "red‸blue\n"],
-  // Open question for the owner: D34 is QA's reading, not approved, and the cells
-  // BS.pad.2 and DL.pad.2 cover two spaces only. A single trailing space stays
-  // until the owner decides.
-  ["red \n\n‸blue\n", "Backspace", "red ‸blue\n", "a single trailing space is kept when two paragraphs join (D34 not approved)"],
-  ["he‸\n\nllo", "Delete", "he‸llo", "DL.pad.1"],
-  ["one‸\n\ntwo\n", "Delete", "one‸two\n", "DL.p.3"],
-  ["red‸  \n\nblue", "Delete", "red‸blue", "DL.pad.2"],
-  ["red  ‸\n\nblue\n", "Delete", "red‸blue\n"],
-  ["red‸\\\n\nblue\n", "Delete", "red‸blue\n"],
-  ["red ‸\n\nblue\n", "Delete", "red ‸blue\n", "a single trailing space is kept when two paragraphs join (D34 not approved)"],
+rule("At the start of a paragraph under another paragraph, Backspace deletes the one newline before the caret, as in Obsidian, and Delete at the end of the first paragraph deletes the one newline after it. Spaces at the end of the first paragraph are drawn and stay (R18, R31, R42)", [
+  ["he\n\n‸llo", "Backspace", "he\n‸llo", "BS.pad.1"],
+  ["he\n\n‸llo", ["Backspace", "Backspace"], "he‸llo"],
+  ["one\n\n‸two", "Backspace", "one\n‸two"],
+  ["one\n\n‸two\n", "Backspace", "one\n‸two\n", "BS.p.3"],
+  ["hello\n\n‸ world\n", "Backspace", "hello\n‸ world\n"],
+  ["red  \n\n‸blue", "Backspace", "red  \n‸blue", "BS.pad.2"],
+  ["red  \n\n‸blue\n", "Backspace", "red  \n‸blue\n"],
+  ["red\\\n\n‸blue\n", "Backspace", "red\\\n‸blue\n"],
+  ["red \n\n‸blue\n", "Backspace", "red \n‸blue\n"],
+  ["he‸\n\nllo", "Delete", "he‸\nllo", "DL.pad.1"],
+  ["one‸\n\ntwo\n", "Delete", "one‸\ntwo\n", "DL.p.3"],
+  ["red‸  \n\nblue", "Delete", "red‸ \n\nblue", "DL.pad.2"],
+  ["red  ‸\n\nblue\n", "Delete", "red  ‸\nblue\n"],
+  ["red‸\\\n\nblue\n", "Delete", "red‸\n\nblue\n"],
+  ["red ‸\n\nblue\n", "Delete", "red ‸\nblue\n"],
 ]);
 
 rule("Typing replaces a selection, and Backspace and Delete delete it (R90)", [
@@ -546,7 +544,7 @@ rule("A selection delete that takes one marker of a comment keeps the comment on
   ["«See {c1}th‸is{/c1} now." + THREAD, "Backspace", "‸{c1}is{/c1} now." + THREAD, "SX.10"],
 ]);
 
-rule("On an empty line, Delete removes that line, and the caret stays before the next line's text (R40, D31)", [
+rule("On an empty line, Delete removes the one newline that ends it, and nothing else, so the line under it moves up into its place, with the caret at its start (R40, D31)", [
   ["‸\ntwo\n", "Delete", "‸two\n", "DL.bl.2"],
   ["‸\nBody", "Delete", "‸Body"],
   ["one\n‸\ntwo", "Delete", "one\n‸two"],
@@ -554,19 +552,16 @@ rule("On an empty line, Delete removes that line, and the caret stays before the
   ["# Title\n‸\n- a\n", "Delete", "# Title\n‸- a\n", "DL.bl.4"],
   ["one\n‸\ntwo\n", "Delete", "one\n‸two\n"],
   ["- a\n‸\n\nnext\n", "Delete", "- a\n‸\nnext\n"],
-  ["Title\n‸\n", "Delete", "Title‸\n"],
+  ["Title\n‸\n", "Delete", "Title\n‸"],
+  ["- a\n‸\nnext\n", "Delete", "- a\n‸next\n"],
+  ["> a\n‸\nnext\n", "Delete", "> a\n‸next\n"],
+  ["1. a\n‸\nnext\n", "Delete", "1. a\n‸next\n"],
+  ["> - a\n‸\nnext\n", "Delete", "> - a\n‸next\n"],
+  ["- a\nmore\n‸\nnext\n", "Delete", "- a\nmore\n‸next\n"],
+  ["* a\n‸\nnext\n", "Delete", "* a\n‸next\n"],
+  ["- [ ] a\n‸\nnext\n", "Delete", "- [ ] a\n‸next\n"],
+  ["+ a\n‸\nnext\n", "Delete", "+ a\n‸next\n"],
 ]);
-
-rule("Where removing an empty line would merge blocks, as in - a, an empty line, and next, the file needs that blank line, and Delete leaves it (R40, D31, not approved)", [
-  ["- a\n‸\nnext\n", "Delete", "- a\n‸\nnext\n"],
-  ["> a\n‸\nnext\n", "Delete", "> a\n‸\nnext\n"],
-  ["1. a\n‸\nnext\n", "Delete", "1. a\n‸\nnext\n"],
-  ["> - a\n‸\nnext\n", "Delete", "> - a\n‸\nnext\n"],
-  ["- a\nmore\n‸\nnext\n", "Delete", "- a\nmore\n‸\nnext\n"],
-  ["* a\n‸\nnext\n", "Delete", "* a\n‸\nnext\n"],
-  ["- [ ] a\n‸\nnext\n", "Delete", "- [ ] a\n‸\nnext\n"],
-  ["+ a\n‸\nnext\n", "Delete", "+ a\n‸\nnext\n"],
-], { answer: "noop" });
 
 rule("Otherwise Delete removes the one character after the caret (R41)", [
   ["a‸Xb", "Delete", "a‸b", "T-delete"],
@@ -574,9 +569,9 @@ rule("Otherwise Delete removes the one character after the caret (R41)", [
   ["hello‸\nworld", "Delete", "hello‸world", "DL.sp.1"],
 ]);
 
-rule("When only hidden hard-break markers lie between the caret and the newline, Delete removes the newline and the markers (R42, D15, D35)", [
-  ["red‸  \nblue\n", "Delete", "red‸blue\n", "DL.hb.1"],
-  ["red‸\\\nblue\n", "Delete", "red‸blue\n", "DL.hb.2"],
+rule("Each Delete deletes one character, the one after the caret. Spaces or a backslash before a newline are drawn, so Delete before them deletes one of them (R42)", [
+  ["red‸  \nblue\n", "Delete", "red‸ \nblue\n", "DL.hb.1"],
+  ["red‸\\\nblue\n", "Delete", "red‸\nblue\n", "DL.hb.2"],
 ]);
 
 rule("Dragging selected text moves it, as one edit (R88, D20)", [

@@ -23,7 +23,7 @@ import {
   vimDrawsBlockCaret,
   vimStatusText,
 } from "../src/editor.js";
-import { splitCommentNote, lockSpans, lockIndexAt, blockSpan, commentRangeReason, skipHidden, lineCaret, enterInsert, shiftBreak, endBeforeTail, endBeforeTrailingCommentFence, ruleLineStop, gapCaretStops } from "../src/doc.js";
+import { splitCommentNote, lockSpans, lockIndexAt, blockSpan, commentRangeReason, skipHidden, enterInsert, shiftBreak, endBeforeTrailingCommentFence, ruleLineStop, gapCaretStops, holdCaretLine, markCaretUnder } from "../src/doc.js";
 import { createMemoryTransport, createSocketTransport, retryDelay } from "../src/session.js";
 import { gLines } from "../src/vim.js";
 
@@ -38,7 +38,8 @@ test("a bold run shows its markers while the caret is in its paragraph, and hide
   const inside = plan(A, 10);
   const insideProse = inside.lines.filter((line) => !line.empty);
   assert.equal(insideProse.length, 1);
-  assert.equal(insideProse[0].text, "**hello** next");
+  // The raw block draws each source line as a line of its own (R1).
+  assert.equal(drawnLines(insideProse[0]), "**hello**\nnext");
 
   const p = plan(A, A.length);
   const prose = p.lines.filter((line) => !line.empty);
@@ -68,10 +69,13 @@ test("the caret's paragraph draws as source, with each marker in the run it open
   assert.equal(prose.length, 1);
   const line0 = prose[0];
   assert.equal(line0.raw, true);
-  assert.equal(line0.text, "**hello** next");
+  // Each source line is a line of its own, so the newline is a break, not a run (R1).
+  assert.equal(drawnLines(line0), "**hello**\nnext");
+  assert.equal(line0.text, "**hello**next");
   assert.equal(line0.start, 0);
   assert.equal(line0.end, 14);
-  assert.equal(line0.text.length, line0.end - line0.start);
+  // Every stored character is drawn: the runs and the one break.
+  assert.equal(drawnLines(line0).length, line0.end - line0.start);
   assert.equal(line0.runs.map((run) => run.text).join(""), line0.text);
   assert.ok(line0.classes.includes("md-raw"));
   assert.ok(line0.classes.includes("md-p"));
@@ -82,9 +86,10 @@ test("the caret's paragraph draws as source, with each marker in the run it open
   assert.deepEqual(bold.classes, ["md-strong"]);
   assert.equal(bold.classes.includes("md-syntax"), false);
   assert.equal(bold.text.length, bold.end - bold.start);
-  const space = line0.runs.find((run) => run.start === 9);
-  assert.equal(space.text, " ");
-  assert.equal(space.end, 10);
+  assert.equal(line0.runs.some((run) => run.start === 9), false);
+  const newline = line0.parts.find((part) => part.type === "break");
+  assert.equal(newline.start, 9);
+  assert.equal(newline.end, 10);
   assert.equal(A[9], "\n");
   const next = line0.runs.find((run) => run.text === "next");
   assert.equal(next.start, 10);
@@ -101,6 +106,12 @@ function shownText(block) {
   return block.runs.map((run) => run.text).join("");
 }
 
+// The drawn characters of a block, with "\n" for each break part, so a raw
+// block that draws each source line as a line of its own reads line by line (R1).
+function drawnLines(block) {
+  return (block.parts || block.runs).map((part) => (part.type === "break" ? "\n" : part.type === "run" ? part.text : "")).join("");
+}
+
 test("wrapped paragraph is one block", () => {
   const doc = "Alpha\nBeta\n";
   assert.equal(doc.length, 11);
@@ -113,16 +124,25 @@ test("wrapped paragraph is one block", () => {
     const block = blocks[0];
     assert.equal(block.start, 0);
     assert.equal(block.end, 10);
-    assert.equal(shownText(block), "Alpha Beta");
-    assert.equal(shownText(block).includes("\n"), false);
-    const space = block.runs.find((run) => run.start === 5);
-    assert.equal(space.text, " ");
-    assert.equal(space.end, 6);
-    assert.equal(doc[space.start], "\n");
+    // The caret's block draws each source line as a line of its own (R1).
+    // Rendered text draws the soft newline as a space (R31).
+    assert.equal(block.raw, cursor <= 10);
+    if (block.raw) {
+      assert.equal(block.runs.some((run) => run.start === 5), false);
+      const newline = block.parts.find((part) => part.type === "break");
+      assert.equal(newline.start, 5);
+      assert.equal(newline.end, 6);
+    } else {
+      assert.equal(block.parts.some((part) => part.type === "break"), false);
+      const space = block.runs.find((run) => run.start === 5);
+      assert.equal(space.text, " ");
+      assert.equal(space.end, 6);
+    }
+    assert.equal(doc[5], "\n");
     assert.equal(block.runs.some((run) => run.text === "Alpha" && run.text === "Beta"), false);
-    shown.push(shownText(block));
+    shown.push(drawnLines(block));
   }
-  assert.deepEqual(shown, ["Alpha Beta", "Alpha Beta", "Alpha Beta", "Alpha Beta", "Alpha Beta"]);
+  assert.deepEqual(shown, ["Alpha\nBeta", "Alpha\nBeta", "Alpha\nBeta", "Alpha\nBeta", "Alpha Beta"]);
   assert.equal(doc, "Alpha\nBeta\n");
 
   const bare = "Alpha\nBeta";
@@ -130,7 +150,7 @@ test("wrapped paragraph is one block", () => {
   const bareBlock = proseBlocks(bare, 0)[0];
   assert.equal(proseBlocks(bare, 0).length, 1);
   assert.equal(proseBlocks(bare, 9).length, 1);
-  assert.equal(shownText(bareBlock), "Alpha Beta");
+  assert.equal(drawnLines(bareBlock), "Alpha\nBeta");
   assert.equal(bareBlock.end, 10);
   assert.equal(bare[5], "\n");
 
@@ -140,33 +160,46 @@ test("wrapped paragraph is one block", () => {
   assert.equal(shownText(splitBlocks[0]), "Alpha");
   assert.equal(shownText(splitBlocks[1]), "Beta");
 
+  // A line of only a space is drawn with its space in the raw block (R1).
   const spaced = "Alpha\n \nBeta\n";
-  assert.equal(shownText(proseBlocks(spaced, 0)[0]), "Alpha   Beta");
+  assert.equal(drawnLines(proseBlocks(spaced, 0)[0]), "Alpha\n \nBeta");
+  assert.equal(shownText(proseBlocks(spaced, spaced.length)[0]), "Alpha   Beta");
   assert.equal(spaced[6], " ");
 
   const item = proseBlocks("- Alpha\nBeta\n", 0);
   assert.equal(item.length, 1);
   assert.ok(item[0].classes.includes("md-li"));
-  assert.equal(shownText(item[0]), "- Alpha Beta");
+  assert.equal(drawnLines(item[0]), "- Alpha\nBeta");
   const quoted = proseBlocks("> Alpha\nBeta\n", 0);
   assert.equal(quoted.length, 1);
   assert.ok(quoted[0].classes.includes("md-quote"));
-  assert.equal(shownText(quoted[0]), "Alpha Beta");
+  assert.equal(drawnLines(quoted[0]), "Alpha\nBeta");
   assert.equal(shownText(quoted[0]).includes(">"), false);
   assert.equal(proseBlocks("```js\nlet x\n```\n", 20).filter((line) => line.classes.includes("md-codeblock")).length, 1);
 });
 
-test("wrapped paragraph hard break hides its marker", () => {
+test("a wrapped paragraph's hard break is drawn with its marker while raw, and rendered text hides the marker (R1)", () => {
+  // The caret's block draws every stored character and each source line as a
+  // line of its own (R1). Rendered text hides the marker and keeps the break.
+  const rendered = (doc) => proseBlocks(doc, doc.length)[0];
   const spaces = "red  \nblue\n";
   assert.equal(spaces.length, 11);
   const spacesBlock = proseBlocks(spaces, 0)[0];
   assert.equal(proseBlocks(spaces, 0).length, 1);
   assert.equal(proseBlocks(spaces, 6).length, 1);
-  assert.equal(shownText(spacesBlock), "redblue");
-  assert.equal(spacesBlock.runs.some((run) => run.text.includes(" ")), false);
+  assert.equal(spacesBlock.raw, true);
+  assert.equal(drawnLines(spacesBlock), "red  \nblue");
+  const redRun = spacesBlock.runs.find((run) => run.start === 0);
+  assert.equal(redRun.text, "red  ");
+  assert.equal(redRun.end, 5);
   const spacesBreak = spacesBlock.parts.find((part) => part.type === "break");
   assert.equal(spacesBreak.start, 5);
   assert.equal(spacesBreak.end, 6);
+  const spacesShown = rendered(spaces);
+  assert.equal(spacesShown.raw, false);
+  assert.equal(drawnLines(spacesShown), "red\nblue");
+  assert.equal(spacesShown.runs.some((run) => run.text.includes(" ")), false);
+  assert.equal(spacesShown.parts.find((part) => part.type === "break").start, 5);
   assert.equal(spaces[3], " ");
   assert.equal(spaces[4], " ");
   assert.equal(spaces[5], "\n");
@@ -174,60 +207,80 @@ test("wrapped paragraph hard break hides its marker", () => {
 
   const three = "red   \nblue\n";
   const threeBlock = proseBlocks(three, 0)[0];
-  assert.equal(shownText(threeBlock), "redblue");
+  assert.equal(drawnLines(threeBlock), "red   \nblue");
   assert.equal(threeBlock.parts.find((part) => part.type === "break").start, 6);
+  assert.equal(drawnLines(rendered(three)), "red\nblue");
+  assert.equal(rendered(three).parts.find((part) => part.type === "break").start, 6);
   assert.equal(three, "red   \nblue\n");
 
   const slash = "red\\\nblue\n";
   assert.equal(slash.length, 10);
   const slashBlock = proseBlocks(slash, 0)[0];
-  assert.equal(shownText(slashBlock), "redblue");
-  assert.equal(slashBlock.runs.some((run) => run.text.includes("\\")), false);
+  assert.equal(drawnLines(slashBlock), "red\\\nblue");
+  assert.equal(slashBlock.runs.find((run) => run.start === 0).end, 4);
   assert.equal(slashBlock.parts.find((part) => part.type === "break").start, 4);
+  const slashShown = rendered(slash);
+  assert.equal(drawnLines(slashShown), "red\nblue");
+  assert.equal(slashShown.runs.some((run) => run.text.includes("\\")), false);
+  assert.equal(slashShown.parts.find((part) => part.type === "break").start, 4);
   assert.equal(slash[3], "\\");
   assert.equal(slash, "red\\\nblue\n");
 
+  // One trailing space is not a hard break: the raw block draws it and ends
+  // the line, and rendered text draws the soft newline as a space (R31).
   const one = "red \nblue\n";
   const oneBlock = proseBlocks(one, 0)[0];
-  assert.equal(shownText(oneBlock), "red  blue");
-  assert.equal(oneBlock.parts.some((part) => part.type === "break"), false);
-  const mapped = oneBlock.runs.find((run) => run.start === 4);
+  assert.equal(drawnLines(oneBlock), "red \nblue");
+  const oneShown = rendered(one);
+  assert.equal(drawnLines(oneShown), "red  blue");
+  assert.equal(oneShown.parts.some((part) => part.type === "break"), false);
+  const mapped = oneShown.runs.find((run) => run.start === 4);
   assert.equal(mapped.text, " ");
   assert.equal(one[4], "\n");
   assert.equal(one, "red \nblue\n");
 
   const kept = "red\\ \nblue\n";
   const keptBlock = proseBlocks(kept, 0)[0];
-  assert.equal(shownText(keptBlock), "red\\  blue");
-  assert.equal(keptBlock.parts.some((part) => part.type === "break"), false);
+  assert.equal(drawnLines(keptBlock), "red\\ \nblue");
+  const keptShown = rendered(kept);
+  assert.equal(drawnLines(keptShown), "red\\  blue");
+  assert.equal(keptShown.parts.some((part) => part.type === "break"), false);
   assert.equal(kept[3], "\\");
 
   const mixed = "red  \nblue\ngreen\n";
   const mixedBlock = proseBlocks(mixed, 0)[0];
   assert.equal(proseBlocks(mixed, 11).length, 1);
-  assert.equal(shownText(mixedBlock), "redblue green");
-  assert.equal(mixedBlock.parts.filter((part) => part.type === "break").length, 1);
-  assert.equal(mixedBlock.parts.find((part) => part.type === "break").start, 5);
-  const soft = mixedBlock.runs.find((run) => run.start === 10);
+  assert.equal(drawnLines(mixedBlock), "red  \nblue\ngreen");
+  assert.deepEqual(mixedBlock.parts.filter((part) => part.type === "break").map((part) => part.start), [5, 10]);
+  const mixedShown = rendered(mixed);
+  assert.equal(drawnLines(mixedShown), "red\nblue green");
+  assert.equal(mixedShown.parts.filter((part) => part.type === "break").length, 1);
+  assert.equal(mixedShown.parts.find((part) => part.type === "break").start, 5);
+  const soft = mixedShown.runs.find((run) => run.start === 10);
   assert.equal(soft.text, " ");
   assert.equal(mixed[10], "\n");
 
   const only = "a  \n";
   const onlyBlock = proseBlocks(only, 0)[0];
-  assert.equal(shownText(onlyBlock), "a");
+  assert.equal(drawnLines(onlyBlock), "a  \n");
   assert.equal(onlyBlock.parts.find((part) => part.type === "break").start, 3);
+  assert.equal(drawnLines(rendered(only)), "a\n");
+  assert.equal(rendered(only).parts.find((part) => part.type === "break").start, 3);
   assert.equal(only[3], "\n");
   assert.equal(only, "a  \n");
 
-  assert.equal(shownText(proseBlocks("red  ", 0)[0]), "red  ");
-  assert.equal(proseBlocks("red  ", 0)[0].parts.some((part) => part.type === "break"), false);
-  assert.equal(shownText(proseBlocks("red\\", 0)[0]), "red\\");
-  assert.equal(proseBlocks("red\\", 0)[0].parts.some((part) => part.type === "break"), false);
+  // With no newline after them, the spaces or the backslash are not a break.
+  for (const cursor of [0, -1]) {
+    assert.equal(drawnLines(proseBlocks("red  ", cursor)[0]), "red  ");
+    assert.equal(proseBlocks("red  ", cursor)[0].parts.some((part) => part.type === "break"), false);
+    assert.equal(drawnLines(proseBlocks("red\\", cursor)[0]), "red\\");
+    assert.equal(proseBlocks("red\\", cursor)[0].parts.some((part) => part.type === "break"), false);
+  }
 });
 
-test("spaces typed into a hard-break tail stay drawn up to the caret", () => {
-  const shown = (doc, cursor, reveal) => {
-    const block = plan(doc, cursor, reveal).lines.find((line) => line.type === "line" && !line.hr && (line.parts || []).some((part) => part.type === "break"));
+test("the caret's block draws every space or backslash of a hard-break tail, wherever the caret stands in it, and rendered text hides them (R1)", () => {
+  const shown = (doc, cursor) => {
+    const block = plan(doc, cursor).lines.find((line) => line.type === "line" && !line.hr && (line.parts || []).some((part) => part.type === "break"));
     return {
       text: block.runs.map((run) => run.text).join(""),
       breaks: block.parts.filter((part) => part.type === "break").length,
@@ -237,19 +290,24 @@ test("spaces typed into a hard-break tail stay drawn up to the caret", () => {
   const inside = three.indexOf("beta") + 5;
   assert.equal(three[inside - 1], " ");
   assert.equal(three[inside], " ");
-  assert.deepEqual(shown(three, inside, false), { text: "alpha beta", breaks: 1 });
-  assert.deepEqual(shown(three, inside, true), { text: "alpha beta ", breaks: 1 });
+  for (const cursor of [three.indexOf("alpha"), inside, three.indexOf("beta") + 4, three.length - 1]) {
+    assert.deepEqual(shown(three, cursor), { text: "alpha beta   ", breaks: 1 });
+  }
+  assert.deepEqual(shown(three, 0), { text: "alpha beta", breaks: 1 });
 
   const end = "alpha beta.  \nblue\n";
   const nl = end.indexOf("\n");
   assert.equal(end[nl], "\n");
-  assert.deepEqual(shown(end, nl, false), { text: "alpha beta.blue", breaks: 1 });
-  assert.deepEqual(shown(end, nl, true), { text: "alpha beta.  blue", breaks: 1 });
+  assert.deepEqual(shown(end, nl), { text: "alpha beta.  blue", breaks: 1 });
+  assert.deepEqual(shown(end, 0), { text: "alpha beta.  blue", breaks: 1 });
+  assert.deepEqual(shown(end, end.length), { text: "alpha beta.blue", breaks: 1 });
 
   const slash = "alpha beta.\\\nblue\n";
-  assert.deepEqual(shown(slash, slash.indexOf("\n"), true), { text: "alpha beta.blue", breaks: 1 });
+  assert.deepEqual(shown(slash, slash.indexOf("\n")), { text: "alpha beta.\\blue", breaks: 1 });
+  assert.deepEqual(shown(slash, slash.length), { text: "alpha beta.blue", breaks: 1 });
   const bare = "  \n";
-  assert.deepEqual(shown(bare, bare.indexOf("\n"), true), { text: "", breaks: 1 });
+  assert.deepEqual(shown(bare, bare.indexOf("\n")), { text: "  ", breaks: 1 });
+  assert.deepEqual(shown(bare, 0), { text: "  ", breaks: 1 });
 });
 
 test("typing a space into a hard-break tail draws that space and leaves the caret after it", () => {
@@ -261,11 +319,12 @@ test("typing a space into a hard-break tail draws that space and leaves the care
     const doc = "# Notes\n\nalpha beta  \n";
     const at = doc.indexOf("beta") + 4;
     const view = createEditor(mounted.root, doc, at);
-    assert.deepEqual(textOf("alpha"), ["alpha beta"]);
+    // The caret's block draws the hard break's spaces (R1).
+    assert.deepEqual(textOf("alpha"), ["alpha beta  "]);
     press(" ");
     assert.equal(view.getState().doc, "# Notes\n\nalpha beta   \n");
     assert.equal(view.getState().cursor, at + 1);
-    assert.deepEqual(textOf("alpha"), ["alpha beta "]);
+    assert.deepEqual(textOf("alpha"), ["alpha beta   "]);
     view.destroy();
 
     const end = "# Notes\n\nalpha beta\n";
@@ -327,17 +386,24 @@ test("wrapped paragraph maps the joining space and edits at that newline", () =>
   };
   const press = (inputType, data) => input(mounted, inputType, data);
   try {
-    for (const cursor of [0, 5, 6]) {
+    // The caret's block is one line element that draws the newline as a <br>
+    // (R1). Rendered text draws it as a space (R31).
+    for (const cursor of [0, 5, 6, 11]) {
       const view = createEditor(mounted.root, doc, cursor);
       const lines = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && (node.textContent || "").includes("Alpha"));
       assert.equal(lines.length, 1);
       assert.equal(lines[0].textContent.includes("Beta"), true);
       assert.equal(lines[0].textContent.includes("\n"), false);
+      const breaks = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "5");
+      const spaces = mounted.findAll((node) => node.nodeType === 3 && node.textContent === " ");
+      assert.equal(breaks.length, cursor === 11 ? 0 : 1);
+      assert.equal(spaces.length, cursor === 11 ? 1 : 0);
+      assert.equal(lines[0].textContent.includes("Alpha Beta"), cursor === 11);
       assert.equal(view.getState().doc, doc);
       view.destroy();
     }
 
-    const view = createEditor(mounted.root, doc, 0);
+    const view = createEditor(mounted.root, doc, doc.length);
     const space = mounted.findAll((node) => node.nodeType === 3 && node.textContent === " ")[0];
     assert.ok(space);
     assert.equal(mapOffset(space, 0), 5);
@@ -348,7 +414,7 @@ test("wrapped paragraph maps the joining space and edits at that newline", () =>
     assert.equal(view.getState().cursor, 5);
     view.destroy();
 
-    const typing = createEditor(mounted.root, doc, 0);
+    const typing = createEditor(mounted.root, doc, doc.length);
     const again = mounted.findAll((node) => node.nodeType === 3 && node.textContent === " ")[0];
     caret(again, 0);
     press("insertText", "X");
@@ -362,9 +428,11 @@ test("wrapped paragraph maps the joining space and edits at that newline", () =>
     assert.equal(mapOffset(br, 0), 5);
     const blue = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "blue")[0];
     caret(blue, 0);
+    // Backspace after a hard break deletes the newline and nothing else, and
+    // the caret goes after the spaces (R33).
     press("deleteContentBackward");
-    assert.equal(hard.getState().doc, "redblue\n");
-    assert.equal(hard.getState().cursor, 3);
+    assert.equal(hard.getState().doc, "red  blue\n");
+    assert.equal(hard.getState().cursor, 5);
     hard.destroy();
   } finally {
     mounted.restore();
@@ -388,14 +456,24 @@ test("quoted paragraph is one block", () => {
     assert.deepEqual(block.classes, cursor <= 10
       ? ["md-raw", "md-quote", "md-block-quote", "md-run-start", "md-run-end"]
       : ["md-quote", "md-block-quote", "md-run-start", "md-run-end", "md-trail-p"]);
-    assert.equal(shownText(block), "hi there");
+    // The raw block draws each source line as a line of its own, and the
+    // quote's > stays its bar, not text (R1). Rendered text joins the lines
+    // with a space (R31).
     assert.equal(shownText(block).includes(">"), false);
-    assert.equal(shownText(block).includes("\n"), false);
-    const space = block.runs.find((run) => run.start === 4);
-    assert.equal(space.text, " ");
-    assert.equal(space.end, 5);
-    assert.equal(doc[space.start], "\n");
-    assert.ok(space.classes.includes("md-quote"));
+    assert.equal(doc[4], "\n");
+    if (block.raw) {
+      assert.equal(drawnLines(block), "hi\nthere");
+      assert.equal(block.runs.some((run) => run.start === 4), false);
+      const newline = block.parts.find((part) => part.type === "break");
+      assert.equal(newline.start, 4);
+      assert.equal(newline.end, 5);
+    } else {
+      assert.equal(drawnLines(block), "hi there");
+      const space = block.runs.find((run) => run.start === 4);
+      assert.equal(space.text, " ");
+      assert.equal(space.end, 5);
+      assert.ok(space.classes.includes("md-quote"));
+    }
     const hi = block.runs.find((run) => run.text === "hi");
     assert.equal(hi.start, 2);
     assert.equal(hi.end, 4);
@@ -404,16 +482,16 @@ test("quoted paragraph is one block", () => {
     assert.equal(there.start, 5);
     assert.equal(there.end, 10);
     for (const run of block.runs) assert.equal(run.text.length, run.end - run.start);
-    shown.push(shownText(block));
+    shown.push(drawnLines(block));
   }
-  assert.deepEqual(shown, ["hi there", "hi there", "hi there", "hi there", "hi there", "hi there", "hi there", "hi there"]);
+  assert.deepEqual(shown, ["hi\nthere", "hi\nthere", "hi\nthere", "hi\nthere", "hi\nthere", "hi\nthere", "hi\nthere", "hi there"]);
   assert.equal(doc, "> hi\nthere\n");
 
   const bare = "> hi\nthere";
   const bareBlock = proseBlocks(bare, 0)[0];
   assert.equal(proseBlocks(bare, 0).length, 1);
   assert.equal(proseBlocks(bare, bare.length).length, 1);
-  assert.equal(shownText(bareBlock), "hi there");
+  assert.equal(drawnLines(bareBlock), "hi\nthere");
   assert.equal(bareBlock.end, bare.length);
   assert.equal(bare[4], "\n");
 
@@ -422,7 +500,7 @@ test("quoted paragraph is one block", () => {
   assert.equal(proseBlocks(marked, 0).length, 1);
   assert.equal(proseBlocks(marked, 5).length, 1);
   assert.equal(rawMarked.raw, true);
-  assert.equal(shownText(rawMarked), "**hi** there");
+  assert.equal(drawnLines(rawMarked), "**hi**\nthere");
   assert.equal(shownText(rawMarked).includes(">"), false);
   const stars = rawMarked.runs.find((run) => run.text === "**hi**");
   assert.equal(stars.start, 2);
@@ -441,7 +519,8 @@ test("quoted paragraph is one block", () => {
   assert.equal(marked, "> **hi**\nthere\n");
 
   const triple = "> one\ntwo\nthree\n";
-  assert.equal(shownText(proseBlocks(triple, triple.indexOf("two"))[0]), "one two three");
+  assert.equal(drawnLines(proseBlocks(triple, triple.indexOf("two"))[0]), "one\ntwo\nthree");
+  assert.equal(drawnLines(proseBlocks(triple, triple.length)[0]), "one two three");
   assert.equal(proseBlocks(triple, triple.indexOf("three")).length, 1);
   assert.ok(proseBlocks(triple, triple.indexOf("three"))[0].classes.includes("md-quote"));
 
@@ -454,7 +533,7 @@ test("quoted paragraph is one block", () => {
   const nextQuote = "> a\nb\n> c\n";
   const nextBlocks = proseBlocks(nextQuote, 0);
   assert.equal(nextBlocks.length, 2);
-  assert.equal(shownText(nextBlocks[0]), "a b");
+  assert.equal(drawnLines(nextBlocks[0]), "a\nb");
   assert.ok(nextBlocks[0].classes.includes("md-quote"));
   assert.equal(shownText(nextBlocks[1]), "c");
   assert.ok(nextBlocks[1].classes.includes("md-quote"));
@@ -474,7 +553,8 @@ test("quoted paragraph is one block", () => {
   const headed = "> a\nb\n# C\n";
   const headedBlocks = proseBlocks(headed, 0);
   assert.equal(headedBlocks.length, 2);
-  assert.equal(shownText(headedBlocks[0]), "a b");
+  assert.equal(drawnLines(headedBlocks[0]), "a\nb");
+  assert.equal(drawnLines(proseBlocks(headed, headed.length)[0]), "a b");
   assert.ok(headedBlocks[0].classes.includes("md-quote"));
   assert.equal(shownText(headedBlocks[1]), "C");
   assert.equal(doc, "> hi\nthere\n");
@@ -516,15 +596,22 @@ test("a trailing newline is not its own block", () => {
   assert.equal(bareBlocks[0].raw, true);
 
   // The empty line after a final newline is drawn only while the caret is on it.
+  // A letter typed there continues the paragraph, so that line is drawn as the
+  // paragraph's last line, directly under Beta (R11).
   const mounted = mountEditor();
   try {
     const away = createEditor(mounted.root, doc, 0);
     const hidden = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.dataset && node.dataset.start === String(doc.length));
     assert.equal(hidden.length, 0);
+    assert.equal(caretLineOf(mounted).length, 0);
     away.destroy();
     const onIt = createEditor(mounted.root, doc, doc.length);
-    const line = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.dataset && node.dataset.start === String(doc.length) && node.dataset.end === String(doc.length))[0];
+    assert.equal(editorLines(mounted).length, 1);
+    const line = caretLineOf(mounted)[0];
     assert.ok(line);
+    assert.equal(line.dataset.start, String(doc.length));
+    assert.equal(line.dataset.end, String(doc.length));
+    assert.equal(line.parentElement, editorLines(mounted)[0]);
     const br = line.childNodes.find((node) => String(node.nodeName).toUpperCase() === "BR");
     assert.ok(br);
     assert.equal(mapOffset(br, 0), doc.length);
@@ -603,10 +690,12 @@ test("a plain paragraph keeps its mark and a blank stays a line", () => {
   assert.ok(inTwo[0].classes.includes("md-paragraph"));
   assert.ok(inTwo[2].classes.includes("md-paragraph"));
 
+  // The blank the caret stands on is the raw block, drawn as an empty line,
+  // not as padding (R7).
   const onBlank = plan("one\n\ntwo\n", 4).blocks;
   assert.equal(onBlank[1].empty, true);
   assert.equal(onBlank[1].raw, true);
-  assert.ok(onBlank[1].classes.includes("md-paragraph-gap"));
+  assert.equal(onBlank[1].classes.includes("md-paragraph-gap"), false);
   assert.equal(onBlank[1].classes.includes("md-paragraph"), false);
 
   const entered = plan("hello\n\n\n", 7).blocks;
@@ -705,37 +794,48 @@ test("a plain paragraph keeps its mark and a blank stays a line", () => {
   assert.equal(rule.some((block) => block.classes.includes("md-paragraph")), false);
 });
 
-test("movement skips the blank between paragraphs", () => {
-  assert.equal(placeMove("one\n\ntwo\n", 1, 4, "forward", "line"), 5);
-  assert.equal(placeMove("one\n\ntwo\n", 5, 4, "backward", "line"), 3);
-  assert.equal(placeMove("one\n\ntwo\n", 4, 4, "forward", "line"), 5);
-  assert.equal(placeMove("one\n\ntwo\n", 4, 4, "backward", "line"), 3);
-  assert.equal(placeMove("one\n\ntwo\n", 0, 6, "forward", "line"), 6);
-  assert.equal(placeMove("one\n\ntwo\n", 6, 0, "backward", "line"), 0);
-  assert.equal(placeMove("one\n\ntwo\n", 1, 4, "forward", "character"), 5);
-  assert.equal(placeMove("one\n\ntwo\n", 5, 4, "backward", "character"), 3);
-  assert.equal(placeMove("hello\n\n\n", 5, 6, "forward", "character"), 7);
-  assert.equal(placeMove("hello\n\n\n", 7, 6, "backward", "character"), 5);
-  assert.equal(placeMove("hello\n\n\n", 5, 7, "forward", "line"), 7);
-  assert.equal(placeMove("hello\n\n\n", 7, 5, "backward", "line"), 5);
-  // The blank beside a heading is not a stop. The step lands on the drawn line.
-  assert.equal(placeMove("a\n\n# H\n", 0, 2, "forward", "character"), 3);
-  assert.equal(placeMove("a\n\n# H\n", 0, 3, "forward", "line"), 3);
-  assert.equal(placeMove("a\n\n# H\n", 1, 1, "forward", "line"), 3);
+test("movement stops on the blank between paragraphs and beside a heading, and the next step leaves it (R7)", () => {
+  // A blank line is a caret stop. Down from the last line of one paragraph
+  // stops on the blank, and the next down goes to the next paragraph (R7).
+  assert.equal(placeMove("one\n\ntwo\n", 1, 4, "forward", "line"), 4);
+  assert.equal(placeMove("one\n\ntwo\n", 5, 4, "backward", "line"), 4);
+  assert.equal(placeMove("one\n\ntwo\n", 4, 5, "forward", "line"), 5);
+  assert.equal(placeMove("one\n\ntwo\n", 4, 3, "backward", "line"), 3);
+  // The blank has no height while the caret is elsewhere, so a line step that
+  // crosses it stops there.
+  assert.equal(placeMove("one\n\ntwo\n", 0, 6, "forward", "line"), 4);
+  assert.equal(placeMove("one\n\ntwo\n", 6, 0, "backward", "line"), 4);
+  assert.equal(placeMove("one\n\ntwo\n", 1, 4, "forward", "character"), 4);
+  assert.equal(placeMove("one\n\ntwo\n", 5, 4, "backward", "character"), 4);
+  assert.equal(placeMove("one\n\ntwo\n", 4, 5, "forward", "character"), 5);
+  assert.equal(placeMove("one\n\ntwo\n", 4, 3, "backward", "character"), 3);
+  assert.equal(placeMove("hello\n\n\n", 5, 6, "forward", "character"), 6);
+  assert.equal(placeMove("hello\n\n\n", 7, 6, "backward", "character"), 6);
+  assert.equal(placeMove("hello\n\n\n", 5, 7, "forward", "line"), 6);
+  assert.equal(placeMove("hello\n\n\n", 7, 5, "backward", "line"), 6);
+  // The blank beside a heading is a stop too.
+  assert.equal(placeMove("a\n\n# H\n", 0, 2, "forward", "character"), 2);
+  assert.equal(placeMove("a\n\n# H\n", 0, 3, "forward", "line"), 2);
+  assert.equal(placeMove("a\n\n# H\n", 1, 1, "forward", "line"), 2);
+  assert.equal(placeMove("a\n\n# H\n", 2, 3, "forward", "line"), 3);
+  assert.equal(placeMove("a\n\n# H\n", 2, 1, "backward", "line"), 1);
   // Offset 4 is the space on the open heading, so this step is already on that line.
   assert.equal(placeMove("a\n\n# H\n", 5, 4, "backward", "line"), 4);
-  assert.equal(placeMove("a\n\n# H\n", 3, 1, "backward", "line"), 1);
-  assert.equal(placeMove("a\n\n# H\n", 5, 2, "backward", "line"), 1);
-  assert.equal(placeMove("a\n\n# H\n", 3, 2, "backward", "character"), 1);
-  assert.equal(placeMove("# H\n\nnext\n", 2, 4, "forward", "line"), 5);
-  assert.equal(placeMove("# H\n\nnext\n", 5, 4, "backward", "line"), 3);
-  assert.equal(placeMove("# H\n\nnext\n", 2, 4, "forward", "character"), 5);
+  assert.equal(placeMove("a\n\n# H\n", 3, 1, "backward", "line"), 2);
+  assert.equal(placeMove("a\n\n# H\n", 5, 2, "backward", "line"), 2);
+  assert.equal(placeMove("a\n\n# H\n", 3, 2, "backward", "character"), 2);
+  assert.equal(placeMove("# H\n\nnext\n", 2, 4, "forward", "line"), 4);
+  assert.equal(placeMove("# H\n\nnext\n", 5, 4, "backward", "line"), 4);
+  assert.equal(placeMove("# H\n\nnext\n", 2, 4, "forward", "character"), 4);
   assert.equal(placeMove("# H\n\n\nnext\n", 3, 4, "forward", "line"), 4);
   assert.equal(placeMove("# H\n\n", 2, 4, "forward", "line"), 4);
   assert.equal(placeMove("a\n\n# H\n", 0, 3, "forward", "character"), 3);
+  // Every collapsed blank is a stop a click can take, the one between two
+  // paragraphs included. The blank the caret stands on has its own box.
   assert.deepEqual(gapCaretStops("a\n\n# H\n", 0), [2]);
   assert.deepEqual(gapCaretStops("a\n\n# H\n", 2), []);
-  assert.deepEqual(gapCaretStops("one\n\ntwo\n", 0), []);
+  assert.deepEqual(gapCaretStops("one\n\ntwo\n", 0), [4]);
+  assert.deepEqual(gapCaretStops("one\n\ntwo\n", 4), []);
   assert.deepEqual(gapCaretStops("hello\n\n", 0), [6]);
   assert.deepEqual(gapCaretStops("hello\n\n", 6), []);
   assert.deepEqual(gapCaretStops("hello\n\n", 7), [6]);
@@ -744,8 +844,8 @@ test("movement skips the blank between paragraphs", () => {
   assert.equal(placeMove("one\n\n", 5, 4, "backward", "character"), 4);
   assert.equal(placeMove("a\n\n---\n", 0, 2, "forward", "character"), 2);
   assert.equal(placeMove("a\n\n---\n", 0, 3, "forward", "line"), 2);
-  // The first blank of a run is a line when a block still follows the run.
-  // Enter's padding, with nothing after the caret's line, is not.
+  // The first blank of a run is padding while the caret is elsewhere. The
+  // second stays a line.
   assert.ok(plan("one\n\n\ntwo\n", 0).blocks[1].classes.includes("md-paragraph-gap"));
   assert.equal(plan("one\n\n\ntwo\n", 4).blocks[1].classes.includes("md-paragraph-gap"), false);
   assert.equal(placeMove("one\n\n\ntwo\n", 3, 5, "forward", "line"), 4);
@@ -755,10 +855,11 @@ test("movement skips the blank between paragraphs", () => {
   assert.equal(plan("one\n\n\n\ntwo\n", 4).blocks[1].classes.includes("md-paragraph-gap"), false);
   assert.equal(plan("one\n\n\n\ntwo\n", 0).blocks[2].classes.includes("md-paragraph-gap"), false);
   assert.equal(placeMove("hello\n\n\n# Title\n", 5, 6, "forward", "character"), 6);
-  assert.equal(skipHidden("one\n\ntwo\n", 4, "forward"), 5);
-  assert.equal(skipHidden("one\n\ntwo\n", 4, "backward"), 3);
-  assert.equal(skipHidden("one\n\ntwo\n", 4, "nearer"), 3);
-  assert.equal(skipHidden("hello\n\n\n", 6, "nearer"), 5);
+  // No offset on a blank is hidden, so skipHidden leaves it (R7).
+  assert.equal(skipHidden("one\n\ntwo\n", 4, "forward"), 4);
+  assert.equal(skipHidden("one\n\ntwo\n", 4, "backward"), 4);
+  assert.equal(skipHidden("one\n\ntwo\n", 4, "nearer"), 4);
+  assert.equal(skipHidden("hello\n\n\n", 6, "nearer"), 6);
 });
 
 // Ticket x5fxzp58. Down from the last code line continues to the closer. The
@@ -783,9 +884,10 @@ test("a fence step does not stop on the break before the closer", () => {
 
 // Ticket 6a2t6dy5. The blank under one of these blocks is the space before the
 // next block, the same as the blank between two paragraphs. The block's own
-// trail is P; the blank adds no line. A second blank stays a line. Raw keeps
-// every source line.
-test("the blank under a fence, a table, a diagram, an image, or a rule is not a caret stop", () => {
+// trail is P; the blank adds no line while the caret is elsewhere. It is a
+// caret stop, drawn as an empty line while the caret stands on it (R7). A
+// second blank stays a line. Raw keeps every source line.
+test("the blank under a fence, a table, a diagram, an image, or a rule is padding while the caret is elsewhere, and the caret stops on it (R7)", () => {
   const docs = {
     fence: "```js\nlet x\n```\n\nafter\n",
     table: "| a | b |\n| --- | --- |\n| 1 | 2 |\n\nafter\n",
@@ -807,17 +909,19 @@ test("the blank under a fence, a table, a diagram, an image, or a rule is not a 
     assert.ok(gap.classes.includes("md-paragraph-gap"), name);
     assert.equal(gap.classes.includes("md-paragraph"), false, name);
     assert.ok(above.classes.includes("md-trail-p"), name);
-    assert.equal(plan(doc, gap.start).blocks[gapIndex].classes.includes("md-paragraph-gap"), true, name);
-    assert.equal(gapCaretStops(doc, doc.length).includes(gap.start), false, name);
-    assert.equal(placeMove(doc, above.end, gap.start, "forward", "line"), below.start, name);
-    assert.equal(placeMove(doc, below.start, gap.start, "backward", "line"), above.end, name);
-    assert.equal(placeMove(doc, above.end, gap.start, "forward", "character"), below.start, name);
-    assert.equal(placeMove(doc, below.start, gap.start, "backward", "character"), above.end, name);
-    assert.equal(skipHidden(doc, gap.start, "forward"), below.start, name);
-    assert.equal(skipHidden(doc, gap.start, "backward"), above.end, name);
-    assert.equal(skipHidden(doc, gap.start, "nearer"), above.end, name);
-    assert.equal(skipHidden(doc, gap.start, "forward", { gap: false }), gap.start, name);
-    assert.equal(skipHidden(doc, gap.start, "backward", { gap: false }), gap.start, name);
+    const onGap = plan(doc, gap.start).blocks.find((block) => block.start === gap.start && block.empty);
+    assert.equal(onGap.raw, true, name);
+    assert.equal(onGap.classes.includes("md-paragraph-gap"), false, name);
+    assert.equal(gapCaretStops(doc, doc.length).includes(gap.start), true, name);
+    assert.equal(placeMove(doc, above.end, gap.start, "forward", "line"), gap.start, name);
+    assert.equal(placeMove(doc, below.start, gap.start, "backward", "line"), gap.start, name);
+    assert.equal(placeMove(doc, above.end, gap.start, "forward", "character"), gap.start, name);
+    assert.equal(placeMove(doc, below.start, gap.start, "backward", "character"), gap.start, name);
+    assert.equal(placeMove(doc, gap.start, below.start, "forward", "line"), below.start, name);
+    assert.equal(placeMove(doc, gap.start, below.start, "forward", "character"), below.start, name);
+    assert.equal(skipHidden(doc, gap.start, "forward"), gap.start, name);
+    assert.equal(skipHidden(doc, gap.start, "backward"), gap.start, name);
+    assert.equal(skipHidden(doc, gap.start, "nearer"), gap.start, name);
 
     const doubled = doc.slice(0, gap.start) + "\n" + doc.slice(gap.start);
     const wide = plan(doubled, doubled.length).blocks;
@@ -854,7 +958,8 @@ test("the blank under a fence, a table, a diagram, an image, or a rule is not a 
   assert.equal(placeMove(leadImage, 22, 5, "backward", "line"), 21);
   assert.equal(placeMove(leadImage, 5, 22, "forward", "line"), 6);
   assert.equal(placeMove(leadImage, 22, 5, "backward", "character"), 5);
-  assert.equal(placeMove("```mermaid\ngraph TD\nA-->B\n```\n\nafter\n", 31, 30, "backward", "line"), 29);
+  // Up from the line under the blank stops on that blank (R7).
+  assert.equal(placeMove("```mermaid\ngraph TD\nA-->B\n```\n\nafter\n", 31, 30, "backward", "line"), 30);
 
   const mounted = mountEditor();
   try {
@@ -880,7 +985,7 @@ test("the blank under a fence, a table, a diagram, an image, or a rule is not a 
   }
 });
 
-test("a blank under an item or a quote is drawn as a gap, and the caret steps over it", () => {
+test("a blank under an item or a quote is drawn as a gap while the caret is elsewhere, and the caret stops on it (R7)", () => {
   for (const doc of ["- a\n\nnext\n", "> a\n\nnext\n", "1. a\n\nnext\n", "> - a\n\nnext\n", "- a\nmore\n\nnext\n", "* a\n\nnext\n", "- [ ] a\n\nnext\n", "+ a\n\nnext\n"]) {
     const blocks = plan(doc, 0).blocks;
     const gap = blocks.find((block) => block.empty);
@@ -892,11 +997,16 @@ test("a blank under an item or a quote is drawn as a gap, and the caret steps ov
     assert.equal(next.classes.includes("md-li") || next.classes.includes("md-quote") || next.classes.includes("md-ol"), false, doc);
     const blank = doc.indexOf("\n\n") + 1;
     assert.equal(doc[blank], "\n");
-    assert.equal(skipHidden(doc, blank, "nearer"), blank - 1, doc);
-    assert.equal(skipHidden(doc, blank, "forward"), blank + 1, doc);
-    assert.equal(skipHidden(doc, blank, "backward"), blank - 1, doc);
-    assert.equal(placeMove(doc, blank - 1, blank, "forward", "line"), blank + 1, doc);
-    assert.equal(placeMove(doc, blank + 1, blank, "backward", "line"), blank - 1, doc);
+    assert.equal(skipHidden(doc, blank, "nearer"), blank, doc);
+    assert.equal(skipHidden(doc, blank, "forward"), blank, doc);
+    assert.equal(skipHidden(doc, blank, "backward"), blank, doc);
+    assert.equal(placeMove(doc, blank - 1, blank, "forward", "line"), blank, doc);
+    assert.equal(placeMove(doc, blank + 1, blank, "backward", "line"), blank, doc);
+    assert.equal(placeMove(doc, blank, blank + 1, "forward", "line"), blank + 1, doc);
+    assert.equal(placeMove(doc, blank, blank - 1, "backward", "line"), blank - 1, doc);
+    const onBlank = plan(doc, blank).blocks.find((block) => block.empty && block.start === blank);
+    assert.equal(onBlank.raw, true, doc);
+    assert.equal(onBlank.classes.includes("md-paragraph-gap"), false, doc);
   }
   const joined = plan("- a\nnext\n", 0).blocks;
   assert.equal(joined.length, 1);
@@ -912,7 +1022,20 @@ test("a blank under an item or a quote is drawn as a gap, and the caret steps ov
   assert.ok(wideBlocks[1].classes.includes("md-paragraph-gap"));
   assert.equal(wideBlocks[2].classes.includes("md-paragraph-gap"), false);
   assert.equal(plan(wide, 4).blocks[1].classes.includes("md-paragraph-gap"), false);
-  assert.equal(plan("- a\n\nnext\n", 4).blocks.some((block) => block.empty && block.classes.includes("md-paragraph-gap")), true);
+  // The caret on the blank directly under the item makes that blank the raw
+  // block. A letter typed there continues the item, so the page draws that
+  // line as the item's last raw line, where the letter will land (R11, R99).
+  const underItem = plan("- a\n\nnext\n", 4).blocks;
+  assert.equal(underItem.some((block) => block.empty && block.classes.includes("md-paragraph-gap")), false);
+  const heldItem = holdCaretLine(underItem, "- a\n\nnext\n", 4);
+  assert.equal(heldItem[0].raw, false);
+  assert.ok(heldItem[0].classes.includes("md-li"));
+  assert.equal(heldItem[0].end, 4);
+  assert.equal(drawnLines(heldItem[0]), "a\n\n");
+  assert.ok(heldItem[0].parts.at(-1).classes.includes("md-caret-line"));
+  assert.equal(heldItem.some((block) => block.empty && block.start === 4), false);
+  const away = plan("- a\n\nnext\n", 0).blocks;
+  assert.equal(holdCaretLine(away, "- a\n\nnext\n", 0), away);
 
   const headed = plan("- a\n\n# Next\n", 0).blocks;
   assert.ok(headed[1].classes.includes("md-paragraph-gap"));
@@ -923,8 +1046,8 @@ test("a blank under an item or a quote is drawn as a gap, and the caret steps ov
   assert.ok(items[1].classes.includes("md-paragraph-gap"));
   assert.equal(plan("- a\n\n- b\n", 4).blocks[1].classes.includes("md-paragraph-gap"), false);
 
-  // Enter on an empty item or quote leaves this blank, then the caret's line.
-  // The blank is already padding, so a letter typed there does not jump up.
+  // A blank under an item or a quote, then the caret's line. The blank is
+  // padding, so a letter typed on the caret's line does not jump up.
   for (const [doc, caret] of [
     ["- alpha\n\n\n", 9],
     ["1. alpha\n\n\n", 10],
@@ -947,6 +1070,27 @@ test("a blank under an item or a quote is drawn as a gap, and the caret steps ov
     assert.equal(plan(doc, end).blocks[1].classes.includes("md-quote"), false, doc);
   }
   assert.equal(plan("> a\n\n> b\n", 0).blocks.some((block) => block.classes.includes("md-paragraph-gap")), false);
+});
+
+test("the caret at the start of a block directly under a paragraph drops that paragraph's pad, so a letter typed there is drawn where the caret was (R11, R99)", () => {
+  // A letter typed at the start of the fence line continues the paragraph above.
+  const doc = "x\n```mermaid\nA-->B\n```\ntwo\n";
+  const marked = markCaretUnder(plan(doc, 2).blocks, doc, 2);
+  assert.ok(marked[0].classes.includes("md-caret-under"));
+  assert.equal(plan(doc, 2).blocks[0].classes.includes("md-caret-under"), false);
+  // A blank line between them, a heading above, or the caret elsewhere keeps the pad.
+  for (const [text, at] of [["x\n\n# H\n", 3], ["# H\nx\n", 4], [doc, 0], [doc, 3]]) {
+    const blocks = plan(text, at).blocks;
+    assert.equal(markCaretUnder(blocks, text, at).some((block) => block.classes.includes("md-caret-under")), false, JSON.stringify([text, at]));
+  }
+});
+
+test("a paragraph that a line of only spaces splits into blocks keeps one pad, under its last block", () => {
+  // The lock rules make `a  \n  \nb` one paragraph with an empty line in it.
+  const blocks = plan("x\n\na  \n  \nb\n", 0).blocks;
+  const pieces = blocks.filter((block) => block.start >= 3);
+  assert.deepEqual(pieces.map((block) => [block.start, block.classes.includes("md-continued")]), [[3, true], [7, true], [10, false]]);
+  assert.equal(blocks[0].classes.includes("md-continued"), false);
 });
 
 function imageBlock(block) {
@@ -1031,7 +1175,10 @@ test("a blank between paragraphs takes no line and keeps its offset", () => {
   }
 });
 
-test("quoted paragraph hard break hides its marker", () => {
+test("a quoted paragraph's hard break is drawn with its marker while raw, the > stays its bar, and rendered text hides the marker (R1)", () => {
+  // The caret's block draws every stored character but the quote's > (R1).
+  // Rendered text hides the hard-break marker and keeps the break.
+  const rendered = (doc) => proseBlocks(doc, doc.length)[0];
   const spaces = "> red  \nblue\n";
   assert.equal(spaces.length, 13);
   assert.equal(spaces[7], "\n");
@@ -1042,9 +1189,7 @@ test("quoted paragraph hard break hides its marker", () => {
     assert.equal(blocks[0].classes.includes("md-p"), false);
   }
   const spacesBlock = proseBlocks(spaces, 0)[0];
-  assert.equal(shownText(spacesBlock), "redblue");
-  assert.equal(shownText(spacesBlock).includes(">"), false);
-  assert.equal(spacesBlock.runs.some((run) => run.text.includes(" ")), false);
+  assert.equal(drawnLines(spacesBlock), "red  \nblue");
   assert.equal(spacesBlock.runs.some((run) => run.text.includes(">")), false);
   const spacesBreak = spacesBlock.parts.find((part) => part.type === "break");
   assert.equal(spacesBreak.start, 7);
@@ -1052,75 +1197,103 @@ test("quoted paragraph hard break hides its marker", () => {
   assert.equal(spaces[5], " ");
   assert.equal(spaces[6], " ");
   assert.equal(spaces, "> red  \nblue\n");
-  const red = spacesBlock.runs.find((run) => run.text === "red");
-  assert.equal(red.start, 2);
-  assert.equal(red.end, 5);
+  const red = spacesBlock.runs.find((run) => run.start === 2);
+  assert.equal(red.text, "red  ");
+  assert.equal(red.end, 7);
   const blue = spacesBlock.runs.find((run) => run.text === "blue");
   assert.equal(blue.start, 8);
   assert.equal(blue.end, 12);
+  const spacesShown = rendered(spaces);
+  assert.equal(drawnLines(spacesShown), "red\nblue");
+  assert.equal(spacesShown.runs.some((run) => run.text.includes(" ")), false);
+  assert.equal(spacesShown.runs.some((run) => run.text.includes(">")), false);
+  assert.equal(spacesShown.parts.find((part) => part.type === "break").start, 7);
+  const shownRed = spacesShown.runs.find((run) => run.text === "red");
+  assert.equal(shownRed.start, 2);
+  assert.equal(shownRed.end, 5);
 
   const three = "> red   \nblue\n";
   const threeBlock = proseBlocks(three, 0)[0];
-  assert.equal(shownText(threeBlock), "redblue");
+  assert.equal(drawnLines(threeBlock), "red   \nblue");
   assert.equal(threeBlock.parts.find((part) => part.type === "break").start, 8);
+  assert.equal(drawnLines(rendered(three)), "red\nblue");
+  assert.equal(rendered(three).parts.find((part) => part.type === "break").start, 8);
   assert.equal(three, "> red   \nblue\n");
 
   const slash = "> red\\\nblue\n";
   assert.equal(slash.length, 12);
   const slashBlock = proseBlocks(slash, 0)[0];
-  assert.equal(shownText(slashBlock), "redblue");
-  assert.equal(slashBlock.runs.some((run) => run.text.includes("\\")), false);
+  assert.equal(drawnLines(slashBlock), "red\\\nblue");
   assert.equal(slashBlock.runs.some((run) => run.text.includes(">")), false);
   assert.equal(slashBlock.parts.find((part) => part.type === "break").start, 6);
+  const slashShown = rendered(slash);
+  assert.equal(drawnLines(slashShown), "red\nblue");
+  assert.equal(slashShown.runs.some((run) => run.text.includes("\\")), false);
+  assert.equal(slashShown.parts.find((part) => part.type === "break").start, 6);
   assert.equal(slash[5], "\\");
   assert.equal(slash, "> red\\\nblue\n");
 
   const one = "> red \nblue\n";
   const oneBlock = proseBlocks(one, 0)[0];
-  assert.equal(shownText(oneBlock), "red  blue");
-  assert.equal(oneBlock.parts.some((part) => part.type === "break"), false);
-  const mapped = oneBlock.runs.find((run) => run.start === 6);
+  assert.equal(drawnLines(oneBlock), "red \nblue");
+  const oneShown = rendered(one);
+  assert.equal(drawnLines(oneShown), "red  blue");
+  assert.equal(oneShown.parts.some((part) => part.type === "break"), false);
+  const mapped = oneShown.runs.find((run) => run.start === 6);
   assert.equal(mapped.text, " ");
   assert.equal(one[6], "\n");
   assert.equal(one, "> red \nblue\n");
 
   const kept = "> red\\ \nblue\n";
   const keptBlock = proseBlocks(kept, 0)[0];
-  assert.equal(shownText(keptBlock), "red\\  blue");
-  assert.equal(keptBlock.parts.some((part) => part.type === "break"), false);
+  assert.equal(drawnLines(keptBlock), "red\\ \nblue");
   assert.equal(keptBlock.runs.some((run) => run.text.includes(">")), false);
+  const keptShown = rendered(kept);
+  assert.equal(drawnLines(keptShown), "red\\  blue");
+  assert.equal(keptShown.parts.some((part) => part.type === "break"), false);
   assert.equal(kept[5], "\\");
 
   const mixed = "> red  \nblue\ngreen\n";
   const mixedBlock = proseBlocks(mixed, 0)[0];
   assert.equal(proseBlocks(mixed, 12).length, 1);
-  assert.equal(shownText(mixedBlock), "redblue green");
-  assert.equal(mixedBlock.parts.filter((part) => part.type === "break").length, 1);
-  assert.equal(mixedBlock.parts.find((part) => part.type === "break").start, 7);
-  const soft = mixedBlock.runs.find((run) => run.start === 12);
+  assert.equal(drawnLines(mixedBlock), "red  \nblue\ngreen");
+  assert.deepEqual(mixedBlock.parts.filter((part) => part.type === "break").map((part) => part.start), [7, 12]);
+  const mixedShown = rendered(mixed);
+  assert.equal(drawnLines(mixedShown), "red\nblue green");
+  assert.equal(mixedShown.parts.filter((part) => part.type === "break").length, 1);
+  assert.equal(mixedShown.parts.find((part) => part.type === "break").start, 7);
+  const soft = mixedShown.runs.find((run) => run.start === 12);
   assert.equal(soft.text, " ");
   assert.equal(mixed[12], "\n");
 
   const tail = "> red\nblue  \n";
   const tailBlock = proseBlocks(tail, 0)[0];
-  assert.equal(shownText(tailBlock), "red blue");
-  assert.equal(tailBlock.parts.filter((part) => part.type === "break").length, 1);
-  assert.equal(tailBlock.parts.find((part) => part.type === "break").start, 12);
+  assert.equal(drawnLines(tailBlock), "red\nblue  \n");
+  assert.deepEqual(tailBlock.parts.filter((part) => part.type === "break").map((part) => part.start), [5, 12]);
+  const tailShown = rendered(tail);
+  assert.equal(drawnLines(tailShown), "red blue\n");
+  assert.equal(tailShown.parts.filter((part) => part.type === "break").length, 1);
+  assert.equal(tailShown.parts.find((part) => part.type === "break").start, 12);
   assert.equal(tail, "> red\nblue  \n");
 
+  // The marker's separator is the marker's, so one more space is not a hard
+  // break. The raw block draws that space on its line.
   const markerSpace = ">  \nblue\n";
   assert.equal(markerSpace[1], " ");
   assert.equal(markerSpace[2], " ");
   assert.equal(markerSpace[3], "\n");
   const markerBlock = proseBlocks(markerSpace, 0)[0];
-  assert.equal(markerBlock.parts.some((part) => part.type === "break"), false);
-  assert.equal(shownText(markerBlock), "  blue");
+  assert.equal(drawnLines(markerBlock), " \nblue");
+  assert.equal(drawnLines(rendered(markerSpace)), "  blue");
+  assert.equal(rendered(markerSpace).parts.some((part) => part.type === "break"), false);
   assert.equal(shownText(markerBlock).includes(">"), false);
 
   const markerBreak = ">   \nblue\n";
   const markerBreakBlock = proseBlocks(markerBreak, 0)[0];
-  assert.equal(shownText(markerBreakBlock), "blue");
+  assert.equal(drawnLines(markerBreakBlock), "  \nblue");
   assert.equal(markerBreakBlock.parts.find((part) => part.type === "break").start, 4);
+  assert.equal(drawnLines(rendered(markerBreak)), "\nblue");
+  assert.equal(rendered(markerBreak).parts.find((part) => part.type === "break").start, 4);
   assert.equal(markerBreak[4], "\n");
   assert.equal(markerBreak, ">   \nblue\n");
 });
@@ -1151,7 +1324,9 @@ test("quoted paragraph maps the joining space and keeps the source", () => {
   };
   const press = (inputType, data) => input(mounted, inputType, data);
   try {
-    for (const cursor of [0, 4, 5]) {
+    // The caret's block is one line element that draws the newline as a <br>
+    // and the > as its bar (R1). Rendered text draws it as a space (R31).
+    for (const cursor of [0, 4, 5, 11]) {
       const view = createEditor(mounted.root, doc, cursor);
       const lines = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-quote"));
       assert.equal(lines.length, 1);
@@ -1159,11 +1334,14 @@ test("quoted paragraph maps the joining space and keeps the source", () => {
       assert.equal(lines[0].textContent.includes("there"), true);
       assert.equal(lines[0].textContent.includes(">"), false);
       assert.equal(lines[0].textContent.includes("\n"), false);
+      const breaks = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "4");
+      assert.equal(breaks.length, cursor === 11 ? 0 : 1);
+      assert.equal(lines[0].textContent.includes("hi there"), cursor === 11);
       assert.equal(view.getState().doc, doc);
       view.destroy();
     }
 
-    const view = createEditor(mounted.root, doc, 0);
+    const view = createEditor(mounted.root, doc, doc.length);
     const space = mounted.findAll((node) => node.nodeType === 3 && node.textContent === " ")[0];
     assert.ok(space);
     assert.equal(mapOffset(space, 0), 4);
@@ -1174,7 +1352,7 @@ test("quoted paragraph maps the joining space and keeps the source", () => {
     assert.equal(view.getState().cursor, 4);
     view.destroy();
 
-    const typing = createEditor(mounted.root, doc, 0);
+    const typing = createEditor(mounted.root, doc, doc.length);
     const again = mounted.findAll((node) => node.nodeType === 3 && node.textContent === " ")[0];
     caret(again, 0);
     press("insertText", "X");
@@ -1188,9 +1366,10 @@ test("quoted paragraph maps the joining space and keeps the source", () => {
     assert.equal(mapOffset(br, 0), 7);
     const blue = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "blue")[0];
     caret(blue, 0);
+    // Backspace after a hard break deletes the newline and nothing else (R33).
     press("deleteContentBackward");
-    assert.equal(hard.getState().doc, "> redblue\n");
-    assert.equal(hard.getState().cursor, 5);
+    assert.equal(hard.getState().doc, "> red  blue\n");
+    assert.equal(hard.getState().cursor, 7);
     hard.destroy();
   } finally {
     mounted.restore();
@@ -1216,13 +1395,22 @@ test("list item is one block", () => {
       : ["md-li", "md-block-list", "md-run-start", "md-run-end", "md-trail-p"]);
     assert.equal(Object.hasOwn(block, "marker"), false);
     assert.equal(block.indent, 0);
-    assert.equal(shownText(block), cursor <= 12 ? "- Alpha Beta" : "Alpha Beta");
-    assert.equal(shownText(block).includes("\n"), false);
-    const space = block.runs.find((run) => run.start === 7);
-    assert.equal(space.text, " ");
-    assert.equal(space.end, 8);
-    assert.equal(doc[space.start], "\n");
-    assert.ok(space.classes.includes("md-li"));
+    // The raw item draws each source line as a line of its own (R1), and
+    // rendered text joins them with a space (R31).
+    assert.equal(drawnLines(block), cursor <= 12 ? "- Alpha\nBeta" : "Alpha Beta");
+    assert.equal(doc[7], "\n");
+    if (cursor <= 12) {
+      assert.equal(block.runs.some((run) => run.start === 7), false);
+      const newline = block.parts.find((part) => part.type === "break");
+      assert.equal(newline.start, 7);
+      assert.equal(newline.end, 8);
+    } else {
+      assert.equal(block.parts.some((part) => part.type === "break"), false);
+      const space = block.runs.find((run) => run.start === 7);
+      assert.equal(space.text, " ");
+      assert.equal(space.end, 8);
+      assert.ok(space.classes.includes("md-li"));
+    }
     if (cursor <= 12) {
       assert.equal(block.runs.filter((run) => run.text.includes("-")).length, 1);
       assert.equal(block.runs[0].text.startsWith("- "), true);
@@ -1237,15 +1425,15 @@ test("list item is one block", () => {
     assert.equal(beta.start, 8);
     assert.equal(beta.end, 12);
     for (const run of block.runs) assert.equal(run.text.length, run.end - run.start);
-    shown.push(shownText(block));
+    shown.push(drawnLines(block));
   }
   assert.deepEqual(shown, [
-    "- Alpha Beta",
-    "- Alpha Beta",
-    "- Alpha Beta",
-    "- Alpha Beta",
-    "- Alpha Beta",
-    "- Alpha Beta",
+    "- Alpha\nBeta",
+    "- Alpha\nBeta",
+    "- Alpha\nBeta",
+    "- Alpha\nBeta",
+    "- Alpha\nBeta",
+    "- Alpha\nBeta",
     "Alpha Beta",
   ]);
   assert.equal(doc, "- Alpha\nBeta\n");
@@ -1253,14 +1441,14 @@ test("list item is one block", () => {
   const bare = "- Alpha\nBeta";
   assert.equal(proseBlocks(bare, 0).length, 1);
   assert.equal(proseBlocks(bare, bare.length).length, 1);
-  assert.equal(shownText(proseBlocks(bare, bare.length)[0]), "- Alpha Beta");
+  assert.equal(drawnLines(proseBlocks(bare, bare.length)[0]), "- Alpha\nBeta");
   assert.equal(proseBlocks(bare, bare.length)[0].raw, true);
   assert.equal(proseBlocks(bare, bare.length)[0].end, bare.length);
 
   const triple = "- one\ntwo\nthree\n";
   assert.equal(proseBlocks(triple, triple.indexOf("two")).length, 1);
-  assert.equal(shownText(proseBlocks(triple, triple.indexOf("two"))[0]), "- one two three");
-  assert.equal(shownText(proseBlocks(triple, triple.length)[0]), "one two three");
+  assert.equal(drawnLines(proseBlocks(triple, triple.indexOf("two"))[0]), "- one\ntwo\nthree");
+  assert.equal(drawnLines(proseBlocks(triple, triple.length)[0]), "one two three");
   assert.ok(proseBlocks(triple, triple.indexOf("three"))[0].classes.includes("md-li"));
 
   const split = "- Alpha\n\nBeta\n";
@@ -1284,7 +1472,7 @@ test("list item is one block", () => {
   assert.equal(shownText(siblingBlocks[1]), "Gamma");
   assert.equal(shownText(siblingBlocks[0]).includes("Gamma"), false);
   assert.equal(proseBlocks(siblings, siblings.indexOf("Beta")).length, 2);
-  assert.equal(shownText(proseBlocks(siblings, siblings.indexOf("Beta"))[0]), "- Alpha Beta");
+  assert.equal(drawnLines(proseBlocks(siblings, siblings.indexOf("Beta"))[0]), "- Alpha\nBeta");
 
   const nested = "- a\nmore\n  - b\n- c\n";
   assert.deepEqual(lockSpans(nested), [
@@ -1306,7 +1494,7 @@ test("list item is one block", () => {
   }
   const onParent = proseBlocks(nested, 4);
   assert.equal(onParent[0].raw, true);
-  assert.equal(shownText(onParent[0]), "- a more");
+  assert.equal(drawnLines(onParent[0]), "- a\nmore");
   assert.equal(onParent[1].raw, false);
   assert.equal(shownText(onParent[1]), "b");
   assert.equal(shownText(onParent[1]).includes("-"), false);
@@ -1341,11 +1529,12 @@ test("list item is one block", () => {
   assert.equal(shownText(continuedBlocks[0]).includes("Beta"), false);
   assert.equal(shownText(continuedBlocks[0]).includes("after"), false);
   const continuedRaw = proseBlocks(continued, 0);
-  assert.equal(shownText(continuedRaw[0]), "- Alpha continues");
+  // The continuation indent stays zero-width in the raw item (R1).
+  assert.equal(drawnLines(continuedRaw[0]), "- Alpha\ncontinues");
   assert.equal(shownText(continuedRaw[1]), "Beta after");
   const onBeta = proseBlocks(continued, continued.indexOf("Beta"));
   assert.equal(shownText(onBeta[0]), "Alpha continues");
-  assert.equal(shownText(onBeta[1]), "  - Beta after");
+  assert.equal(drawnLines(onBeta[1]), "  - Beta\nafter");
   assert.equal(onBeta[1].raw, true);
   assert.equal(Object.hasOwn(onBeta[1], "marker"), false);
 
@@ -1360,14 +1549,14 @@ test("list item is one block", () => {
   assert.equal(orderedRaw[0].raw, true);
   assert.deepEqual(orderedRaw[0].classes, ["md-raw", "md-ol", "md-block-list", "md-run-start"]);
   assert.equal(Object.hasOwn(orderedRaw[0], "marker"), false);
-  assert.equal(shownText(orderedRaw[0]), "1. Alpha 2 next");
+  assert.equal(drawnLines(orderedRaw[0]), "1. Alpha\n2 next");
   assert.equal(orderedRaw[0].runs.filter((run) => run.text.includes("1.")).length, 1);
   assert.equal(shownText(orderedRaw[1]), "Beta");
   assert.equal(orderedRaw[1].marker, "1) ");
   const onTwo = proseBlocks(ordered, ordered.indexOf("2"));
   assert.equal(onTwo.length, 2);
   assert.equal(onTwo[0].raw, true);
-  assert.equal(shownText(onTwo[0]), "1. Alpha 2 next");
+  assert.equal(drawnLines(onTwo[0]), "1. Alpha\n2 next");
   assert.equal(Object.hasOwn(onTwo[0], "marker"), false);
   const orderedRendered = proseBlocks(ordered, ordered.length);
   assert.equal(shownText(orderedRendered[0]), "Alpha 2 next");
@@ -1391,14 +1580,14 @@ test("list item is one block", () => {
   const onMore = proseBlocks(nestedOrdered, nestedOrdered.indexOf("more"));
   assert.equal(onMore.length, 2);
   assert.equal(shownText(onMore[0]), "a");
-  assert.equal(shownText(onMore[1]), "   2. b more");
+  assert.equal(drawnLines(onMore[1]), "   2. b\nmore");
   assert.equal(onMore[1].raw, true);
   assert.equal(Object.hasOwn(onMore[1], "marker"), false);
 
   for (const bullet of ["+", "*"]) {
     const marked = `${bullet} Alpha\nBeta\n`;
     assert.deepEqual(lockSpans(marked), [{ start: 0, end: 12 }]);
-    assert.equal(shownText(proseBlocks(marked, 0)[0]), `${bullet} Alpha Beta`);
+    assert.equal(drawnLines(proseBlocks(marked, 0)[0]), `${bullet} Alpha\nBeta`);
     assert.equal(shownText(proseBlocks(marked, marked.length)[0]), "Alpha Beta");
     assert.equal(proseBlocks(marked, marked.indexOf("Beta")).length, 1);
     assert.ok(proseBlocks(marked, marked.length)[0].classes.includes("md-li"));
@@ -1412,7 +1601,7 @@ test("list item is one block", () => {
   assert.equal(shownText(tabbedRendered).includes("\t"), false);
   assert.equal(tabbedRendered.indent, 4);
   assert.equal(Object.hasOwn(tabbedRendered, "marker"), false);
-  assert.equal(shownText(proseBlocks(tabbed, 0)[0]), "\t- Alpha more");
+  assert.equal(drawnLines(proseBlocks(tabbed, 0)[0]), "\t- Alpha\nmore");
 
   const quotedItem = proseBlocks("> - a\n  - b\n", 0);
   assert.equal(quotedItem.length, 2);
@@ -1441,7 +1630,11 @@ test("list item is one block", () => {
   assert.equal(doc, "- Alpha\nBeta\n");
 });
 
-test("list item hard break hides its marker", () => {
+test("a list item's hard break is drawn with its marker while raw, and rendered text hides the marker (R1)", () => {
+  // The caret's item draws every stored character on its lines, each source
+  // line as a line of its own (R1). Rendered text hides the hard-break marker
+  // and keeps the break, and draws a soft newline as a space (R31).
+  const rendered = (doc) => proseBlocks(doc, doc.length)[0];
   const spaces = "- red  \nblue\n";
   assert.equal(spaces.length, 13);
   assert.equal(spaces[7], "\n");
@@ -1451,128 +1644,139 @@ test("list item hard break hides its marker", () => {
     assert.ok(blocks[0].classes.includes("md-li"));
     assert.equal(blocks[0].classes.includes("md-p"), false);
     assert.equal(blocks[0].raw, cursor <= 12);
-    assert.equal(shownText(blocks[0]), cursor <= 12 ? "- redblue" : "redblue");
+    assert.equal(drawnLines(blocks[0]), cursor <= 12 ? "- red  \nblue" : "red\nblue");
   }
   const spacesBlock = proseBlocks(spaces, 0)[0];
-  assert.equal(spacesBlock.runs.some((run) => run.text.includes("  ")), false);
+  assert.equal(spacesBlock.runs.find((run) => run.start === 0).text, "- red  ");
   const spacesBreak = spacesBlock.parts.find((part) => part.type === "break");
   assert.equal(spacesBreak.start, 7);
   assert.equal(spacesBreak.end, 8);
   assert.equal(spaces[5], " ");
   assert.equal(spaces[6], " ");
   assert.equal(spaces, "- red  \nblue\n");
-  const renderedSpaces = proseBlocks(spaces, spaces.length)[0];
-  assert.equal(shownText(renderedSpaces), "redblue");
+  const renderedSpaces = rendered(spaces);
   assert.equal(renderedSpaces.runs.some((run) => run.text.includes(" ")), false);
   assert.equal(renderedSpaces.runs.some((run) => run.text.includes("-")), false);
   assert.equal(renderedSpaces.parts.find((part) => part.type === "break").start, 7);
 
   const three = "- red   \nblue\n";
-  const threeBlock = proseBlocks(three, three.length)[0];
-  assert.equal(shownText(threeBlock), "redblue");
+  const threeBlock = rendered(three);
+  assert.equal(drawnLines(threeBlock), "red\nblue");
   assert.equal(threeBlock.parts.find((part) => part.type === "break").start, 8);
-  assert.equal(shownText(proseBlocks(three, 0)[0]), "- redblue");
+  assert.equal(drawnLines(proseBlocks(three, 0)[0]), "- red   \nblue");
+  assert.equal(proseBlocks(three, 0)[0].parts.find((part) => part.type === "break").start, 8);
   assert.equal(three, "- red   \nblue\n");
 
   const slash = "- red\\\nblue\n";
   assert.equal(slash.length, 12);
   const slashBlock = proseBlocks(slash, 0)[0];
-  assert.equal(shownText(slashBlock), "- redblue");
-  assert.equal(slashBlock.runs.some((run) => run.text.includes("\\")), false);
+  assert.equal(drawnLines(slashBlock), "- red\\\nblue");
   assert.equal(slashBlock.parts.find((part) => part.type === "break").start, 6);
   assert.equal(slash[5], "\\");
-  assert.equal(shownText(proseBlocks(slash, slash.length)[0]), "redblue");
+  assert.equal(drawnLines(rendered(slash)), "red\nblue");
+  assert.equal(rendered(slash).runs.some((run) => run.text.includes("\\")), false);
+  assert.equal(rendered(slash).parts.find((part) => part.type === "break").start, 6);
   assert.equal(slash, "- red\\\nblue\n");
 
   const one = "- red \nblue\n";
   const oneBlock = proseBlocks(one, 0)[0];
-  assert.equal(shownText(oneBlock), "- red  blue");
-  assert.equal(oneBlock.parts.some((part) => part.type === "break"), false);
-  const mapped = oneBlock.runs.find((run) => run.start === 6);
+  assert.equal(drawnLines(oneBlock), "- red \nblue");
+  const oneShown = rendered(one);
+  assert.equal(drawnLines(oneShown), "red  blue");
+  assert.equal(oneShown.parts.some((part) => part.type === "break"), false);
+  const mapped = oneShown.runs.find((run) => run.start === 6);
   assert.equal(mapped.text, " ");
   assert.equal(one[6], "\n");
-  assert.equal(shownText(proseBlocks(one, one.length)[0]), "red  blue");
   assert.equal(one, "- red \nblue\n");
 
   const kept = "- red\\ \nblue\n";
   const keptBlock = proseBlocks(kept, 0)[0];
-  assert.equal(shownText(keptBlock), "- red\\  blue");
-  assert.equal(keptBlock.parts.some((part) => part.type === "break"), false);
+  assert.equal(drawnLines(keptBlock), "- red\\ \nblue");
   assert.equal(kept[5], "\\");
-  assert.equal(shownText(proseBlocks(kept, kept.length)[0]), "red\\  blue");
+  assert.equal(drawnLines(rendered(kept)), "red\\  blue");
+  assert.equal(rendered(kept).parts.some((part) => part.type === "break"), false);
 
   const mixed = "- red  \nblue\ngreen\n";
   const mixedBlock = proseBlocks(mixed, 0)[0];
   assert.equal(proseBlocks(mixed, mixed.indexOf("green")).length, 1);
-  assert.equal(shownText(mixedBlock), "- redblue green");
-  assert.equal(mixedBlock.parts.filter((part) => part.type === "break").length, 1);
-  assert.equal(mixedBlock.parts.find((part) => part.type === "break").start, 7);
-  const soft = mixedBlock.runs.find((run) => run.start === 12);
+  assert.equal(drawnLines(mixedBlock), "- red  \nblue\ngreen");
+  assert.deepEqual(mixedBlock.parts.filter((part) => part.type === "break").map((part) => part.start), [7, 12]);
+  const mixedShown = rendered(mixed);
+  assert.equal(drawnLines(mixedShown), "red\nblue green");
+  assert.equal(mixedShown.parts.filter((part) => part.type === "break").length, 1);
+  assert.equal(mixedShown.parts.find((part) => part.type === "break").start, 7);
+  const soft = mixedShown.runs.find((run) => run.start === 12);
   assert.equal(soft.text, " ");
   assert.equal(mixed[12], "\n");
-  assert.equal(shownText(proseBlocks(mixed, mixed.length)[0]), "redblue green");
 
   const tail = "- red\nblue  \n";
   const tailBlock = proseBlocks(tail, 0)[0];
-  assert.equal(shownText(tailBlock), "- red blue");
-  assert.equal(tailBlock.parts.filter((part) => part.type === "break").length, 1);
-  assert.equal(tailBlock.parts.find((part) => part.type === "break").start, 12);
-  assert.equal(shownText(proseBlocks(tail, tail.length)[0]), "red blue");
+  assert.equal(drawnLines(tailBlock), "- red\nblue  \n");
+  assert.deepEqual(tailBlock.parts.filter((part) => part.type === "break").map((part) => part.start), [5, 12]);
+  assert.equal(drawnLines(rendered(tail)), "red blue\n");
+  assert.equal(rendered(tail).parts.filter((part) => part.type === "break").length, 1);
+  assert.equal(rendered(tail).parts.find((part) => part.type === "break").start, 12);
   assert.equal(tail, "- red\nblue  \n");
 
+  // The marker's separator is the marker's, so one more space is not a hard
+  // break. The raw item draws that space.
   const markerSpace = "-  \nblue\n";
   assert.equal(markerSpace[1], " ");
   assert.equal(markerSpace[2], " ");
   assert.equal(markerSpace[3], "\n");
   const markerBlock = proseBlocks(markerSpace, 0)[0];
-  assert.equal(markerBlock.parts.some((part) => part.type === "break"), false);
-  assert.equal(shownText(markerBlock), "-   blue");
-  assert.equal(shownText(proseBlocks(markerSpace, markerSpace.length)[0]), " blue");
+  assert.equal(drawnLines(markerBlock), "-  \nblue");
+  assert.equal(drawnLines(rendered(markerSpace)), " blue");
+  assert.equal(rendered(markerSpace).parts.some((part) => part.type === "break"), false);
 
   const separator = "-     x\nmore\n";
-  const separatorBlock = proseBlocks(separator, separator.length)[0];
+  const separatorBlock = rendered(separator);
   assert.equal(separatorBlock.parts.some((part) => part.type === "break"), false);
-  assert.equal(shownText(separatorBlock), " x more");
-  assert.equal(shownText(proseBlocks(separator, 0)[0]), "-     x more");
+  assert.equal(drawnLines(separatorBlock), " x more");
+  assert.equal(drawnLines(proseBlocks(separator, 0)[0]), "-     x\nmore");
 
   const numbered = "1. alpha  \nbeta\n";
-  assert.equal(shownText(proseBlocks(numbered, 0)[0]), "1. alphabeta");
-  assert.equal(shownText(proseBlocks(numbered, numbered.length)[0]), "alphabeta");
+  assert.equal(drawnLines(proseBlocks(numbered, 0)[0]), "1. alpha  \nbeta");
+  assert.equal(drawnLines(rendered(numbered)), "alpha\nbeta");
   assert.equal(proseBlocks(numbered, 0)[0].parts.find((part) => part.type === "break").start, 10);
-  assert.equal(proseBlocks(numbered, numbered.length)[0].marker, "1. ");
+  assert.equal(rendered(numbered).parts.find((part) => part.type === "break").start, 10);
+  assert.equal(rendered(numbered).marker, "1. ");
   assert.equal(numbered, "1. alpha  \nbeta\n");
 
   const numberOnly = "1. \nbeta\n";
-  assert.equal(proseBlocks(numberOnly, 0)[0].parts.some((part) => part.type === "break"), false);
-  assert.equal(shownText(proseBlocks(numberOnly, 0)[0]), "1.  beta");
-  assert.equal(shownText(proseBlocks(numberOnly, numberOnly.length)[0]), " beta");
-  assert.equal(proseBlocks(numberOnly, numberOnly.length)[0].marker, "1. ");
+  assert.equal(drawnLines(proseBlocks(numberOnly, 0)[0]), "1. \nbeta");
+  assert.equal(rendered(numberOnly).parts.some((part) => part.type === "break"), false);
+  assert.equal(drawnLines(rendered(numberOnly)), " beta");
+  assert.equal(rendered(numberOnly).marker, "1. ");
 });
 
-test("a quote or item hard break is not drawn when the next line does not join", () => {
+test("a quote or item hard break that the next line does not join is drawn while raw and hidden when rendered (R1)", () => {
+  // The caret's block draws the backslash, as it draws every stored
+  // character (R1). Rendered text hides it and keeps the break.
   const shown = (doc, cursor) => proseBlocks(doc, cursor).map((block) => shownText(block));
 
   const quote = "> alpha\\\n> beta\n";
-  assert.deepEqual(shown(quote, 0), ["> alpha", "beta"]);
+  assert.deepEqual(shown(quote, 0), ["> alpha\\", "beta"]);
+  assert.equal(proseBlocks(quote, 0)[0].parts.find((part) => part.type === "break").start, 8);
   assert.deepEqual(shown(quote, quote.indexOf("beta")), ["alpha", "> beta"]);
   assert.deepEqual(shown(quote, quote.length), ["alpha", "beta"]);
   assert.equal(proseBlocks(quote, quote.length)[0].parts.find((part) => part.type === "break").start, 8);
   assert.ok(proseBlocks(quote, quote.length).every((block) => block.classes.includes("md-quote")));
 
   const item = "- alpha\\\n";
-  assert.deepEqual(shown(item, 0), ["- alpha"]);
+  assert.deepEqual(shown(item, 0), ["- alpha\\"]);
   assert.deepEqual(shown(item, item.length), ["alpha"]);
   assert.equal(proseBlocks(item, item.length)[0].parts.find((part) => part.type === "break").start, 8);
   assert.ok(proseBlocks(item, item.length)[0].classes.includes("md-li"));
 
   const empty = "> alpha\\\n> \n";
-  assert.deepEqual(shown(empty, 0), ["> alpha", ""]);
+  assert.deepEqual(shown(empty, 0), ["> alpha\\", ""]);
   assert.deepEqual(shown(empty, 9), ["alpha", "> "]);
   assert.deepEqual(shown(empty, empty.length), ["alpha", ""]);
   assert.ok(proseBlocks(empty, empty.length).every((block) => block.classes.includes("md-quote")));
 
   const ordered = "1. alpha\\\n";
-  assert.deepEqual(shown(ordered, 0), ["1. alpha"]);
+  assert.deepEqual(shown(ordered, 0), ["1. alpha\\"]);
   assert.deepEqual(shown(ordered, ordered.length), ["alpha"]);
 
   assert.equal(shown("> alpha\\", 0)[0].includes("\\"), true);
@@ -1596,7 +1800,7 @@ test("a quote or item hard break is not drawn when the next line does not join",
         const view = createEditor(mounted.root, doc, cursor);
         const lines = mounted.findAll((node) => node.classList && node.classList.contains("md-line"));
         const text = lines.map((line) => line.textContent).join("\n");
-        assert.equal(text.includes("\\"), false, JSON.stringify(text));
+        assert.equal(text.includes("\\"), cursor === 0, JSON.stringify(text));
         assert.equal(view.getState().doc, doc);
         view.destroy();
       }
@@ -1632,6 +1836,8 @@ test("list item maps the joining space and keeps the source", () => {
   };
   const press = (inputType, data) => input(mounted, inputType, data);
   try {
+    // The caret's item is one line element that draws the newline as a <br>
+    // (R1). Rendered text draws it as a space (R31).
     for (const cursor of [0, 7, 8]) {
       const view = createEditor(mounted.root, doc, cursor);
       const lines = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-li"));
@@ -1639,6 +1845,8 @@ test("list item maps the joining space and keeps the source", () => {
       assert.equal(lines[0].textContent.includes("Alpha"), true);
       assert.equal(lines[0].textContent.includes("Beta"), true);
       assert.equal(lines[0].textContent.includes("\n"), false);
+      assert.equal(lines[0].textContent.includes("Alpha Beta"), false);
+      assert.equal(mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "7").length, 1);
       assert.equal(lines[0].textContent.includes("-"), true);
       assert.equal(lines[0].dataset.marker, undefined);
       assert.equal(view.getState().doc, doc);
@@ -1653,7 +1861,7 @@ test("list item maps the joining space and keeps the source", () => {
     assert.equal(rendered.getState().doc, doc);
     rendered.destroy();
 
-    const view = createEditor(mounted.root, doc, 0);
+    const view = createEditor(mounted.root, doc, doc.length);
     const space = mounted.findAll((node) => node.nodeType === 3 && node.textContent === " ")[0];
     assert.ok(space);
     assert.equal(mapOffset(space, 0), 7);
@@ -1664,7 +1872,7 @@ test("list item maps the joining space and keeps the source", () => {
     assert.equal(view.getState().cursor, 7);
     view.destroy();
 
-    const typing = createEditor(mounted.root, doc, 0);
+    const typing = createEditor(mounted.root, doc, doc.length);
     const again = mounted.findAll((node) => node.nodeType === 3 && node.textContent === " ")[0];
     caret(again, 0);
     press("insertText", "X");
@@ -1678,16 +1886,18 @@ test("list item maps the joining space and keeps the source", () => {
     assert.equal(mapOffset(br, 0), 7);
     const blue = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "blue")[0];
     caret(blue, 0);
+    // Backspace after a hard break deletes the newline and nothing else (R33).
     press("deleteContentBackward");
-    assert.equal(hard.getState().doc, "- redblue\n");
-    assert.equal(hard.getState().cursor, 5);
+    assert.equal(hard.getState().doc, "- red  blue\n");
+    assert.equal(hard.getState().cursor, 7);
     hard.destroy();
 
     const orderedDoc = "1. Alpha\nBeta\n";
     const orderedRaw = createEditor(mounted.root, orderedDoc, 0);
     const rawOrdered = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-ol"));
     assert.equal(rawOrdered.length, 1);
-    assert.equal(rawOrdered[0].textContent, "1. Alpha Beta");
+    assert.equal(rawOrdered[0].textContent, "1. AlphaBeta");
+    assert.equal(mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "8").length, 1);
     assert.equal(rawOrdered[0].dataset.marker, undefined);
     assert.equal(orderedRaw.getState().doc, orderedDoc);
     orderedRaw.destroy();
@@ -1704,7 +1914,8 @@ test("list item maps the joining space and keeps the source", () => {
     const nested = createEditor(mounted.root, nestedDoc, 0);
     const items = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-li"));
     assert.equal(items.length, 3);
-    assert.equal(items[0].textContent, "- a more");
+    assert.equal(items[0].textContent, "- amore");
+    assert.equal(mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "3").length, 1);
     assert.equal(items[0].textContent.includes("b"), false);
     assert.equal(items[1].textContent, "b");
     assert.equal(items[1].styleProps["--indent"], "2");
@@ -1716,12 +1927,16 @@ test("list item maps the joining space and keeps the source", () => {
   }
 });
 
-test("a numbered item's indented continuation joins the item with a space, and each hidden indent space keeps its offset", () => {
+test("a numbered item's indented continuation is a line of its own while raw and joins the item with a space when rendered, and each hidden indent space keeps its offset (R1, R31)", () => {
   const doc = "1. alpha\n   continues\n";
   const rawBlocks = proseBlocks(doc, 0);
   const renderedBlocks = proseBlocks(doc, doc.length);
-  assert.equal(shownText(rawBlocks[0]), "1. alpha continues");
-  assert.equal(shownText(renderedBlocks[0]), "alpha continues");
+  // The raw item draws the continuation on its own line, and the indent stays
+  // zero-width (R1). Rendered text joins the lines with a space (R31).
+  assert.equal(drawnLines(rawBlocks[0]), "1. alpha\ncontinues");
+  assert.equal(rawBlocks[0].parts.find((part) => part.type === "break").start, 8);
+  assert.equal(drawnLines(renderedBlocks[0]), "alpha continues");
+  assert.equal(renderedBlocks[0].parts.some((part) => part.type === "break"), false);
   for (const block of [rawBlocks[0], renderedBlocks[0]]) {
     assert.ok(block.parts.some((part) => part.start <= 8 && 8 < part.end));
     assert.ok(block.parts.some((part) => part.start <= 9 && part.end > 11));
@@ -1732,7 +1947,22 @@ test("a numbered item's indented continuation joins the item with a space, and e
     const view = createEditor(mounted.root, doc, 0);
     const lines = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-ol"));
     assert.equal(lines.length, 1);
-    assert.equal(lines[0].textContent.split("\u200b").join(""), "1. alpha continues");
+    assert.equal(lines[0].textContent.split("\u200b").join(""), "1. alphacontinues");
+    const br = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "8")[0];
+    assert.ok(br);
+    assert.equal(mapOffset(br, 0), 8);
+    assert.equal(mounted.findAll((node) => node.nodeType === 3 && node.textContent === " ").length, 0);
+    const rawIndent = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "\u200b\u200b\u200b")[0];
+    assert.ok(rawIndent);
+    assert.equal(mapOffset(rawIndent, 0), 9);
+    assert.equal(mapOffset(rawIndent, 1), 10);
+    assert.equal(view.getState().doc, doc);
+    view.destroy();
+
+    const shown = createEditor(mounted.root, doc, doc.length);
+    const shownLines = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-ol"));
+    assert.equal(shownLines.length, 1);
+    assert.equal(shownLines[0].textContent.split("\u200b").join(""), "alpha continues");
     const space = mounted.findAll((node) => node.nodeType === 3 && node.textContent === " ")[0];
     assert.ok(space);
     assert.equal(mapOffset(space, 0), 8);
@@ -1740,21 +1970,23 @@ test("a numbered item's indented continuation joins the item with a space, and e
     assert.ok(indent);
     assert.equal(mapOffset(indent, 0), 9);
     assert.equal(mapOffset(indent, 1), 10);
-    assert.equal(view.getState().doc, doc);
-    view.destroy();
+    assert.equal(shown.getState().doc, doc);
+    shown.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("a bullet item's indented continuation joins the item with a space, and each hidden indent space keeps its offset", () => {
+test("a bullet item's indented continuation is a line of its own while raw and joins the item with a space when rendered, and each hidden indent space keeps its offset (R1, R31)", () => {
   const doc = "x\n\n- alpha\n  beta\n";
   const outside = proseBlocks(doc, 0);
   const rendered = outside.find((block) => block.classes.includes("md-li"));
-  assert.equal(shownText(rendered), "alpha beta");
+  assert.equal(drawnLines(rendered), "alpha beta");
+  assert.equal(rendered.parts.some((part) => part.type === "break"), false);
   const inside = proseBlocks(doc, doc.indexOf("-"));
   const raw = inside.find((block) => block.classes.includes("md-li"));
-  assert.equal(shownText(raw), "- alpha beta");
+  assert.equal(drawnLines(raw), "- alpha\nbeta");
+  assert.equal(raw.parts.find((part) => part.type === "break").start, 10);
   for (const block of [rendered, raw]) {
     assert.ok(block.parts.some((part) => part.start <= 10 && 10 < part.end));
     assert.ok(block.parts.some((part) => part.start <= 11 && part.end > 12));
@@ -1775,6 +2007,20 @@ test("a bullet item's indented continuation joins the item with a space, and eac
     assert.equal(mapOffset(indent, 1), 12);
     assert.equal(view.getState().doc, doc);
     view.destroy();
+
+    const open = createEditor(mounted.root, doc, doc.indexOf("-"));
+    const openLines = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-li"));
+    assert.equal(openLines.length, 1);
+    assert.equal(openLines[0].textContent.split("\u200b").join(""), "- alphabeta");
+    const br = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "10")[0];
+    assert.ok(br);
+    assert.equal(mapOffset(br, 0), 10);
+    const rawIndent = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "\u200b\u200b")[0];
+    assert.ok(rawIndent);
+    assert.equal(mapOffset(rawIndent, 0), 11);
+    assert.equal(mapOffset(rawIndent, 1), 12);
+    assert.equal(open.getState().doc, doc);
+    open.destroy();
   } finally {
     mounted.restore();
   }
@@ -1795,13 +2041,21 @@ test("quoted item is one block", () => {
     assert.deepEqual(kinds(block), ["md-quote", "md-li"]);
     assert.equal(Object.hasOwn(block, "marker"), false);
     assert.equal(block.indent, 0);
-    assert.equal(shownText(block), cursor <= 14 ? "- Alpha Beta" : "Alpha Beta");
+    // The raw item draws each source line as a line of its own, and the > as
+    // its bar (R1). Rendered text joins the lines with a space (R31).
+    assert.equal(drawnLines(block), cursor <= 14 ? "- Alpha\nBeta" : "Alpha Beta");
     assert.equal(shownText(block).includes(">"), false);
-    assert.equal(shownText(block).includes("\n"), false);
-    const space = block.runs.find((run) => run.start === 9);
-    assert.equal(space.text, " ");
-    assert.equal(space.end, 10);
-    assert.ok(space.classes.includes("md-li"));
+    if (cursor <= 14) {
+      assert.equal(block.runs.some((run) => run.start === 9), false);
+      const newline = block.parts.find((part) => part.type === "break");
+      assert.equal(newline.start, 9);
+      assert.equal(newline.end, 10);
+    } else {
+      const space = block.runs.find((run) => run.start === 9);
+      assert.equal(space.text, " ");
+      assert.equal(space.end, 10);
+      assert.ok(space.classes.includes("md-li"));
+    }
     if (cursor <= 14) {
       assert.equal(block.runs.filter((run) => run.text.includes("-")).length, 1);
       assert.equal(block.runs[0].text.startsWith("- "), true);
@@ -1816,22 +2070,22 @@ test("quoted item is one block", () => {
     assert.equal(beta.start, 10);
     assert.equal(beta.end, 14);
     for (const run of block.runs) assert.equal(run.text.length, run.end - run.start);
-    shown.push(shownText(block));
+    shown.push(drawnLines(block));
   }
   assert.deepEqual(shown, [
-    "- Alpha Beta",
-    "- Alpha Beta",
-    "- Alpha Beta",
-    "- Alpha Beta",
-    "- Alpha Beta",
-    "- Alpha Beta",
+    "- Alpha\nBeta",
+    "- Alpha\nBeta",
+    "- Alpha\nBeta",
+    "- Alpha\nBeta",
+    "- Alpha\nBeta",
+    "- Alpha\nBeta",
     "Alpha Beta",
   ]);
 
   const bare = "> - Alpha\nBeta";
   assert.equal(proseBlocks(bare, 0).length, 1);
   assert.equal(proseBlocks(bare, bare.length).length, 1);
-  assert.equal(shownText(proseBlocks(bare, bare.length)[0]), "- Alpha Beta");
+  assert.equal(drawnLines(proseBlocks(bare, bare.length)[0]), "- Alpha\nBeta");
   assert.equal(proseBlocks(bare, bare.length)[0].raw, true);
   assert.equal(proseBlocks(bare, bare.length)[0].end, bare.length);
 
@@ -1850,7 +2104,7 @@ test("quoted item is one block", () => {
   for (const bullet of ["+", "*"]) {
     const marked = `> ${bullet} Alpha\nBeta\n`;
     assert.deepEqual(lockSpans(marked), [{ start: 0, end: 14 }]);
-    assert.equal(shownText(proseBlocks(marked, 0)[0]), `${bullet} Alpha Beta`);
+    assert.equal(drawnLines(proseBlocks(marked, 0)[0]), `${bullet} Alpha\nBeta`);
     assert.equal(shownText(proseBlocks(marked, 0)[0]).includes(">"), false);
     assert.equal(proseBlocks(marked, 0)[0].runs.filter((run) => run.text.includes(bullet)).length, 1);
     const markedRendered = proseBlocks(marked, marked.length)[0];
@@ -1868,11 +2122,10 @@ test("quoted item is one block", () => {
   assert.equal(orderedRaw.raw, true);
   assert.deepEqual(kinds(orderedRaw), ["md-quote", "md-ol"]);
   assert.equal(Object.hasOwn(orderedRaw, "marker"), false);
-  assert.equal(shownText(orderedRaw), "1. Alpha more");
+  assert.equal(drawnLines(orderedRaw), "1. Alpha\nmore");
   assert.equal(shownText(orderedRaw).includes(">"), false);
   assert.equal(orderedRaw.runs.filter((run) => run.text.includes("1.")).length, 1);
-  const orderedSpace = orderedRaw.runs.find((run) => run.start === 10);
-  assert.equal(orderedSpace.text, " ");
+  assert.equal(orderedRaw.parts.find((part) => part.type === "break").start, 10);
   const orderedRendered = proseBlocks(ordered, ordered.length)[0];
   assert.equal(shownText(orderedRendered), "Alpha more");
   assert.equal(shownText(orderedRendered).includes("1."), false);
@@ -1892,7 +2145,7 @@ test("quoted item is one block", () => {
 
   const paren = "> 1) Alpha\nmore\n";
   assert.deepEqual(lockSpans(paren), [{ start: 0, end: 15 }]);
-  assert.equal(shownText(proseBlocks(paren, 0)[0]), "1) Alpha more");
+  assert.equal(drawnLines(proseBlocks(paren, 0)[0]), "1) Alpha\nmore");
   assert.equal(shownText(proseBlocks(paren, 0)[0]).includes(">"), false);
   assert.equal(proseBlocks(paren, paren.length)[0].marker, "1) ");
   assert.equal(shownText(proseBlocks(paren, paren.length)[0]), "Alpha more");
@@ -1900,7 +2153,7 @@ test("quoted item is one block", () => {
   assert.ok(proseBlocks(paren, paren.length)[0].classes.includes("md-ol"));
 
   const wide = "> 10. Alpha\nmore\n";
-  assert.equal(shownText(proseBlocks(wide, 0)[0]), "10. Alpha more");
+  assert.equal(drawnLines(proseBlocks(wide, 0)[0]), "10. Alpha\nmore");
   assert.equal(proseBlocks(wide, wide.length)[0].marker, "10. ");
   assert.equal(shownText(proseBlocks(wide, wide.length)[0]), "Alpha more");
   assert.equal(shownText(proseBlocks(wide, wide.length)[0]).includes(">"), false);
@@ -1925,18 +2178,20 @@ test("quoted item is one block", () => {
   assert.deepEqual(kinds(indentedRendered), ["md-quote", "md-li"]);
   assert.equal(indentedRendered.indent, 2);
 
+  // The raw item draws the hard break's spaces (R1). Rendered text hides them.
   const spaces = "> - red  \nblue\n";
-  assert.equal(shownText(proseBlocks(spaces, 0)[0]), "- redblue");
+  assert.equal(drawnLines(proseBlocks(spaces, 0)[0]), "- red  \nblue");
   assert.equal(shownText(proseBlocks(spaces, 0)[0]).includes(">"), false);
   assert.equal(proseBlocks(spaces, 0)[0].parts.find((part) => part.type === "break").start, 9);
-  assert.equal(shownText(proseBlocks(spaces, spaces.length)[0]), "redblue");
+  assert.equal(drawnLines(proseBlocks(spaces, spaces.length)[0]), "red\nblue");
+  assert.equal(proseBlocks(spaces, spaces.length)[0].parts.find((part) => part.type === "break").start, 9);
   assert.equal(shownText(proseBlocks(spaces, spaces.length)[0]).includes("-"), false);
   assert.equal(shownText(proseBlocks(spaces, spaces.length)[0]).includes(">"), false);
 
   const soft = "> - red \nblue\n";
-  assert.equal(shownText(proseBlocks(soft, 0)[0]), "- red  blue");
-  assert.equal(proseBlocks(soft, 0)[0].parts.some((part) => part.type === "break"), false);
-  assert.equal(shownText(proseBlocks(soft, soft.length)[0]), "red  blue");
+  assert.equal(drawnLines(proseBlocks(soft, 0)[0]), "- red \nblue");
+  assert.equal(drawnLines(proseBlocks(soft, soft.length)[0]), "red  blue");
+  assert.equal(proseBlocks(soft, soft.length)[0].parts.some((part) => part.type === "break"), false);
 
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
@@ -1945,7 +2200,8 @@ test("quoted item is one block", () => {
     const rawLine = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-quote"));
     assert.equal(rawLine.length, 1);
     assert.ok(rawLine[0].classList.contains("md-li"));
-    assert.equal(rawLine[0].textContent, "- Alpha Beta");
+    assert.equal(rawLine[0].textContent, "- AlphaBeta");
+    assert.equal(mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "9").length, 1);
     assert.equal(rawLine[0].textContent.includes(">"), false);
     assert.equal(rawLine[0].dataset.marker, undefined);
     assert.equal(rawView.getState().doc, doc);
@@ -1975,7 +2231,8 @@ test("quoted item is one block", () => {
     const orderedRawEl = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-ol"));
     assert.equal(orderedRawEl.length, 1);
     assert.ok(orderedRawEl[0].classList.contains("md-quote"));
-    assert.equal(orderedRawEl[0].textContent, "1. Alpha more");
+    assert.equal(orderedRawEl[0].textContent, "1. Alphamore");
+    assert.equal(mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "10").length, 1);
     assert.equal(orderedRawEl[0].textContent.includes(">"), false);
     assert.equal(orderedRawEl[0].dataset.marker, undefined);
     orderedRawView.destroy();
@@ -2036,12 +2293,14 @@ test("a quoted list under a quoted paragraph stays in that quote: each item is a
   try {
     const view = createEditor(mounted.root, doc, doc.length);
     const lines = mounted.findAll((node) => node.classList && node.classList.contains("md-line"));
-    // The caret is past the final newline, so the empty line is drawn after the quotes.
-    assert.equal(lines.length, 6);
-    for (const line of lines.slice(0, 5)) assert.ok(line.classList.contains("md-quote"));
-    assert.equal(lines[5].classList.contains("md-quote"), false);
-    assert.equal(lines[5].dataset.start, String(doc.length));
-    assert.equal(lines[5].dataset.end, String(doc.length));
+    // The caret is past the final newline. A letter typed there continues the
+    // last quoted item, so the empty line is drawn as that item's last line (R11).
+    assert.equal(lines.length, 5);
+    for (const line of lines) assert.ok(line.classList.contains("md-quote"));
+    const caretLine = caretLineOf(mounted)[0];
+    assert.ok(caretLine);
+    assert.equal(caretLine.dataset.start, String(doc.length));
+    assert.equal(caretLine.parentElement, lines[4]);
     assert.equal(lines[0].classList.contains("md-li"), false);
     assert.equal(lines[3].classList.contains("md-li"), true);
     assert.ok(Number(lines[3].styleProps["--indent"]) > Number(lines[1].styleProps["--indent"]));
@@ -2195,79 +2454,25 @@ test("an offset in a drawn node maps to its offset in the source", () => {
   assert.equal(mapOffset(parent, 1), 8);
 });
 
-test("BG.ws.3: a line of spaces under a hard break has one caret position, at its start, and Backspace there removes the line", () => {
-  const doc = "a  \n  \nb\n";
-  for (const cursor of [4, 6]) {
-    const next = backspace(createState(doc, cursor));
-    assert.equal(next.doc, "a  \nb\n");
-    assert.equal(next.cursor, 1);
-    assert.equal(next.anchor, 1);
-  }
-  const blocks = plan(doc, 4).blocks;
-  const slot = blocks.find((block) => block.slot === 4);
-  assert.ok(slot);
-  assert.equal(slot.start, 4);
-  assert.equal(blocks.filter((block) => block.type === "line").length, 3);
-  // Deleting the character in front of that newline leaves the caret on it.
-  const probed = backspace(createState("a  \n  x\nb\n", 7));
-  assert.equal(probed.doc, doc);
-  assert.equal(probed.cursor, 6);
-  assert.equal(lineCaret(doc, 4), 4);
-  assert.equal(lineCaret(doc, 5), 4);
-  assert.equal(lineCaret(doc, 6), 4);
-  assert.equal(lineCaret(doc, 3), 3);
-  assert.equal(lineCaret("red  \n", 5), 5);
-  const mounted = mountEditor();
-  try {
-    const view = createEditor(mounted.root, doc, 6);
-    const slotBr = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "4" && node.parentElement.dataset.end === "5")[0];
-    const breakBr = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.classList && node.parentElement.classList.contains("md-break") && node.parentElement.dataset.start === "6")[0];
-    assert.ok(slotBr);
-    assert.ok(breakBr);
-    assert.equal(mapOffset(slotBr, 0), 4);
-    assert.equal(mapOffset(breakBr, 0), 6);
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("BG.ws.space a line of one space draws as one empty line, with one caret position at its start (D16, D17)", () => {
-  const doc = "one\n\n \n\ntwo\n";
-  assert.equal(doc[5], " ");
-  assert.equal(doc[6], "\n");
-  const slot = plan(doc, 6).blocks.find((block) => block.slot === 5);
-  assert.ok(slot);
-  assert.ok(slot.parts.some((part) => part.type === "break" && part.start === 6));
-  assert.equal(lineCaret(doc, 5), 5);
-  assert.equal(lineCaret(doc, 6), 5);
-});
-
-test("BG.ws.tab a line holding a tab has one caret position, at its start (D16, D17)", () => {
-  const doc = "one\n\n\t\n\ntwo\n";
-  assert.equal(doc[5], "\t");
-  assert.equal(doc[6], "\n");
-  assert.equal(lineCaret(doc, 5), 5);
-  assert.equal(lineCaret(doc, 6), 5);
-});
-
-// Firefox's line step from the paragraph under a spaces-only or tab-only line
+// Firefox's line step from the line under a spaces-only or tab-only line
 // reports the paragraph above. Replacing the line fires selectionchange while
 // that landing is still the selection, and Firefox fires it again after
 // moveCaret has cleared movingCaret. It restores that landing twice, on the
 // next two turns. Both name that landing, offset 3 for the end of the
-// paragraph above. The line is one caret, at its start, and the selection
-// stays on that caret.
-test("BG.ws.1 BG.ws.2 BG.ws.4: up and down stop at the start of a line of only spaces or a tab, and the caret stays there", async () => {
+// paragraph above. The step stops at the start of the spaces or tab line, and
+// the selection stays on that caret. Every blank line is a stop on the way
+// (R7), so the step onto that line starts on the blank under it.
+test("up and down stop at the start of a line of only spaces or a tab, every blank line on the way is a stop, and the caret stays there (R7)", async () => {
   const mounted = mountEditor();
   globalThis.window.setTimeout = (fn, delay) => setTimeout(fn, delay);
   const textNode = (value) => mounted.findAll((node) => node.nodeType === 3 && node.textContent === value)[0];
   const gapBr = () => mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.classList && node.parentElement.classList.contains("md-paragraph-gap") && node.parentElement.dataset.start === "4")[0];
   const slotBr = (start) => mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset && node.parentElement.dataset.start === String(start) && node.parentElement.dataset.end === String(Number(start) + 1))[0];
+  // at is the blank directly under the spaces or tab line.
   const cases = [
-    { name: "BG.ws.1", doc: "one\n\n \n\ntwo\n", at: 8, stop: 5 },
-    { name: "BG.ws.2", doc: "one\n\n\t\n\ntwo\n", at: 8, stop: 5 },
-    { name: "BG.ws.4", doc: "one\n\n  \n\ntwo\n", at: 9, stop: 5 },
+    { name: "space", doc: "one\n\n \n\ntwo\n", at: 7, stop: 5 },
+    { name: "tab", doc: "one\n\n\t\n\ntwo\n", at: 7, stop: 5 },
+    { name: "two spaces", doc: "one\n\n  \n\ntwo\n", at: 8, stop: 5 },
   ];
   const replace = mounted.root.replaceChildren.bind(mounted.root);
   mounted.root.querySelectorAll = (selector) => {
@@ -2391,6 +2596,8 @@ test("BG.ws.1 BG.ws.2 BG.ws.4: up and down stop at the start of a line of only s
     assert.equal(stayed.getState().anchor, 5);
     stayed.destroy();
 
+    // Up from the spaces line stops on the blank under one, and the next up
+    // reaches one (R7). The browser's own landing is one's end each time.
     const leave = createEditor(mounted.root, cases[0].doc, cases[0].at);
     firefoxBrSelection((sel) => {
       const one = textNode("one");
@@ -2398,7 +2605,10 @@ test("BG.ws.1 BG.ws.2 BG.ws.4: up and down stop at the start of a line of only s
     });
     press("ArrowUp");
     assert.equal(leave.getState().cursor, 5);
-    press("ArrowUp");
+    pageKey(mounted, "ArrowUp");
+    assert.equal(leave.getState().cursor, 4);
+    assert.equal(leave.getState().anchor, 4);
+    pageKey(mounted, "ArrowUp");
     assert.equal(leave.getState().cursor, 3);
     assert.equal(leave.getState().anchor, 3);
     leave.destroy();
@@ -2413,7 +2623,8 @@ test("BG.ws.1 BG.ws.2 BG.ws.4: up and down stop at the start of a line of only s
     assert.equal(extend.getState().cursor, 5);
     extend.destroy();
 
-    const down = createEditor(mounted.root, cases[0].doc, 0);
+    // Down from the blank above the spaces line stops at the line's start.
+    const down = createEditor(mounted.root, cases[0].doc, 4);
     firefoxBrSelection((sel) => {
       const two = textNode("two");
       assert.ok(two);
@@ -2424,25 +2635,57 @@ test("BG.ws.1 BG.ws.2 BG.ws.4: up and down stop at the start of a line of only s
     assert.equal(down.getState().anchor, 5);
     down.destroy();
 
+    // Down from one stops on the blank under it first (R7).
+    const firstDown = createEditor(mounted.root, cases[0].doc, 0);
+    firefoxBrSelection((sel) => {
+      const two = textNode("two");
+      assert.ok(two);
+      sel.place(two, 0);
+    });
+    pageKey(mounted, "ArrowDown");
+    assert.equal(firstDown.getState().cursor, 4);
+    assert.equal(firstDown.getState().anchor, 4);
+    firstDown.destroy();
+
     const plain = createEditor(mounted.root, "one\n\ntwo\n", 5);
     firefoxBrSelection((sel) => {
       const one = textNode("one");
       sel.place(one, one.length);
     });
-    press("ArrowUp");
-    assert.equal(plain.getState().cursor, 3);
-    assert.equal(plain.getState().anchor, 3);
+    pageKey(mounted, "ArrowUp");
+    assert.equal(plain.getState().cursor, 4);
+    assert.equal(plain.getState().anchor, 4);
     plain.destroy();
+
+    // Up from two stops on the blank directly above it, not on the spaces
+    // line past that blank (R7).
+    for (const item of cases) {
+      const two = item.doc.indexOf("two");
+      const up = createEditor(mounted.root, item.doc, two);
+      firefoxBrSelection((sel) => {
+        const one = textNode("one");
+        sel.place(one, one.length);
+      });
+      pageKey(mounted, "ArrowUp");
+      // Let any held caret's two turns run before reading the stop.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(up.getState().cursor, two - 1, `${item.name} up from two`);
+      assert.equal(up.getState().anchor, two - 1, `${item.name} up from two`);
+      up.destroy();
+    }
   } finally {
     mounted.restore();
   }
 });
 
-test("a tab on a blank line shares that line with its break", () => {
+test("a tab on a blank line, drawn empty while the caret is elsewhere, shares that line with its break, and the raw line draws the tab (R1)", () => {
   const doc = "one\n\n\t\n\ntwo\n";
   const mounted = mountEditor();
   try {
-    const view = createEditor(mounted.root, doc, 6);
+    // Rendered text hides the tab, so the line is drawn empty, and its
+    // break's br shares that one line.
+    const view = createEditor(mounted.root, doc, 0);
     const line = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.dataset && node.dataset.start === "5" && node.dataset.end === "5")[0];
     assert.ok(line);
     const onLine = (node) => {
@@ -2468,29 +2711,52 @@ test("a tab on a blank line shares that line with its break", () => {
     assert.equal(blank.childNodes[0].tagName, "BR");
     assert.equal(blank.childNodes[0].parentElement.classList.contains("md-break"), false);
     view.destroy();
+
+    // The caret's line is raw and draws the tab, so its break follows the tab.
+    const open = createEditor(mounted.root, doc, 6);
+    const tab = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "\t")[0];
+    assert.ok(tab);
+    assert.equal(mapOffset(tab, 0), 5);
+    assert.equal(mapOffset(tab, 1), 6);
+    const openBreak = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.classList && node.parentElement.classList.contains("md-break") && node.parentElement.dataset.start === "6")[0];
+    assert.ok(openBreak);
+    assert.equal(mapOffset(openBreak, 0), 6);
+    assert.equal(openBreak.parentElement.styleProps["margin-top"], undefined);
+    assert.equal(mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "5" && node.parentElement.dataset.end === "6").length, 0);
+    open.destroy();
   } finally {
     mounted.restore();
   }
 
   const hard = mountEditor();
   try {
+    // The raw block draws the hard break's spaces before its br (R1).
     const view = createEditor(hard.root, "hello  \nworld\n", 0);
     const breakBr = hard.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.classList && node.parentElement.classList.contains("md-break"))[0];
     assert.ok(breakBr);
     assert.equal(mapOffset(breakBr, 0), 7);
     assert.equal(breakBr.parentElement.styleProps["margin-top"], undefined);
     assert.equal(breakBr.parentElement.styleProps.display, undefined);
-    const hello = hard.findAll((node) => node.nodeType === 3 && node.textContent === "hello")[0];
+    const hello = hard.findAll((node) => node.nodeType === 3 && node.textContent === "hello  ")[0];
     assert.ok(hello);
-    assert.equal(hard.findAll((node) => node.nodeType === 3 && node.textContent === "  ").length, 0);
+    assert.equal(mapOffset(hello, 7), 7);
     view.destroy();
+    // Rendered text hides them.
+    const shown = createEditor(hard.root, "hello  \nworld\n", 14);
+    assert.ok(hard.findAll((node) => node.nodeType === 3 && node.textContent === "hello")[0]);
+    assert.equal(hard.findAll((node) => node.nodeType === 3 && node.textContent.includes("  ")).length, 0);
+    shown.destroy();
   } finally {
     hard.restore();
   }
 });
 
-// D16: a line of only a tab or spaces has one caret position, at its start, and a click lands there.
-test("a press anywhere on a line of only a tab or a space, its break's caret included, rests at the line start", () => {
+// A line of only a tab or spaces is drawn empty while the caret is elsewhere, so a press on
+// it lands at its start. With the caret there, the raw block draws its characters (R1).
+// A line of only spaces or a tab is drawn empty while the caret is elsewhere, so as drawn its
+// start is its only boundary, and a press anywhere on it lands there (R80). The raw block draws
+// the tab or the space, and a press after it lands after it (R1).
+test("a press on a line of only a tab or a space drawn empty rests at the line start, and on the drawn line it lands after the tab or space", () => {
   const mounted = mountEditor();
   const create = document.createElement;
   document.createElement = (tag) => {
@@ -2521,23 +2787,22 @@ test("a press anywhere on a line of only a tab or a space, its break's caret inc
     mounted.listeners.click(event);
     return view.getState();
   };
+  const breakOf = () => mounted.findAll((node) => node.classList && node.classList.contains("md-break") && node.dataset && node.dataset.start === "6")[0];
   try {
-    const tab = createEditor(mounted.root, "one\n\n\t\n\ntwo\n", 0);
-    const tabBreak = mounted.findAll((node) => node.classList && node.classList.contains("md-break") && node.dataset && node.dataset.start === "6")[0];
-    assert.ok(tabBreak);
-    assert.equal(press(tab, tabBreak, 4).cursor, 5);
-    assert.equal(press(tab, tabBreak, 31).cursor, 5);
-    assert.equal(press(tab, tabBreak, 60).cursor, 5);
-    tab.destroy();
-
-    const space = createEditor(mounted.root, "one\n\n \n\ntwo\n", 0);
-    const spaceBreak = mounted.findAll((node) => node.classList && node.classList.contains("md-break") && node.dataset && node.dataset.start === "6")[0];
-    assert.ok(spaceBreak);
-    assert.equal(press(space, spaceBreak, 4).cursor, 5);
-    assert.equal(press(space, spaceBreak, 4).anchor, 5);
-    assert.equal(press(space, spaceBreak, 31).cursor, 5);
-    assert.equal(press(space, spaceBreak, 60).cursor, 5);
-    space.destroy();
+    for (const doc of ["one\n\n\t\n\ntwo\n", "one\n\n \n\ntwo\n"]) {
+      for (const x of [4, 31, 60]) {
+        const away = createEditor(mounted.root, doc, 0);
+        assert.ok(breakOf(), JSON.stringify(doc));
+        const pressed = press(away, breakOf(), x);
+        assert.equal(pressed.cursor, 5, `${JSON.stringify(doc)} at x ${x}`);
+        assert.equal(pressed.anchor, 5, `${JSON.stringify(doc)} at x ${x}`);
+        away.destroy();
+      }
+      const on = createEditor(mounted.root, doc, 5);
+      assert.ok(breakOf(), JSON.stringify(doc));
+      assert.equal(press(on, breakOf(), 31).cursor, 6, `${JSON.stringify(doc)} drawn`);
+      on.destroy();
+    }
   } finally {
     mounted.restore();
   }
@@ -2595,6 +2860,12 @@ test("EN.fu.1 a line added at the end of an unclosed fence is drawn inside the f
   const doc = "```js\nlet x";
   assert.equal(plan(doc, "```js\nlet".length).blocks[0].raw, true);
 });
+
+// The caret's empty line under a paragraph, an item, or a quote is drawn as
+// that block's last line (R11, R99).
+function caretLineOf(mounted) {
+  return mounted.findAll((node) => node.classList && node.classList.contains("md-caret-line"));
+}
 
 function editorLines(mounted) {
   return mounted.findAll((node) => node.classList && node.classList.contains("md-line") && !node.classList.contains("md-source-line"));
@@ -2746,7 +3017,7 @@ test("with the caret on the empty last line, a press on the blank under a table 
   }
 });
 
-test("a click or an arrow leaves a hidden marker", () => {
+test("a click or an arrow leaves a comment marker or the middle of a CRLF, and a hard break's spaces and backslash are caret stops (R1, R70)", () => {
   const comment = "See {c1}this{/c1} now.";
   assert.equal(skipHidden(comment, 5, "nearer"), 4);
   assert.equal(skipHidden(comment, 7, "nearer"), 8);
@@ -2754,31 +3025,26 @@ test("a click or an arrow leaves a hidden marker", () => {
   assert.equal(skipHidden(comment, 16, "backward"), 12);
   assert.equal(skipHidden(comment, 4, "forward"), 4);
   assert.equal(skipHidden(comment, 8, "backward"), 8);
+  // The raw block draws a hard break's spaces and backslash, so the caret
+  // stands before and after each of them (R1, R70).
   const spaces = "red  \nblue\n";
-  assert.equal(skipHidden(spaces, 4, "forward"), 6);
-  assert.equal(skipHidden(spaces, 5, "backward"), 3);
-  assert.equal(skipHidden(spaces, 3, "forward"), 3);
-  assert.equal(skipHidden(spaces, 5, "nearer"), 5);
-  assert.equal(skipHidden(spaces, 4, "nearer"), 3);
+  for (const at of [3, 4, 5, 6]) {
+    for (const direction of ["forward", "backward", "nearer"]) {
+      assert.equal(skipHidden(spaces, at, direction), at, `${at} ${direction}`);
+    }
+  }
   const slash = "red\\\nblue\n";
-  assert.equal(skipHidden(slash, 4, "forward"), 5);
-  assert.equal(skipHidden(slash, 4, "backward"), 3);
-});
-
-test("End stops before a hard break's hidden tail", () => {
-  const spaces = "red  \nblue\n";
-  assert.equal(endBeforeTail(spaces, 3), 3);
-  assert.equal(endBeforeTail(spaces, 4), 3);
-  assert.equal(endBeforeTail(spaces, 5), 3);
-  assert.equal(endBeforeTail(spaces, 6), 6);
-  assert.equal(endBeforeTail(spaces, 1), 1);
-  const slash = "red\\\nblue\n";
-  assert.equal(endBeforeTail(slash, 4), 3);
-  assert.equal(endBeforeTail(slash, 3), 3);
-  const bare = "  \n";
-  assert.equal(endBeforeTail(bare, 2), 2);
-  assert.equal(endBeforeTail(bare, 1), 0);
-  assert.equal(endBeforeTail("alpha beta\n", 10), 10);
+  for (const at of [3, 4, 5]) {
+    for (const direction of ["forward", "backward", "nearer"]) {
+      assert.equal(skipHidden(slash, at, direction), at, `${at} ${direction}`);
+    }
+  }
+  // A CRLF pair is one newline, so its middle is not a caret stop (R5).
+  const crlf = "red\r\nblue\r\n";
+  assert.equal(skipHidden(crlf, 4, "forward"), 5);
+  assert.equal(skipHidden(crlf, 4, "backward"), 3);
+  assert.equal(skipHidden(crlf, 3, "forward"), 3);
+  assert.equal(skipHidden(crlf, 5, "backward"), 5);
 });
 
 test("right arrow from the line above a rule stops on the rule", () => {
@@ -2791,8 +3057,8 @@ test("right arrow from the line above a rule stops on the rule", () => {
   assert.equal(ruleLineStop("one\n| --- |\n", 3), null);
 });
 
-// selection.modify lands where Firefox lands. The snap still stops before the
-// hidden tail and on the rule, and a landing that is already there stays.
+// selection.modify lands where Firefox lands. The snap still stops on the
+// rule, and a landing that is already there stays.
 function firefoxSelection(mounted, land) {
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   const texts = () => {
@@ -2862,29 +3128,43 @@ function firefoxSelection(mounted, land) {
   return sel;
 }
 
-test("MV.he.9: End stops before a hard break's hidden spaces, and a letter typed there keeps the break", () => {
+test("MV.he.9: End goes after a hard break's trailing spaces, which the raw block draws, and a letter typed there goes after them (R1, R74)", () => {
   const mounted = mountEditor();
+  const selectionChange = () => {
+    for (const fn of mounted.documentListeners.get("selectionchange") || []) fn();
+  };
   try {
-    const doc = "red  \nblue\n";
-    const view = createEditor(mounted.root, doc, 1);
-    const br = mounted.findAll((node) => node.tagName === "BR")[0];
-    const red = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "red")[0];
-    assert.ok(br);
-    assert.ok(red);
-    firefoxSelection(mounted, (sel) => sel.place(br, 0));
-    keyDown(mounted, "End");
-    assert.equal(view.getState().cursor, 3);
-    assert.equal(view.getState().anchor, 3);
-    input(mounted, "insertText", "x");
-    assert.equal(view.getState().doc, "redx  \nblue\n");
-    assert.equal(view.getState().cursor, 4);
-    view.destroy();
+    // End is the browser's own. It lands after the last drawn character, the
+    // second space, or on the br after it, and the page keeps that offset.
+    for (const landing of ["text", "br"]) {
+      const doc = "red  \nblue\n";
+      const view = createEditor(mounted.root, doc, 1);
+      const br = mounted.findAll((node) => node.tagName === "BR")[0];
+      const red = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "red  ")[0];
+      assert.ok(br);
+      assert.ok(red);
+      assert.equal(mapOffset(br, 0), 5);
+      assert.equal(mapOffset(red, 5), 5);
+      const sel = firefoxSelection(mounted, () => {});
+      assert.equal(keyDown(mounted, "End").defaultPrevented, false);
+      if (landing === "text") sel.place(red, 5);
+      else sel.place(br, 0);
+      selectionChange();
+      assert.equal(view.getState().cursor, 5, landing);
+      assert.equal(view.getState().anchor, 5, landing);
+      input(mounted, "insertText", "x");
+      assert.equal(view.getState().doc, "red  x\nblue\n", landing);
+      assert.equal(view.getState().cursor, 6, landing);
+      view.destroy();
+    }
 
     const last = createEditor(mounted.root, "red  \n", 1);
     const lastBr = mounted.findAll((node) => node.tagName === "BR")[0];
-    firefoxSelection(mounted, (sel) => sel.place(lastBr, 0));
-    keyDown(mounted, "End");
-    assert.equal(last.getState().cursor, 3);
+    const lastSel = firefoxSelection(mounted, () => {});
+    assert.equal(keyDown(mounted, "End").defaultPrevented, false);
+    lastSel.place(lastBr, 0);
+    selectionChange();
+    assert.equal(last.getState().cursor, 5);
     last.destroy();
   } finally {
     mounted.restore();
@@ -3922,7 +4202,9 @@ test("on the caret's line each marker stays in the run of the mark it opens, wit
   const hiddenLines = hidden.lines.filter((line) => !line.empty);
   assert.equal(hiddenLines.length, 1);
   assert.equal(hiddenLines[0].raw, true);
-  assert.equal(hiddenLines[0].runs.map((run) => run.text).join(""), "**a** **b**");
+  // The raw block draws each source line as a line of its own (R1).
+  assert.equal(drawnLines(hiddenLines[0]), "**a**\n**b**");
+  assert.equal(hiddenLines[0].parts.find((part) => part.type === "break").start, 5);
   const hiddenA = hiddenLines[0].runs.find((run) => run.text === "**a**");
   assert.deepEqual(hiddenA.classes, ["md-strong"]);
   const hiddenB = hiddenLines[0].runs.find((run) => run.text === "**b**");
@@ -4367,8 +4649,13 @@ test("a raw list marker is drawn as text before the item, each of its glyphs kee
 
     const joined = createEditor(mounted.root, "- Alpha\nBeta\n", 0);
     const joinedLine = mounted.findAll((node) => node.classList && node.classList.contains("md-li"))[0];
-    assert.equal(shown(joinedLine), "- Alpha Beta");
-    assert.deepEqual(offsets(joinedLine).slice(6, 9), [["a", 6], [" ", 7], ["B", 8]]);
+    // The raw item draws its second source line on a line of its own, after a
+    // br at the newline (R1).
+    assert.equal(shown(joinedLine), "- AlphaBeta");
+    assert.deepEqual(offsets(joinedLine).slice(6, 8), [["a", 6], ["B", 8]]);
+    const joinedBr = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "7")[0];
+    assert.ok(joinedBr);
+    assert.equal(mapOffset(joinedBr, 0), 7);
     joined.destroy();
   } finally {
     mounted.restore();
@@ -4989,9 +5276,10 @@ test("enter on a list item continues that item", () => {
     assert.equal(joinedOrdered.doc, "1. alpha\nbe\n2. ta");
     assert.equal(joinedOrdered.cursor, 15);
 
+    // Inside a paragraph's text, Enter writes one newline (R23).
     const afterBlank = enter("- alpha\n\nbeta", 11);
-    assert.equal(afterBlank.doc, "- alpha\n\nbe\n\nta");
-    assert.equal(afterBlank.cursor, 13);
+    assert.equal(afterBlank.doc, "- alpha\n\nbe\nta");
+    assert.equal(afterBlank.cursor, 12);
 
     const task = enter("- [ ] alpha", 11);
     assert.equal(task.doc, "- [ ] alpha\n- [ ] ");
@@ -5001,9 +5289,10 @@ test("enter on a list item continues that item", () => {
     assert.equal(checked.doc, "- [x] alpha\n- [ ] ");
     assert.equal(checked.cursor, checked.doc.length);
 
+    // At the end of a paragraph, Enter writes one newline (R24).
     const prose = enter("hello", 5);
-    assert.equal(prose.doc, "hello\n\n");
-    assert.equal(prose.cursor, 7);
+    assert.equal(prose.doc, "hello\n");
+    assert.equal(prose.cursor, 6);
 
     const afterProse = enter("beta\n- alpha\n", 5);
     assert.equal(afterProse.doc, "beta\n\n- alpha\n");
@@ -5014,9 +5303,10 @@ test("enter on a list item continues that item", () => {
     assert.equal(beforeOrdered.doc, "\n1. alpha\n");
     assert.equal(beforeOrdered.cursor, 1);
 
+    // An empty top-level item loses its marker, and nothing else is written (R22).
     const left = enter("- a\n- ", 6);
-    assert.equal(left.doc, "- a\n\n");
-    assert.equal(left.cursor, 5);
+    assert.equal(left.doc, "- a\n");
+    assert.equal(left.cursor, 4);
 
     const again = enter("- alpha", 7, "insertParagraph");
     assert.equal(again.doc, "- alpha\n- ");
@@ -5041,18 +5331,20 @@ test("enter on an empty list item leaves the list", () => {
     view.destroy();
     return show(state);
   };
+  // A top-level empty item loses its marker, and nothing else is written, as
+  // in Obsidian (R22).
   const cases = [
-    ["- alpha\n- ‸\n", "- alpha\n\n‸\n"],
+    ["- alpha\n- ‸\n", "- alpha\n‸\n"],
     ["- ‸\n", "‸\n"],
-    ["- alpha\n- ‸\n- gamma\n", "- alpha\n\n‸\n- gamma\n"],
-    ["1. alpha\n2. ‸\n", "1. alpha\n\n‸\n"],
+    ["- alpha\n- ‸\n- gamma\n", "- alpha\n‸\n- gamma\n"],
+    ["1. alpha\n2. ‸\n", "1. alpha\n‸\n"],
     ["- a\n  - ‸\n", "- a\n- ‸\n"],
     ["- a\n\t- ‸\n", "- a\n- ‸\n"],
     ["> - alpha\n> - ‸\n", "> - alpha\n> ‸\n"],
     ["- [ ] ‸\n", "‸\n"],
     ["- [x] ‸\n", "‸\n"],
     ["- [X] ‸\n", "‸\n"],
-    ["- [ ] alpha\n- [ ] ‸\n", "- [ ] alpha\n\n‸\n"],
+    ["- [ ] alpha\n- [ ] ‸\n", "- [ ] alpha\n‸\n"],
     ["- alpha‸\n", "- alpha\n- ‸\n"],
     ["- alpha‸", "- alpha\n- ‸"],
     ["  - child‸", "  - child\n  - ‸"],
@@ -5063,10 +5355,12 @@ test("enter on an empty list item leaves the list", () => {
     for (const [before, after] of cases) {
       assert.equal(enter(before, "insertParagraph"), after, JSON.stringify(before));
     }
+    // Two Enters leave one newline under the item, and one Backspace takes
+    // that newline back (R18, R30).
     const view = createEditor(mounted.root, "- a", 3);
     press();
     press();
-    assert.equal(show(view.getState()), "- a\n\n‸");
+    assert.equal(show(view.getState()), "- a\n‸");
     press("deleteContentBackward");
     assert.equal(show(view.getState()), "- a‸");
     view.destroy();
@@ -5075,7 +5369,7 @@ test("enter on an empty list item leaves the list", () => {
   }
 });
 
-test("enter at the end of a line inserts a blank line below the caret", () => {
+test("Enter at the end of a line or inside a paragraph writes one newline, and the caret starts the next line (R23, R24)", () => {
   const mounted = mountEditor();
   const press = (inputType) => input(mounted, inputType);
   const lockReaches = (sent, offset) => sent.some((message) => {
@@ -5090,8 +5384,8 @@ test("enter at the end of a line inserts a blank line below the caret", () => {
     press("insertParagraph");
     const edit = transport.sent.find((message) => message.type === "edit");
     assert.equal(edit.op, "insert");
-    assert.equal(edit.text, "\n\n");
-    assert.equal(edit.cursor, 6);
+    assert.equal(edit.text, "\n");
+    assert.equal(edit.cursor, 5);
     assert.equal(edit.anchor, 5);
     assert.equal(transport.sent.some((message) => message.type === "lock"), false);
     held.destroy();
@@ -5108,11 +5402,12 @@ test("enter at the end of a line inserts a blank line below the caret", () => {
     assert.equal(broken.sent.some((message) => message.type === "lock"), false);
     shiftEnter.destroy();
 
+    // The caret starts the new line, an empty line between the two (R23).
     const view = createEditor(mounted.root, "hello\nworld\n", 5);
     press("insertParagraph");
     assert.equal(view.getState().doc, "hello\n\nworld\n");
-    assert.equal(view.getState().cursor, 7);
-    assert.equal(view.getState().anchor, 7);
+    assert.equal(view.getState().cursor, 6);
+    assert.equal(view.getState().anchor, 6);
     view.destroy();
 
     const middleTransport = holdingTransport();
@@ -5120,7 +5415,7 @@ test("enter at the end of a line inserts a blank line below the caret", () => {
     press("insertParagraph");
     const middleEdit = middleTransport.sent.find((message) => message.type === "edit");
     assert.equal(middleEdit.op, "insert");
-    assert.equal(middleEdit.text, "\n\n");
+    assert.equal(middleEdit.text, "\n");
     assert.equal(middleEdit.cursor, 2);
     assert.equal(middleEdit.anchor, 2);
     assert.equal(lockReaches(middleTransport.sent, 6), false);
@@ -5128,9 +5423,9 @@ test("enter at the end of a line inserts a blank line below the caret", () => {
 
     const middle = createEditor(mounted.root, "hello\nworld\n", 2);
     press("insertParagraph");
-    assert.equal(middle.getState().doc, "he\n\nllo\nworld\n");
-    assert.equal(middle.getState().cursor, 4);
-    assert.equal(middle.getState().anchor, 4);
+    assert.equal(middle.getState().doc, "he\nllo\nworld\n");
+    assert.equal(middle.getState().cursor, 3);
+    assert.equal(middle.getState().anchor, 3);
     middle.destroy();
 
     const rejecting = {
@@ -5206,75 +5501,41 @@ test("SE.li.1: Shift+Enter at the end of an item writes a hard break in the item
   }
 });
 
-test("the empty line after an item's hard break is indented to the item's text, with no backslash drawn, and an empty line after a blank, a paragraph, or a quote is not", () => {
+test("the caret's empty line directly under an item, a paragraph, or a quote is drawn as that block's last line, so it is at the item's text or beside the quote's bar, and the rendered block draws no backslash (R11, R99)", () => {
   const mounted = mountEditor();
-  const create = globalThis.document.createElement;
-  globalThis.document.createElement = (tag) => {
-    const el = create(tag);
-    el.getBoundingClientRect = () => ({ width: 8, height: 16, left: 0, top: 0, right: 8, bottom: 16 });
-    return el;
-  };
-  globalThis.window.getComputedStyle = () => ({ fontSize: "16px", font: "16px sans-serif" });
-  const gutterOf = (indent) => 1.3 * 16 + indent * 8;
-  const nearPx = (actual, expected) => Math.abs(actual - expected) < 1e-6;
-  const px = (value) => Number.parseFloat(value || "0");
-  const emptyLine = (doc, cursor) => {
+  const held = (doc, cursor, kind) => {
     const view = createEditor(mounted.root, doc, cursor);
-    const lines = mounted.findAll((node) => (
-      node.classList
-      && node.classList.contains("md-line")
-      && node.dataset.start === node.dataset.end
-      && node.textContent === ""
-    ));
+    const lines = editorLines(mounted);
+    const empty = lines.filter((node) => node.dataset.start === node.dataset.end && node.textContent === "");
+    assert.equal(empty.length, 0, JSON.stringify(doc));
+    const caretLine = caretLineOf(mounted);
+    assert.equal(caretLine.length, 1, JSON.stringify(doc));
+    assert.equal(caretLine[0].dataset.start, String(cursor), JSON.stringify(doc));
+    const block = caretLine[0].parentElement;
+    assert.ok(block.classList.contains(kind), `${JSON.stringify(doc)} in ${block.className}`);
+    assert.equal(block.classList.contains("md-raw"), false, JSON.stringify(doc));
+    assert.equal(mounted.root.textContent.includes("\\"), false, JSON.stringify(doc));
     view.destroy();
-    return lines;
   };
   try {
-    const shifted = emptyLine("- alpha\\\n\n", 9);
-    assert.equal(shifted.length, 1);
-    assert.ok(nearPx(px(shifted[0].style.marginLeft), gutterOf(0)));
-    assert.equal(shifted[0].textContent.includes("\\"), false);
-    assert.equal(mounted.root.textContent.includes("\\"), false);
-
-    const phantom = emptyLine("- alpha\\\n", 9);
-    assert.equal(phantom.length, 1);
-    assert.ok(nearPx(px(phantom[0].style.marginLeft), gutterOf(0)));
-
-    const nested = emptyLine("  - alpha\\\n\n", 11);
-    assert.equal(nested.length, 1);
-    assert.ok(nearPx(px(nested[0].style.marginLeft), gutterOf(2)));
-
-    const ordered = emptyLine("1. alpha\\\n\n", 10);
-    assert.equal(ordered.length, 1);
-    assert.ok(nearPx(px(ordered[0].style.marginLeft), gutterOf(0)));
-
-    const spaces = emptyLine("- alpha  \n\n", 10);
-    assert.equal(spaces.length, 1);
-    assert.ok(nearPx(px(spaces[0].style.marginLeft), gutterOf(0)));
-
-    const continued = emptyLine("- alpha\nbeta\\\n\n", 14);
-    assert.equal(continued.length, 1);
-    assert.ok(nearPx(px(continued[0].style.marginLeft), gutterOf(0)));
-
-    const paired = emptyLine("- alpha\\\r\n\r\n", 10);
-    assert.equal(paired.length, 1);
-    assert.ok(nearPx(px(paired[0].style.marginLeft), gutterOf(0)));
-
-    const blank = emptyLine("- alpha\n\n", 8);
-    assert.equal(blank.length, 1);
-    assert.equal(blank[0].style.marginLeft || "", "");
-
-    const paragraph = emptyLine("hello\\\n\n", 7);
-    assert.equal(paragraph.length, 1);
-    assert.equal(paragraph[0].style.marginLeft || "", "");
-
-    const quote = emptyLine("> alpha\\\n\n", 9);
-    assert.equal(quote.length, 1);
-    assert.equal(quote[0].style.marginLeft || "", "");
-
-    const quotedItem = emptyLine("> - alpha\\\n\n", 11);
-    assert.equal(quotedItem.length, 1);
-    assert.equal(quotedItem[0].style.marginLeft || "", "");
+    held("- alpha\\\n\n", 9, "md-li");
+    held("- alpha\\\n", 9, "md-li");
+    held("  - alpha\\\n\n", 11, "md-li");
+    held("1. alpha\\\n\n", 10, "md-ol");
+    held("- alpha  \n\n", 10, "md-li");
+    held("- alpha\nbeta\\\n\n", 14, "md-li");
+    held("- alpha\\\r\n\r\n", 10, "md-li");
+    held("- alpha\n\n", 8, "md-li");
+    held("hello\\\n\n", 7, "md-paragraph");
+    held("hello\n", 6, "md-paragraph");
+    held("> alpha\\\n\n", 9, "md-quote");
+    held("> - alpha\\\n\n", 11, "md-quote");
+    // Under a heading a letter starts a paragraph of its own, so the caret's
+    // line is drawn as a line of its own.
+    const heading = createEditor(mounted.root, "# Title\n", 8);
+    assert.equal(caretLineOf(mounted).length, 0);
+    assert.equal(editorLines(mounted).length, 2);
+    heading.destroy();
   } finally {
     mounted.restore();
   }
@@ -5286,15 +5547,16 @@ test("SE.li.1: after an item's hard break the item stays drawn with its break, t
     const doc = "- alpha\\\n\n";
     const view = createEditor(mounted.root, doc, 9);
     const lines = editorLines(mounted);
-    assert.equal(lines.length, 2);
+    assert.equal(lines.length, 1);
     const item = lines[0];
-    const row = lines[1];
     assert.equal(item.textContent, "alpha");
     const br = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.classList && node.parentElement.classList.contains("md-break"))[0];
     assert.ok(br);
     assert.equal(br.parentElement.parentElement, item);
+    const row = caretLineOf(mounted)[0];
+    assert.ok(row);
+    assert.equal(row.parentElement, item);
     assert.equal(row.dataset.start, "9");
-    assert.equal(row.dataset.end, "9");
     assert.equal(row.textContent, "");
     view.destroy();
 
@@ -5337,12 +5599,14 @@ test("EN.fu.1: with the caret on the empty line after an unclosed fence's final 
     assert.equal(nextLines.some((node) => node.classList.contains("md-caret-row")), false);
     next.destroy();
 
+    // Under a paragraph, a letter continues it, so the caret's line is drawn as
+    // the paragraph's last line (R11).
     const paragraph = createEditor(mounted.root, "one\n", 4);
     const paraLines = editorLines(mounted);
-    assert.equal(paraLines.length, 2);
+    assert.equal(paraLines.length, 1);
     assert.equal(paraLines[0].textContent, "one");
     assert.equal(paraLines[0].classList.contains("md-caret-row"), false);
-    assert.equal(paraLines[1].classList.contains("md-caret-row"), true);
+    assert.equal(caretLineOf(mounted)[0].parentElement, paraLines[0]);
     paragraph.destroy();
   } finally {
     mounted.restore();
@@ -5459,7 +5723,9 @@ test("leaving the empty line Shift+Enter opened drops that line and the block-en
   const pressBreak = () => {
     input(mounted, "insertLineBreak");
   };
-  const textOf = (value) => mounted.findAll((node) => node.nodeType === 3 && node.textContent === value)[0];
+  // The raw block draws the backslash after the line's text (R1), so the line
+  // above the caret is that text and its backslash.
+  const textOf = (value) => mounted.findAll((node) => node.nodeType === 3 && (node.textContent === value || node.textContent === `${value}\\`))[0];
   const texts = () => mounted.findAll((node) => node.nodeType === 3).map((node) => node.textContent).join("|");
   const arrowTo = (value, key) => {
     const node = textOf(value);
@@ -5537,13 +5803,7 @@ test("leaving the empty line Shift+Enter opened drops that line and the block-en
     end.destroy();
 
     const endDown = open("alpha\n");
-    const row = mounted.findAll((node) => (
-      node.classList
-      && node.classList.contains("md-line")
-      && node.dataset
-      && node.dataset.start === node.dataset.end
-      && node.dataset.start === String(endDown.getState().cursor)
-    ))[0];
+    const row = caretLineOf(mounted).find((node) => node.dataset.start === String(endDown.getState().cursor));
     assert.ok(row, "empty caret row");
     firefoxSelection(mounted, (sel) => {
       sel.place(row, 0);
@@ -5788,7 +6048,7 @@ test("after a document brings the empty Shift+Enter line back, the next leave dr
   }
 });
 
-test("enter before a blank line keeps the caret line from joining", () => {
+test("Enter at the end of a paragraph before a blank line writes one newline, and Shift+Enter a backslash and a newline (R24, R26)", () => {
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   const press = (inputType, data) => {
@@ -5845,7 +6105,7 @@ test("enter before a blank line keeps the caret line from joining", () => {
       const shift = event.inputType === "insertLineBreak";
       const edit = transport.sent.find((message) => message.type === "edit");
       assert.equal(edit.op, "insert");
-      assert.equal(edit.text, shift ? "\\\n" : "\n\n");
+      assert.equal(edit.text, shift ? "\\\n" : "\n");
       assert.equal(edit.cursor, 5);
       assert.equal(edit.anchor, 5);
       assert.equal(transport.sent.some((message) => message.type === "lock"), false);
@@ -5854,9 +6114,11 @@ test("enter before a blank line keeps the caret line from joining", () => {
       const view = createEditor(mounted.root, "hello\n\nworld\n", 0);
       helloEnd();
       press(event.inputType, event.data);
-      assert.equal(view.getState().doc, shift ? "hello\\\n\n\nworld\n" : "hello\n\n\n\nworld\n");
-      assert.equal(view.getState().cursor, 7);
-      assert.equal(view.getState().anchor, 7);
+      // Enter writes one newline, as in Obsidian, and the caret starts the
+      // next line, directly under hello (R24).
+      assert.equal(view.getState().doc, shift ? "hello\\\n\n\nworld\n" : "hello\n\n\nworld\n");
+      assert.equal(view.getState().cursor, shift ? 7 : 6);
+      assert.equal(view.getState().anchor, shift ? 7 : 6);
       view.destroy();
 
       const blockedTransport = rejecting();
@@ -6481,26 +6743,34 @@ test("a picture wider than the column is fitted to it and keeps that box, the ca
     assert.equal(relocked.styleProps.width, "700px");
     assert.equal(relocked.styleProps.height, "450px");
 
-    scrolled.length = 0;
-    view.moveCaret("backward", "line", false);
-    const held = picture();
-    assert.ok(held);
-    const host = held.parentElement && held.parentElement.parentElement;
-    const line = host && host.parentElement;
-    assert.ok(host && host.classList.contains("md-image"));
-    assert.equal(line.classList.contains("md-raw"), false);
-    // The fake modify put the selection on the picture's start; the caret is there.
+    // The fake modify puts the selection on the picture's start. Up from the
+    // line under the blank stops on that blank first (R7), and the next up
+    // reaches the picture's start. Neither step opens the picture or scrolls
+    // to it.
     const imageAt = doc.indexOf("![");
-    assert.equal(view.getState().cursor, imageAt);
-    assert.equal(held.styleProps.width, "700px");
-    assert.equal(scrolled.some((el) => {
-      let node = el;
-      while (node) {
-        if (node.classList && node.classList.contains("md-block-image")) return true;
-        node = node.parentElement;
-      }
-      return false;
-    }), false);
+    const blankAt = doc.indexOf(")\n\n") + 2;
+    assert.equal(view.getState().doc[blankAt], "\n");
+    assert.equal(view.getState().doc[blankAt - 1], "\n");
+    for (const stop of [blankAt, imageAt]) {
+      scrolled.length = 0;
+      view.moveCaret("backward", "line", false);
+      const held = picture();
+      assert.ok(held);
+      const host = held.parentElement && held.parentElement.parentElement;
+      const line = host && host.parentElement;
+      assert.ok(host && host.classList.contains("md-image"));
+      assert.equal(line.classList.contains("md-raw"), false);
+      assert.equal(view.getState().cursor, stop);
+      assert.equal(held.styleProps.width, "700px");
+      assert.equal(scrolled.some((el) => {
+        let node = el;
+        while (node) {
+          if (node.classList && node.classList.contains("md-block-image")) return true;
+          node = node.parentElement;
+        }
+        return false;
+      }), false);
+    }
     view.destroy();
 
     naturalWidth = 40;
@@ -7577,7 +7847,7 @@ test("an image address keeps a parenthesis inside it", () => {
   }
 });
 
-test("CB.5: pasting list items on the empty line under a list keeps one list, and a typed letter there starts a paragraph", () => {
+test("CB.5: pasting list items on the empty line under a list keeps one list, and a letter typed there is written alone and continues the last item (R11)", () => {
   const mounted = mountEditor();
   const doc = "- a\n- b\n\n";
   const at = doc.length - 1;
@@ -7591,9 +7861,16 @@ test("CB.5: pasting list items on the empty line under a list keeps one list, an
     assert.equal(view.getState().cursor, "- a\n- b\n- a\n- b".length);
     view.destroy();
 
+    // Typing writes only the character, so the letter lands where the caret
+    // was drawn, directly under the last item, and continues it (R11).
     const typed = createEditor(mounted.root, doc, at);
     input(mounted, "insertText", "x");
-    assert.equal(typed.getState().doc, "- a\n- b\n\nx\n");
+    assert.equal(typed.getState().doc, "- a\n- b\nx\n");
+    assert.equal(typed.getState().cursor, at + 1);
+    const items = proseBlocks(typed.getState().doc, typed.getState().doc.length);
+    assert.equal(items.length, 2);
+    assert.equal(drawnLines(items[1]), "b x");
+    assert.ok(items[1].classes.includes("md-li"));
     typed.destroy();
   } finally {
     mounted.restore();
@@ -8432,7 +8709,9 @@ test("comment spans hide markers off the cursor line", () => {
   const crossedLines = crossed.lines.filter((line) => !line.empty);
   assert.equal(crossedLines.length, 1);
   assert.equal(crossedLines[0].raw, true);
-  assert.equal(crossedLines[0].runs.map((run) => run.text).join(""), "{c1}ab cd{/c1}");
+  // The raw block draws each source line as a line of its own (R1).
+  assert.equal(drawnLines(crossedLines[0]), "{c1}ab\ncd{/c1}");
+  assert.equal(crossedLines[0].parts.find((part) => part.type === "break").start, 6);
   const crossedAb = crossedLines[0].runs.find((run) => run.text === "ab");
   assert.equal(crossedAb.start, 4);
   assert.equal(crossedAb.end, 6);
@@ -14599,12 +14878,14 @@ test("detail 2 selects the word and detail 3 selects the block", () => {
     const empty = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === node.parentElement.dataset.end)[0];
     const at = Number(empty.parentElement.dataset.start);
     globalThis.document.caretPositionFromPoint = () => ({ offsetNode: empty, offset: 0 });
+    // The blank line between the paragraphs is a block of its own and a caret
+    // stop (R7), so a triple-click there selects that empty block: the caret
+    // stands on the blank, and no text of either paragraph is selected (R85).
+    assert.equal(at, 6);
     click(empty, 3);
-    assert.notEqual(blank.getState().cursor, at);
-    assert.notEqual(blank.getState().anchor, at);
-    assert.equal(blank.getState().anchor, 0);
-    assert.equal(blank.getState().cursor, 5);
-    assert.equal(selectedSlice(blank.getState()), "hello");
+    assert.equal(blank.getState().cursor, at);
+    assert.equal(blank.getState().anchor, at);
+    assert.equal(selectedSlice(blank.getState()), "");
     blank.destroy();
   } finally {
     mounted.restore();
@@ -20591,7 +20872,9 @@ test("vim insert groups a pause, Enter, and Backspace into one undo, and an arro
     vimType(mounted, "Enter");
     vimType(mounted, "y");
     vimType(mounted, "Escape");
-    assert.equal(view.getState().doc, "alphax\n\ny\n");
+    // Enter writes one newline, and the letter typed on the next line is
+    // written alone (R11, R24).
+    assert.equal(view.getState().doc, "alphax\ny\n");
     assert.equal(opened.edits[0].group, undefined);
     assert.equal(opened.edits[0].text, "x");
     assert.equal(opened.edits.length >= 3, true);
@@ -22484,8 +22767,10 @@ test("Ctrl+End before a trailing comment fence goes to the end of the last drawn
   assert.equal(endBeforeTrailingCommentFence(`# Title\n\n${trailingFence("c1")}`, 1), null);
   assert.equal(endBeforeTrailingCommentFence(`- item\n\n${trailingFence("c1")}After.\n`, 1), null);
   assert.equal(endBeforeTrailingCommentFence(`- item\n\n${trailingFence("c1")}${trailingFence("c2")}`, 1), "- item".length);
+  // The raw block draws the trailing spaces, so the end of the last drawn
+  // line is after them (R1, R74).
   const broken = `hello  \n\n${trailingFence("c1")}`;
-  assert.equal(endBeforeTrailingCommentFence(broken, 1), "hello".length);
+  assert.equal(endBeforeTrailingCommentFence(broken, 1), "hello  ".length);
 
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
