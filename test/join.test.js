@@ -1,175 +1,69 @@
+// How a line is drawn against the block above it. The edits that write these
+// documents are rows of test/rules.test.js under R11.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createState, insert, plan } from "../src/doc.js";
+import { plan } from "../src/doc.js";
 
-test("typing on the line under a paragraph stays on that line", () => {
-  const next = insert(createState("hello\n\n", 6), "world");
-  assert.equal(next.doc, "hello\n\nworld\n");
-  const drawn = plan(next.doc, next.cursor);
-  const hello = drawn.blocks.find((block) => block.text.includes("hello"));
-  const world = drawn.blocks.find((block) => block.text.includes("world"));
-  assert.notEqual(hello, world);
-});
+// Plans a document marked with ‸ at the caret.
+function drawn(marked) {
+  const cursor = marked.indexOf("‸");
+  return plan(marked.replace("‸", ""), cursor);
+}
 
-test("an exact insert under a paragraph keeps the chosen bytes", () => {
-  assert.equal(insert(createState("  alpha\n", 8), "  alpha\n", false, false, true).doc, "  alpha\n  alpha\n");
-});
+function prose(marked) {
+  return drawn(marked).blocks.filter((block) => !block.empty);
+}
 
-test("typing inside a paragraph does not split it", () => {
-  const next = insert(createState("hello\n\n", 2), "X");
-  assert.equal(next.doc, "heXllo\n\n");
-});
+test("a line after a blank under a paragraph is drawn as a block of its own (R11)", () => {
+  const typed = drawn("hello\n\nworld‸\n");
+  assert.notEqual(typed.blocks.find((block) => block.text.includes("hello")), typed.blocks.find((block) => block.text.includes("world")));
 
-test("typing at the start of a rule stays off the paragraph above", () => {
-  const next = insert(createState("hello\n---\n", 6), "x");
-  assert.equal(next.doc, "hello\n\nx---\n");
-});
+  for (const marked of ["hello\n\na\nb‸\n", "hello\r\n\r\na\r\nb‸\r\n"]) {
+    const doc = marked.replace("‸", "");
+    const blocks = drawn(marked).blocks;
+    const hello = blocks.find((block) => block.text.includes("hello"));
+    const pasted = blocks.find((block) => block.start === doc.indexOf("a"));
+    assert.notEqual(hello, pasted, marked);
+  }
 
-test("typing before a heading marker stays on that line", () => {
-  const next = insert(createState("- a\n# Next\n", 4), "Q");
-  assert.equal(next.doc, "- a\nQ# Next\n");
-  assert.equal(next.cursor, 5);
-  const drawn = plan(next.doc, next.cursor);
-  const prose = drawn.blocks.filter((block) => !block.empty);
-  assert.equal(prose.length, 2);
-  assert.equal(prose[0].text.includes("Q"), false);
-  assert.equal(prose[1].text.startsWith("Q# Next"), true);
-
-  const word = plan("- a\nHello# Next\n", 0);
-  const wordBlocks = word.blocks.filter((block) => !block.empty);
-  assert.equal(wordBlocks.length, 2);
-  assert.equal(wordBlocks[0].text.includes("Hello"), false);
-  assert.equal(wordBlocks[1].text.includes("Hello# Next"), true);
-
-  const under = plan("one\nQ# Next\n", 0);
-  const underBlocks = under.blocks.filter((block) => !block.empty);
-  assert.equal(underBlocks.length, 2);
-  assert.equal(underBlocks[0].text.includes("Q"), false);
-});
-
-test("typing at the start of a continuation stays in that block", () => {
-  const next = insert(createState("alpha\nbeta\n", 6), "x");
-  assert.equal(next.doc, "alpha\nxbeta\n");
-  const drawn = plan(next.doc, next.cursor);
-  const prose = drawn.blocks.filter((block) => !block.empty);
-  assert.equal(prose.length, 1);
-  assert.equal(prose[0].text, "alpha xbeta");
-});
-
-test("typing on a list continuation stays in that block", () => {
-  const bullet = insert(createState("- item\nmore\n", 7), "X");
-  assert.equal(bullet.doc, "- item\nXmore\n");
-  const ordered = insert(createState("1. item\nmore\n", 8), "X");
-  assert.equal(ordered.doc, "1. item\nXmore\n");
-  const drawn = plan(bullet.doc, bullet.cursor);
-  const prose = drawn.blocks.filter((block) => !block.empty);
-  assert.equal(prose.length, 1);
-  assert.equal(prose[0].text.includes("item"), true);
-  assert.equal(prose[0].text.includes("Xmore"), true);
-});
-
-test("typing on a quote continuation stays in that block", () => {
-  const next = insert(createState("> said\nmore\n", 7), "X");
-  assert.equal(next.doc, "> said\nXmore\n");
-  const drawn = plan(next.doc, next.cursor);
-  const prose = drawn.blocks.filter((block) => !block.empty);
-  assert.equal(prose.length, 1);
-  assert.equal(prose[0].text.includes("said"), true);
-  assert.equal(prose[0].text.includes("Xmore"), true);
-});
-
-test("a paste on the line under a paragraph stays on that line", () => {
-  const next = insert(createState("hello\n\n", 6), "a\nb");
-  assert.equal(next.doc, "hello\n\na\nb\n");
-  const drawn = plan(next.doc, next.cursor);
-  const hello = drawn.blocks.find((block) => block.text.includes("hello"));
-  const pasted = drawn.blocks.find((block) => block.start === next.doc.indexOf("a"));
-  assert.notEqual(hello, pasted);
-
-  const paired = insert(createState("hello\r\n\r\n", 7), "a\r\nb");
-  assert.equal(paired.doc, "hello\r\n\r\na\r\nb\r\n");
-  const pairedPlan = plan(paired.doc, paired.cursor);
-  const pairedHello = pairedPlan.blocks.find((block) => block.text.includes("hello"));
-  const pairedA = pairedPlan.blocks.find((block) => block.start === paired.doc.indexOf("a"));
-  assert.notEqual(pairedHello, pairedA);
-
-  const kept = insert(createState("hello\n\n", 6), "\nZ");
-  assert.equal(kept.doc, "hello\n\nZ\n");
-});
-
-test("a paste on a quote continuation stays in that block", () => {
-  const next = insert(createState("> said\nmore\n", 7), "a\nb");
-  assert.equal(next.doc, "> said\na\nbmore\n");
-  const drawn = plan(next.doc, next.cursor);
-  const prose = drawn.blocks.filter((block) => !block.empty);
-  assert.equal(prose.length, 1);
-  assert.equal(prose[0].text.includes("said"), true);
-  assert.equal(prose[0].text.includes("a"), true);
-});
-
-test("a paste on a gap line stays off the paragraph above", () => {
-  const next = insert(createState("one\n\ntwo\n", 4), "a\nb");
-  assert.equal(next.doc, "one\n\na\nb\ntwo\n");
-  const drawn = plan(next.doc, next.cursor);
-  const one = drawn.blocks.find((block) => block.text.includes("one"));
-  const pasted = drawn.blocks.find((block) => block.start === next.doc.indexOf("a"));
+  const gap = "one\n\na\nb‸\ntwo\n";
+  const blocks = drawn(gap).blocks;
+  const one = blocks.find((block) => block.text.includes("one"));
+  const pasted = blocks.find((block) => block.start === gap.indexOf("a"));
   assert.notEqual(one, pasted);
   assert.equal(one.text.includes("a"), false);
 });
 
-test("a paste on a list continuation stays in that block", () => {
-  const next = insert(createState("- item\nmore\n", 7), "a\nb");
-  assert.equal(next.doc, "- item\na\nbmore\n");
-  const drawn = plan(next.doc, next.cursor);
-  const prose = drawn.blocks.filter((block) => !block.empty);
-  assert.equal(prose.length, 1);
-  assert.equal(prose[0].text.includes("item"), true);
-  assert.equal(prose[0].text.includes("a"), true);
+test("a continuation line, and a line after a hard break, is drawn in the block above (R11, R26)", () => {
+  assert.deepEqual(prose("alpha\nx‸beta\n").map((block) => block.text), ["alpha xbeta"]);
+  for (const [marked, above, below] of [
+    ["- item\nX‸more\n", "item", "Xmore"],
+    ["> said\nX‸more\n", "said", "Xmore"],
+    ["> said\na\nb‸more\n", "said", "a"],
+    ["- item\na\nb‸more\n", "item", "a"],
+    ["hello\\\nx‸\n", "hello", "x"],
+    ["- alpha\\\nx‸\n", "alpha", "x"],
+    ["hello\\\nQ‸", "hello", "Q"],
+  ]) {
+    const blocks = prose(marked);
+    assert.equal(blocks.length, 1, marked);
+    assert.equal(blocks[0].text.includes(above), true, marked);
+    assert.equal(blocks[0].text.includes(below), true, marked);
+  }
 });
 
-test("CB.5 pasting list items on the empty line under a list stays one list", () => {
-  const doc = "- a\n- b\n\n";
-  const caret = doc.length - 1;
-  const pasted = insert(createState(doc, caret), "- a\n- b", true);
-  assert.equal(pasted.doc, "- a\n- b\n- a\n- b\n");
-  assert.equal(pasted.cursor, "- a\n- b\n- a\n- b".length);
+test("a line that opens with text before a heading marker is drawn apart from the block above", () => {
+  const typed = prose("- a\nQ‸# Next\n");
+  assert.equal(typed.length, 2);
+  assert.equal(typed[0].text.includes("Q"), false);
+  assert.equal(typed[1].text.startsWith("Q# Next"), true);
 
-  const crlf = "- a\r\n- b\r\n\r\n";
-  const paired = insert(createState(crlf, crlf.length - 2), "- a\r\n- b", true);
-  assert.equal(paired.doc, "- a\r\n- b\r\n- a\r\n- b\r\n");
+  const word = prose("‸- a\nHello# Next\n");
+  assert.equal(word.length, 2);
+  assert.equal(word[0].text.includes("Hello"), false);
+  assert.equal(word[1].text.includes("Hello# Next"), true);
 
-  const typed = insert(createState(doc, caret), "x");
-  assert.equal(typed.doc, "- a\n- b\n\nx\n");
-
-  const notPaste = insert(createState(doc, caret), "- a\n- b");
-  assert.equal(notPaste.doc, "- a\n- b\n\n- a\n- b\n");
-
-  const prose = insert(createState(doc, caret), "a\nb", true);
-  assert.equal(prose.doc, "- a\n- b\n\na\nb\n");
-
-  const under = insert(createState("hello\n\n", 6), "- a", true);
-  assert.equal(under.doc, "hello\n\n- a\n");
-});
-
-test("typing on the line after a hard break stays in that block", () => {
-  const paragraph = insert(createState("hello\\\n\n", 7), "x");
-  assert.equal(paragraph.doc, "hello\\\nx\n");
-  const drawn = plan(paragraph.doc, paragraph.cursor);
-  const prose = drawn.blocks.filter((block) => !block.empty);
-  assert.equal(prose.length, 1);
-  assert.equal(prose[0].text.includes("hello"), true);
-  assert.equal(prose[0].text.includes("x"), true);
-
-  const item = insert(createState("- alpha\\\n\n", 9), "x");
-  assert.equal(item.doc, "- alpha\\\nx\n");
-  const itemDrawn = plan(item.doc, item.cursor).blocks.filter((block) => !block.empty);
-  assert.equal(itemDrawn.length, 1);
-  assert.equal(itemDrawn[0].text.includes("alpha"), true);
-  assert.equal(itemDrawn[0].text.includes("x"), true);
-
-  const spaces = insert(createState("red  \n\n", 6), "x");
-  assert.equal(spaces.doc, "red  \nx\n");
-
-  const paired = insert(createState("hello\\\r\n\r\n", 8), "x");
-  assert.equal(paired.doc, "hello\\\r\nx\r\n");
+  const under = prose("‸one\nQ# Next\n");
+  assert.equal(under.length, 2);
+  assert.equal(under[0].text.includes("Q"), false);
 });
