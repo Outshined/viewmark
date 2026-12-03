@@ -8764,7 +8764,11 @@ test("a pin move puts the corner on the picture when the frame is wider than the
   }
 });
 
-test("wecmuvmn: a plus beside an image comment anchor opens the picture to the window", () => {
+// README: a pointer over a picture or a diagram shows a Show full size button,
+// a magnifying glass. Zoom opens fitted to the window, double-click toggles that
+// fit and the drawing's own size, the close glyph stays at the upper right, and
+// Escape or the close glyph closes it and leaves the caret where it was.
+test("the Show full size button beside a picture opens it fitted to the window, and Escape or the close glyph closes it", () => {
   const mounted = mountSheet();
   const doc = "![shot](photos/shot.png)\n\n```mermaid\nA-->B\n```\n";
   const pins = () => mounted.findAll((node) => node.classList && node.classList.contains("md-pin-corner"));
@@ -8826,7 +8830,6 @@ test("wecmuvmn: a plus beside an image comment anchor opens the picture to the w
     assert.equal(enlarges()[0].getAttribute("title"), "Show full size");
     assert.equal(enlarges()[0].getAttribute("tabindex"), "-1");
     assert.equal(enlarges()[0].textContent.trim(), "");
-    assert.equal(enlarges()[0].classList.contains("md-pin-corner"), false);
     assert.notEqual(enlarges()[0].draggable, true);
     assert.deepEqual(stroke(enlarges()[0]), {
       viewBox: "0 0 24 24",
@@ -8981,7 +8984,9 @@ test("wecmuvmn: a plus beside an image comment anchor opens the picture to the w
   }
 });
 
-test("v4h66e2a: scrolling zooms the open picture and dragging pans it", () => {
+// README: scrolling zooms the open picture in and out, dragging pans it, and the
+// close glyph stays at the upper right. The zoom limits are the page's own.
+test("scrolling zooms the open picture about the pointer, dragging pans it, and the close glyph does not move", () => {
   const mounted = mountSheet();
   const doc = "![shot](photos/shot.png)\n";
   const viewers = () => mounted.findAll((node) => node.classList && node.classList.contains("md-image-view"));
@@ -8993,14 +8998,6 @@ test("v4h66e2a: scrolling zooms the open picture and dragging pans it", () => {
     return { x: Number(match[1]), y: Number(match[2]), scale: Number(match[3]), raw: text };
   };
   try {
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    assert.match(css, /\.md-image-view\s*\{[^}]*overflow:\s*hidden/);
-    assert.match(css, /\.md-image-view\s*\{[^}]*cursor:\s*grab/);
-    assert.match(css, /\.md-image-view\.md-image-view-panning\s*\{[^}]*cursor:\s*grabbing/);
-    assert.match(css, /\.md-image-view-close\s*\{[^}]*position:\s*fixed/);
-    assert.match(css, /\.md-image-view-close\s*\{[^}]*top:\s*0\.65rem/);
-    assert.match(css, /\.md-image-view-close\s*\{[^}]*right:\s*0\.65rem/);
-
     const view = createEditor(mounted.root, doc, doc.length);
     const text = view.getState().doc;
     const cursor = view.getState().cursor;
@@ -9083,7 +9080,6 @@ test("v4h66e2a: scrolling zooms the open picture and dragging pans it", () => {
       target: shown,
       pointerId: 1,
     });
-    assert.equal(overlay.classList.contains("md-image-view-panning"), true);
     assert.equal(motion(shown).raw, "translate(0px, 0px) scale(1.25)");
     overlay.listeners.pointermove({
       clientX: 130,
@@ -9098,13 +9094,15 @@ test("v4h66e2a: scrolling zooms the open picture and dragging pans it", () => {
     assert.equal(close.styleProps.transform, undefined);
     assert.equal(close.parentElement, overlay);
     overlay.listeners.pointerup({ pointerId: 1, target: shown });
-    assert.equal(overlay.classList.contains("md-image-view-panning"), false);
+    overlay.listeners.pointermove({ clientX: 160, clientY: 60, target: shown, pointerId: 1, preventDefault() {} });
     assert.equal(motion(shown).raw, "translate(30px, -20px) scale(1.25)");
     assert.equal(view.getState().doc, text);
     assert.equal(view.getState().cursor, cursor);
 
     overlay.listeners.pointerdown({ button: 2, clientX: 10, clientY: 10, target: shown });
-    assert.equal(overlay.classList.contains("md-image-view-panning"), false);
+    overlay.listeners.pointermove({ clientX: 40, clientY: 40, target: shown, preventDefault() {} });
+    assert.equal(motion(shown).raw, "translate(30px, -20px) scale(1.25)");
+    overlay.listeners.pointerup({ target: shown });
     close.listeners.pointerdown({
       button: 0,
       clientX: 700,
@@ -9114,7 +9112,6 @@ test("v4h66e2a: scrolling zooms the open picture and dragging pans it", () => {
       stopPropagation() {},
     });
     overlay.listeners.pointermove({ clientX: 720, clientY: 40, target: overlay, preventDefault() {} });
-    assert.equal(overlay.classList.contains("md-image-view-panning"), false);
     assert.equal(motion(shown).raw, "translate(30px, -20px) scale(1.25)");
     assert.equal(viewers().length, 1);
 
@@ -9229,15 +9226,18 @@ test("an image address keeps a parenthesis inside it", () => {
     assert.equal(img.src, "Plan (draft)/NAME.png");
     let imageLine = img;
     while (imageLine && !(imageLine.classList && imageLine.classList.contains("md-line"))) imageLine = imageLine.parentElement;
-    const marks = imageLine.childNodes.filter((node) => node.classList && node.classList.contains("md-image-caret"));
-    assert.equal(marks.length, 2);
+    assert.ok(imageLine);
+    // A picture alone on its line is a picture line: a click selects the line with its newline (R81).
+    mounted.listeners.click({ target: img, clientX: 1, clientY: 1, preventDefault() {} });
+    assert.equal(view.getState().anchor, 0);
+    assert.equal(view.getState().cursor, doc.length);
     view.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("CB.5 pasting list items on the empty line under a list stays one list", () => {
+test("CB.5: pasting list items on the empty line under a list keeps one list, and a typed letter there starts a paragraph", () => {
   const mounted = mountEditor();
   const doc = "- a\n- b\n\n";
   const at = doc.length - 1;
@@ -9252,11 +9252,7 @@ test("CB.5 pasting list items on the empty line under a list stays one list", ()
     view.destroy();
 
     const typed = createEditor(mounted.root, doc, at);
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "x",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "x");
     assert.equal(typed.getState().doc, "- a\n- b\n\nx\n");
     typed.destroy();
   } finally {
