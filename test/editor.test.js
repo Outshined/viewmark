@@ -4791,7 +4791,7 @@ function assertPlainList(run, plain) {
   assert.equal(run.classes.includes("md-syntax"), false);
 }
 
-test("T-nested-lists", () => {
+test("a list item's indent counts a tab as four columns, at most four spaces after its marker are part of it, up to nine digits make an ordered marker, and a raw item draws its marker as item text", () => {
   const doc = "- a\n  - b\n\t- c\n1. d\n   2. e\n\t3.\tf\n";
   const lines = plan(doc, 0).lines;
   assert.equal(lines[0].raw, true);
@@ -4922,7 +4922,7 @@ test("HTML in the prose is drawn as its text, and the page draws with elements a
   }
 });
 
-test("T-tab-key: off a list, Tab writes a tab at the caret, Shift+Tab writes nothing and keeps the key, and Tab with Ctrl, Alt, or Meta is left to the browser", () => {
+test("off a list, Tab writes a tab at the caret, Shift+Tab writes nothing and keeps the key, and Tab with Ctrl, Alt, or Meta is left to the browser", () => {
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
   const listeners = {};
@@ -23510,7 +23510,7 @@ test("flag off, search paint is not drawn", () => {
 });
 
 function trailingFence(id) {
-  return `\`\`\`comment ${id}\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nA note.\n\`\`\`\n`;
+  return `\`\`\`comment ${id}\n:: 0\n@2026-10-05T16:00:00.000Z writer\nA note.\n\`\`\`\n`;
 }
 
 // The blank before a comment fence at the end of the file is a paragraph gap of
