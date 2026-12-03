@@ -7067,13 +7067,15 @@ test("SE.fc.1", () => {
   }
 });
 
-// Ticket acc28bfp. A trailing backslash is a hard break only while text of the
-// block follows. Leaving the empty line Shift+Enter opened drops both.
-test("acc28bfp leaving an empty Shift+Enter line drops the block-ending backslash", () => {
+// A trailing backslash is a hard break only while text of the block follows.
+// Leaving the empty line Shift+Enter opened drops both. editing.md calls this
+// clean form a proposal that is not approved (D28), so the expectation is the
+// page's current behavior.
+test("leaving the empty line Shift+Enter opened drops that line and the block-ending backslash", () => {
   const mounted = mountEditor();
   const marked = (state) => state.doc.slice(0, state.cursor) + "‸" + state.doc.slice(state.cursor);
   const pressBreak = () => {
-    mounted.listeners.beforeinput({ inputType: "insertLineBreak", preventDefault() {} });
+    input(mounted, "insertLineBreak");
   };
   const textOf = (value) => mounted.findAll((node) => node.nodeType === 3 && node.textContent === value)[0];
   const texts = () => mounted.findAll((node) => node.nodeType === 3).map((node) => node.textContent).join("|");
@@ -7277,7 +7279,7 @@ function openSocketBreak(mounted) {
   };
   const view = createEditor(mounted.root, "alpha\n\nend\n", 5, transport);
   deliver({ type: "file", path: "a.md", rev: 0, text: "alpha\n\nend\n", cursor: 5, anchor: 5 });
-  mounted.listeners.beforeinput({ inputType: "insertLineBreak", preventDefault() {} });
+  input(mounted, "insertLineBreak");
   deliver({ type: "doc", rev: 1, text: "alpha\\\n\n\nend\n", cursor: 7, anchor: 7, actor: "" });
   const drops = () => sent.filter((message) => message.type === "edit" && message.op === "insert" && message.text === "\n");
   const leave = () => {
@@ -7328,7 +7330,7 @@ function assertBreakDrop(message) {
   assert.equal(message.cursor, 8);
 }
 
-test("acc28bfp a socket leave of an empty Shift+Enter line sends the drop once", () => {
+test("over a socket, leaving the empty line Shift+Enter opened sends the drop once", () => {
   const mounted = mountEditor();
   const session = openSocketBreak(mounted);
   try {
@@ -7346,7 +7348,7 @@ test("acc28bfp a socket leave of an empty Shift+Enter line sends the drop once",
   }
 });
 
-test("acc28bfp a refused empty-break splice lets the leave send again", () => {
+test("after the hub refuses the drop of an empty Shift+Enter line, the next leave sends it again", () => {
   const mounted = mountEditor();
   const session = openSocketBreak(mounted);
   try {
@@ -7365,7 +7367,7 @@ test("acc28bfp a refused empty-break splice lets the leave send again", () => {
   }
 });
 
-test("acc28bfp a noop on the empty-break splice lets the leave send again", () => {
+test("after a noop answers the drop of an empty Shift+Enter line, the next leave sends it again", () => {
   const mounted = mountEditor();
   const session = openSocketBreak(mounted);
   try {
@@ -7384,7 +7386,7 @@ test("acc28bfp a noop on the empty-break splice lets the leave send again", () =
   }
 });
 
-test("acc28bfp a changed document is not the empty-break splice", () => {
+test("after a document brings the empty Shift+Enter line back, the next leave drops it again", () => {
   const mounted = mountEditor();
   const session = openSocketBreak(mounted);
   try {
@@ -7453,11 +7455,7 @@ test("enter before a blank line keeps the caret line from joining", () => {
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   const press = (inputType, data) => {
-    mounted.listeners.beforeinput({
-      inputType,
-      data,
-      preventDefault() {},
-    });
+    input(mounted, inputType, data);
   };
   const caret = (node, offset) => {
     globalThis.window.getSelection = () => ({
@@ -7541,10 +7539,7 @@ test("enter before a blank line keeps the caret line from joining", () => {
 test("delete on an empty line removes that line", () => {
   const mounted = mountEditor();
   const press = () => {
-    mounted.listeners.beforeinput({
-      inputType: "deleteContentForward",
-      preventDefault() {},
-    });
+    input(mounted, "deleteContentForward");
   };
   const caret = (node, offset) => {
     globalThis.window.getSelection = () => ({
