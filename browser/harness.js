@@ -172,6 +172,8 @@ export async function apiUser(port, username, { repo = REPO, session } = {}) {
     }
     if (msg.type === "doc") lastDoc.set(msg.path, msg);
     if (msg.type === "locks") lastLocks.set(msg.path, msg);
+    // The file message names the holders at the open, in the shape of a locks message's lines.
+    if (msg.type === "file" && Array.isArray(msg.locks)) lastLocks.set(msg.path, { type: "locks", path: msg.path, rev: msg.rev, lines: msg.locks });
     for (const fn of listeners) fn(msg);
     queue.push(msg);
     drain();
