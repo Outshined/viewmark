@@ -7,7 +7,7 @@ import { OTHER, apiUser, launchBrowser, Page, startHub } from "./harness.js";
 // A comment highlight grows a handle at each end. Dragging one handle moves
 // that marker; the note and the fence stay. One edit.
 
-const CM = (id) => `\n\n\`\`\`comment ${id}\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nNote ${id}.\n\`\`\`\n`;
+const CM = (id) => `\n\n\`\`\`comment ${id}\n:: 0\n@2026-10-05T16:00:00.000Z writer\nNote ${id}.\n\`\`\`\n`;
 const P = "See {c1}this{/c1} now.";
 
 function split(text) {
@@ -348,7 +348,7 @@ async function releaseAt(page, point) {
   await page.quiet();
 }
 
-test("arh58dxz: dragging a handle redraws the highlight, and release stores that range", async (t) => {
+test("dragging a handle redraws the highlight, and release stores that range", async (t) => {
   const lead = "Other line.\n\n";
   const body = "See {c1}this{/c1} now.";
   const doc = lead + body + CM("c1");

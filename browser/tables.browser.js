@@ -27,14 +27,14 @@ async function setup(t) {
 
 const cells = (page) => page.eval(`[...document.querySelectorAll("#editor table tr")].map((tr) => [...tr.children].map((cell) => cell.textContent.trim()))`);
 
-test("a table cell keeps an escaped pipe as a pipe, without the backslash, inside a code span too (ticket jxzuzfy9)", async (t) => {
+test("a table cell keeps an escaped pipe as a pipe, without the backslash, inside a code span too", async (t) => {
   const { page } = await setup(t);
   assert.deepEqual(await cells(page), [["a | b", "c"], ["1 | 2", "3"], ["p | q", "r |"]]);
   const code = await page.eval(`(() => { const row = document.querySelectorAll("#editor table tr")[2]; const el = row && row.children[0] && row.children[0].querySelector("code"); return el ? el.textContent : null; })()`);
   assert.equal(code, "p | q", "the first cell of the last row holds the code span");
 });
 
-test("a click on a cell with an escaped pipe, or after one, puts the caret at the start of that cell's text (ticket jxzuzfy9)", async (t) => {
+test("a click on a cell with an escaped pipe, or after one, puts the caret at the start of that cell's text", async (t) => {
   for (const [cell, before] of [["1 | 2", "1 \\| 2"], ["3", "3 |\n"]]) {
     await t.test(cell, async (t) => {
       const { page } = await setup(t);

@@ -47,7 +47,7 @@ function struck(decoration) {
   return /line-through/.test(decoration || "");
 }
 
-test("3wvczcz4: a rendered line strikes a closed ~~ pair, and the raw view and the hub keep the tildes", async (t) => {
+test("a rendered line strikes a closed ~~ pair, and the raw view and the hub keep the tildes", async (t) => {
   const hub = await startHub();
   let browser;
   t.after(async () => {

@@ -76,7 +76,7 @@ async function addCommentFromButton(page, text) {
 
 // ---- Line ranges on a source fence ------------------------------------------------------------
 
-test("4m94ewju: a range comment after a highlighted fence draws a bar beside those lines only, and the fence keeps its bytes and its syntax colors", async (t) => {
+test("a range comment after a highlighted fence draws a bar beside those lines only, and the fence keeps its bytes and its syntax colors", async (t) => {
   const text = `Intro.\n\n${FENCE}${note("c1", "2-3", "Both returns.")}\nEnd.\n`;
   const { hub, page, file } = await setup(t, text);
   assert.equal((await hub.show(file)).text, text);
@@ -89,7 +89,7 @@ test("4m94ewju: a range comment after a highlighted fence draws a bar beside tho
   assert.ok(bar.top > rows[0].bottom && bar.bottom < rows[3].top, `the bar ${JSON.stringify(bar)} reaches line 1 or line 4 ${JSON.stringify([rows[0], rows[3]])}`);
 });
 
-test("4m94ewju: a click on a fence's bar opens that thread", async (t) => {
+test("a click on a fence's bar opens that thread", async (t) => {
   const { page } = await setup(t, `Intro.\n\n${FENCE}${note("c1", "2-3", "Both returns.")}\nEnd.\n`);
   const bar = await page.eval(box(".md-comment-bar"));
   await page.click(bar.left + bar.width / 2, bar.top + bar.height / 2);
@@ -98,7 +98,7 @@ test("4m94ewju: a click on a fence's bar opens that thread", async (t) => {
   assert.ok(current.includes("Both returns."), current);
 });
 
-test("4m94ewju: a highlight over lines 2 and 3 of a fence and Add comment write a range fence after it, and the fence keeps its bytes", async (t) => {
+test("a highlight over lines 2 and 3 of a fence and Add comment write a range fence after it, and the fence keeps its bytes", async (t) => {
   const text = `Intro.\n\n${FENCE}\nEnd.\n`;
   const { hub, page, file } = await setup(t, text);
   const from = text.indexOf("  return 1;") + 4;
@@ -117,7 +117,7 @@ test("4m94ewju: a highlight over lines 2 and 3 of a fence and Add comment write 
   assert.ok(await waitFor(() => page.eval(box(".md-comment-bar")), "the bar"), "no bar is drawn");
 });
 
-test("4m94ewju: a second range on the same fence is the next comment fence, and one line is stored as a single number", async (t) => {
+test("a second range on the same fence is the next comment fence, and one line is stored as a single number", async (t) => {
   const text = `Intro.\n\n${FENCE}${note("c1", "2-3", "Both returns.")}\nEnd.\n`;
   const { hub, page, file } = await setup(t, text);
   const from = text.indexOf("}\n```\n```comment");
@@ -130,7 +130,7 @@ test("4m94ewju: a second range on the same fence is the next comment fence, and 
   assert.ok(after.includes(`Both returns.\n\`\`\`\n\`\`\`comment c2 4\n`), JSON.stringify(after));
 });
 
-test("g92jk6em, 4m94ewju: with vim keys on, V and j from line 2 to line 3 of a fence, then gc, write the range 2-3", async (t) => {
+test("with vim keys on, V and j from line 2 to line 3 of a fence, then gc, write the range 2-3", async (t) => {
   const text = `Intro.\n\n${FENCE}\nEnd.\n`;
   const { hub, page, file } = await setup(t, text, { vim: true });
   assert.ok(await page.clickOffset(text.indexOf("  return 1;") + 2));
@@ -193,7 +193,7 @@ async function dragPinOnto(page, img, fx, fy) {
 // The balloon's tip is its bottom center.
 const tip = (pin) => ({ x: pin.left + pin.width / 2, y: pin.bottom });
 
-test("4m94ewju: an image pin draws its balloon with the tip at those fractions of the picture, and the image line stays", async (t) => {
+test("an image pin draws its balloon with the tip at those fractions of the picture, and the image line stays", async (t) => {
   const text = `Intro.\n\n![box](box.svg)\n${note("c1", "0.25,0.5", "A pin.")}\nEnd.\n`;
   const { hub, page, file } = await setup(t, text);
   const img = await waitFor(() => page.eval(`(() => { const i = document.querySelector(".md-image img"); if (!i || !i.complete || !i.naturalWidth) return null; const r = i.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`), "the picture drawn");
@@ -204,7 +204,7 @@ test("4m94ewju: an image pin draws its balloon with the tip at those fractions o
   assert.equal((await hub.show(file)).text, text);
 });
 
-test("4m94ewju: a mermaid pin draws its balloon with the tip at those fractions of the diagram, the source stays, and a mermaid fence has no bar", async (t) => {
+test("a mermaid pin draws its balloon with the tip at those fractions of the diagram, the source stays, and a mermaid fence has no bar", async (t) => {
   const text = `Intro.\n\n\`\`\`mermaid\nflowchart LR\n  A --> B\n\`\`\`\n${note("c1", "0.4,0.7", "This arrow.")}\nEnd.\n`;
   const { hub, page, file } = await setup(t, text);
   const svg = await waitFor(() => page.eval(box(".md-diagram svg")), "the diagram drawn", 10000);
@@ -216,7 +216,7 @@ test("4m94ewju: a mermaid pin draws its balloon with the tip at those fractions 
   assert.equal((await hub.show(file)).text, text);
 });
 
-test("4m94ewju: a click on a balloon opens that thread", async (t) => {
+test("a click on a balloon opens that thread", async (t) => {
   const { page } = await setup(t, `Intro.\n\n![box](box.svg)\n${note("c1", "0.25,0.5", "A pin.")}\nEnd.\n`);
   const pin = await waitFor(() => page.eval(box(".md-comment-pin")), "the balloon");
   await page.click(pin.left + pin.width / 2, pin.top + pin.height / 2);
@@ -225,7 +225,7 @@ test("4m94ewju: a click on a balloon opens that thread", async (t) => {
   assert.ok(current.includes("A pin."), current);
 });
 
-test("4m94ewju: dropping the comment pin on a picture writes a pin at the drop point's fractions of the picture", async (t) => {
+test("dropping the comment pin on a picture writes a pin at the drop point's fractions of the picture", async (t) => {
   const text = `Intro.\n\n![box](box.svg)\n\nEnd.\n`;
   const { hub, page, file } = await setup(t, text);
   const img = await waitFor(() => page.eval(`(() => { const i = document.querySelector(".md-image img"); if (!i || !i.complete || !i.naturalWidth) return null; const r = i.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`), "the picture drawn");
@@ -283,7 +283,7 @@ async function pinFractions(hub, file) {
   return { text, x: match[1], y: match[2] };
 }
 
-test("g8w3qgk9: dragging an image pin stores the release as fractions of the picture and keeps the notes", async (t) => {
+test("dragging an image pin stores the release as fractions of the picture and keeps the notes", async (t) => {
   const { hub, page, file } = await setup(t, pinnedImage);
   const img = await waitFor(() => pictureBox(page), "the picture drawn");
   const pin = await waitFor(() => page.eval(box(".md-comment-pin")), "the balloon");
@@ -307,7 +307,7 @@ test("g8w3qgk9: dragging an image pin stores the release as fractions of the pic
   assert.ok(Math.abs(at.x - want.x) < 2 && Math.abs(at.y - want.y) < 2, `the tip is at ${JSON.stringify(at)}, the stored point is ${JSON.stringify(want)}`);
 });
 
-test("g8w3qgk9: a drag past one edge stores 0 or 1 on that axis and the pin stays on the picture", async (t) => {
+test("a drag past one edge stores 0 or 1 on that axis and the pin stays on the picture", async (t) => {
   const { hub, page, file } = await setup(t, pinnedImage);
   const img = await waitFor(() => pictureBox(page), "the picture drawn");
   const pin = await waitFor(() => page.eval(box(".md-comment-pin")), "the balloon");
@@ -336,7 +336,7 @@ test("g8w3qgk9: a drag past one edge stores 0 or 1 on that axis and the pin stay
   assert.ok(at.y >= drawn.top - 2 && at.y <= drawn.bottom + 2, `the tip y ${at.y} left the picture ${drawn.top}-${drawn.bottom}`);
 });
 
-test("g8w3qgk9: a release inside the picture stores that point, and a release past the top stores 0", async (t) => {
+test("a release inside the picture stores that point, and a release past the top stores 0", async (t) => {
   const { hub, page, file } = await setup(t, pinnedImage);
   const img = await waitFor(() => pictureBox(page), "the picture drawn");
   const pin = await waitFor(() => page.eval(box(".md-comment-pin")), "the balloon");
@@ -518,31 +518,38 @@ async function editInFence(t, keys, place) {
   const { hub, page, file } = await setup(t, text);
   assert.ok(await page.clickOffset(place(text)));
   await page.quiet();
+  const before = (await hub.show(file)).rev;
   for (const k of keys) {
     if (Array.isArray(k)) await page.key(k[0], k.slice(1));
     else await page.key(k);
   }
   await page.quiet();
-  await sleep(300);
-  return (await hub.show(file)).text;
+  // Each key edits, so the hub's rev moves once it has taken them.
+  const started = Date.now();
+  for (;;) {
+    const shown = await hub.show(file);
+    if (shown.rev >= before + keys.length) return shown.text;
+    if (Date.now() - started > 3000) assert.fail(`the hub took ${shown.rev - before} of ${keys.length} edits: ${JSON.stringify(shown.text)}`);
+    await sleep(50);
+  }
 }
 
-test("4m94ewju: a line inserted above the range moves it down", async (t) => {
+test("a line inserted above the range moves it down", async (t) => {
   const after = await editInFence(t, ["Enter"], (text) => text.indexOf("function f() {") + "function f() {".length);
   assert.ok(/```comment c1 3-4\n/.test(after), JSON.stringify(after));
 });
 
-test("4m94ewju: a line inserted inside the range extends its end", async (t) => {
+test("a line inserted inside the range extends its end", async (t) => {
   const after = await editInFence(t, ["Enter"], (text) => text.indexOf("  return 1;") + "  return 1;".length);
   assert.ok(/```comment c1 2-4\n/.test(after), JSON.stringify(after));
 });
 
-test("4m94ewju: a line deleted inside the range shrinks it", async (t) => {
+test("a line deleted inside the range shrinks it", async (t) => {
   const after = await editInFence(t, ["Backspace"], (text) => text.indexOf("  return 2;"));
   assert.ok(/```comment c1 2\n/.test(after), JSON.stringify(after));
 });
 
-test("4m94ewju: editing the text of a line in the range does not change the numbers", async (t) => {
+test("editing the text of a line in the range does not change the numbers", async (t) => {
   const after = await editInFence(t, ["x"], (text) => text.indexOf("  return 1;") + 2);
   assert.ok(/```comment c1 2-3\n/.test(after), JSON.stringify(after));
   assert.ok(after.includes("  xreturn 1;"), JSON.stringify(after));
@@ -550,7 +557,7 @@ test("4m94ewju: editing the text of a line in the range does not change the numb
 
 // ---- What the hub refuses ----------------------------------------------------------------------
 
-test("4m94ewju: a prose comment still wraps its words in brace markers, and a comment on code text puts no brace markers in the fence", async (t) => {
+test("a prose comment still wraps its words in brace markers, and a comment on code text puts no brace markers in the fence", async (t) => {
   const hub = await startHub();
   t.after(() => hub.close());
   const text = `Intro words.\n\n${FENCE}`;
@@ -572,7 +579,7 @@ for (const [name, token] of [
   ["a pin outside 0 to 1", "1.5,0.5"],
   ["a range outside the body lines", "2-9"],
 ]) {
-  test(`4m94ewju: ${name} is 400 and writes nothing`, async (t) => {
+  test(`${name} is 400 and writes nothing`, async (t) => {
     const hub = await startHub();
     t.after(() => hub.close());
     const base = name.includes("pin") ? "Intro.\n\n![box](box.svg)\n" : `Intro.\n\n${FENCE}`;
@@ -605,7 +612,7 @@ const cornerPin = (page, img) => page.eval(`(() => {
   return near.length;
 })()`);
 
-test("4m94ewju: after a pin is dropped on a picture, the picture stays drawn and the caret is on a line above or below the image line", async (t) => {
+test("after a pin is dropped on a picture, the picture stays drawn and the caret is on a line above or below the image line", async (t) => {
   const text = "Intro.\n\n![box](box.svg)\n\nEnd.\n";
   const { page } = await setup(t, text);
   const img = await waitFor(() => pictureBox(page), "the picture drawn");
@@ -617,10 +624,11 @@ test("4m94ewju: after a pin is dropped on a picture, the picture stays drawn and
   assert.ok(await pictureBox(page), "the picture is not drawn after the pin");
   const line = { from: text.indexOf("![box]"), to: text.indexOf("![box]") + "![box](box.svg)".length };
   const caret = await page.caret();
-  if (caret.focus != null) assert.ok(caret.focus < line.from || caret.focus > line.to, `the caret is on the image line, at ${caret.focus}`);
+  assert.ok(Number.isInteger(caret.focus), `the editor has no caret after the pin: ${JSON.stringify(caret)}`);
+  assert.ok(caret.focus < line.from || caret.focus > line.to, `the caret is on the image line, at ${caret.focus}`);
 });
 
-test("4m94ewju: a pointer over a picture shows a draggable pin in its top right corner, and it goes when the pointer leaves, for each picture", async (t) => {
+test("a pointer over a picture shows a draggable pin in its top right corner, and it goes when the pointer leaves, for each picture", async (t) => {
   const { page } = await setup(t, "Intro.\n\n![box](box.svg)\n\nMiddle.\n\n![box](box.svg)\n\nEnd.\n");
   for (const n of [0, 1]) {
     const img = await waitFor(() => pictureBox(page, n), `picture ${n + 1} drawn`);
@@ -633,7 +641,7 @@ test("4m94ewju: a pointer over a picture shows a draggable pin in its top right 
   }
 });
 
-test("after pressBalloon drags an existing image pin, a pointer over the picture shows the corner pin", async (t) => {
+test("after an existing image pin is dragged, a pointer over the picture shows the corner pin", async (t) => {
   const { hub, page, file } = await setup(t, pinnedImage);
   const img = await waitFor(() => pictureBox(page), "the picture drawn");
   const pin = await waitFor(() => page.eval(box(".md-comment-pin")), "the balloon");
@@ -653,7 +661,7 @@ test("after pressBalloon drags an existing image pin, a pointer over the picture
   assert.equal(await cornerPin(page, drawn), 1);
 });
 
-test("after pressBalloon drags an existing diagram pin, the corner pin is on the svg once it is drawn", async (t) => {
+test("after an existing diagram pin is dragged, the corner pin is on the svg once it is drawn", async (t) => {
   const { hub, page, file } = await setup(t, pinnedDiagram);
   const svg = await waitFor(() => diagramBox(page), "the diagram drawn", 10000);
   const pin = await waitFor(() => page.eval(box(".md-comment-pin")), "the balloon");

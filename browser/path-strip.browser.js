@@ -38,7 +38,7 @@ function measure(page) {
   })()`);
 }
 
-test("bkmujvq5: the first line and its caret sit below the path strip", async (t) => {
+test("the first line and its caret sit below the path strip", async (t) => {
   const hub = await startHub();
   let browser;
   t.after(async () => {
@@ -211,7 +211,7 @@ async function parkClearOfStrip(page, fromText, coveredText) {
   return seen;
 }
 
-test("xzva569a: ArrowUp leaves the caret below the path strip", async (t) => {
+test("ArrowUp leaves the caret below the path strip", async (t) => {
   const doc = arrowBody();
   const hub = await startHub();
   let browser;

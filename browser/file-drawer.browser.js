@@ -38,7 +38,7 @@ function near(actual, expected, label) {
   assert.ok(Math.abs(actual - expected) < 1, `${label}: ${actual} vs ${expected}`);
 }
 
-test("hovered files pane stays in the column", async (t) => {
+test("the files drawer widens over the editor while the pointer is on it, and the pane, its head buttons, and the tickets pane keep their places", async (t) => {
   const hub = await startHub();
   let browser;
   t.after(async () => {

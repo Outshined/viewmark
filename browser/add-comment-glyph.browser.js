@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { setTimeout as sleep } from "node:timers/promises";
 import zlib from "node:zlib";
 import { launchBrowser, Page, startHub } from "./harness.js";
 
@@ -63,7 +62,7 @@ async function setup(t) {
 
 const svgOf = (sel) => `(() => { const s = document.querySelector(${JSON.stringify(sel)} + " svg"); if (!s) return null; const path = s.querySelector("path"); const at = (n) => (path && path.getAttribute(n)) || s.getAttribute(n); return { viewBox: s.getAttribute("viewBox"), fill: at("fill"), stroke: at("stroke"), width: at("stroke-width"), cap: at("stroke-linecap"), join: at("stroke-linejoin"), hidden: s.getAttribute("aria-hidden"), d: path ? path.getAttribute("d") : null }; })()`;
 
-test("agrd2gk6: the add-comment button draws the comment balloon, the same as a picture's corner pin, as the stroke icon AGENTS.md describes", async (t) => {
+test("the add-comment button draws the comment balloon, the same as a picture's corner pin, as the stroke icon AGENTS.md describes", async (t) => {
   const { page } = await setup(t);
   const button = await page.eval(svgOf(".md-add-comment"));
   assert.ok(button, "the button has no SVG");
@@ -75,7 +74,7 @@ test("agrd2gk6: the add-comment button draws the comment balloon, the same as a 
   assert.equal(button.d, pin.d, "the button's balloon is not the corner pin's");
 });
 
-test("agrd2gk6: the add-comment button shows no words, keeps the accessible name Add comment, and has a tooltip of six words or fewer", async (t) => {
+test("the add-comment button shows no words, keeps the accessible name Add comment, and has a tooltip of six words or fewer", async (t) => {
   const { page } = await setup(t);
   const b = await page.eval(`(() => { const b = document.querySelector(".md-add-comment"); return { text: b.textContent.trim(), label: b.getAttribute("aria-label"), title: b.getAttribute("title") }; })()`);
   assert.equal(b.text, "");
@@ -83,7 +82,7 @@ test("agrd2gk6: the add-comment button shows no words, keeps the accessible name
   assert.ok(b.title && b.title.trim().split(/\s+/).length <= 6, `the tooltip is ${JSON.stringify(b.title)}`);
 });
 
-test("agrd2gk6: a click on the balloon still adds a comment on the highlight", async (t) => {
+test("a click on the balloon still adds a comment on the highlight", async (t) => {
   const { hub, page } = await setup(t);
   const at = await page.eval(`(() => { const r = document.querySelector(".md-add-comment").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   await page.click(at.x, at.y);
@@ -91,8 +90,9 @@ test("agrd2gk6: a click on the balloon still adds a comment on the highlight", a
   await page.type("A note.");
   await page.key("Enter", ["Ctrl"]);
   await page.quiet();
-  await sleep(300);
-  assert.ok((await hub.show("doc.md")).text.startsWith("Alpha {c1}beta{/c1} gamma delta."));
+  await page.until(async () => (await hub.show("doc.md")).text.startsWith("Alpha {c1}beta{/c1} gamma delta."), "the comment's markers in the file", 3000).catch(async (err) => {
+    assert.fail(`${err.message}: the file is ${JSON.stringify((await hub.show("doc.md")).text)}`);
+  });
 });
 
 // Ticket nzemzu3s: a hidden highlight balloon is display none. Adding a comment from it, deleting
@@ -147,7 +147,7 @@ async function balloonAt(page) {
   return page.eval(`(() => { const b = document.querySelector(".md-add-comment"); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; })()`);
 }
 
-test("nzemzu3s: collapsing the highlight hides the balloon, and a highlight that can take a comment still shows it", async (t) => {
+test("collapsing the highlight hides the balloon, and a highlight that can take a comment still shows it", async (t) => {
   const { hub, page } = await setup(t);
   assertDrawn(await page.eval(balloonState), "the highlight shows the balloon");
   await page.clickOffset(TEXT.indexOf("Alpha") + 1);
@@ -167,7 +167,7 @@ test("nzemzu3s: collapsing the highlight hides the balloon, and a highlight that
   assert.ok((await hub.show("doc.md")).text.startsWith("Alpha {c1}beta{/c1} gamma delta."));
 });
 
-test("nzemzu3s: after the comment added from the balloon is deleted, the balloon is not drawn", async (t) => {
+test("after the comment added from the balloon is deleted, the balloon is not drawn", async (t) => {
   const { hub, page } = await setup(t);
   const at = await balloonAt(page);
   await page.click(at.x, at.y);
@@ -187,6 +187,7 @@ test("nzemzu3s: after the comment added from the balloon is deleted, the balloon
   await page.click(del.x, del.y);
   await page.quiet();
   assertNotDrawn(await page.eval(balloonState), "after deleting the comment");
-  await sleep(300);
-  assert.equal((await hub.show("doc.md")).text, TEXT);
+  await page.until(async () => (await hub.show("doc.md")).text === TEXT, "the file without the comment", 3000).catch(async (err) => {
+    assert.fail(`${err.message}: wanted ${JSON.stringify(TEXT)}, the file is ${JSON.stringify((await hub.show("doc.md")).text)}`);
+  });
 });

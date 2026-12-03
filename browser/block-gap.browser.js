@@ -10,7 +10,7 @@ function near(actual, expected, label) {
   assert.ok(Math.abs(actual - expected) <= 1, `${label}: ${actual} vs ${expected} (limit 1px)`);
 }
 
-test("rendered block gaps are one measure", async (t) => {
+test("P is half of 1.55em, a paragraph is 2P above an h1 and P below it, a list is P from the paragraphs around it with its items one line box apart, and no line sets an inline length", async (t) => {
   const hub = await startHub();
   let browser;
   t.after(async () => {

@@ -62,7 +62,7 @@ const drawerPaths = (page) => page.eval(`[...document.querySelectorAll(".file-bl
 
 // ---- The hub's list --------------------------------------------------------------------------
 
-test("96wy2aby: create of Test Page stores test-page.md, and the command prints that path", async (t) => {
+test("create of Test Page stores test-page.md, and the command prints that path", async (t) => {
   const { hub } = await setup(t);
   const out = await run(hub, ["create", "Test Page"], "Body.\n");
   assert.equal(out.code, 0, out.stderr);
@@ -71,7 +71,7 @@ test("96wy2aby: create of Test Page stores test-page.md, and the command prints 
   assert.equal((await hub.show("test-page.md")).text, "Body.\n");
 });
 
-test("96wy2aby: create --json of Test Page prints the stored path and rev 0", async (t) => {
+test("create --json of Test Page prints the stored path and rev 0", async (t) => {
   const { hub } = await setup(t);
   const out = await run(hub, ["--json", "create", "Test Page"], "Body.\n");
   assert.equal(out.code, 0, out.stderr);
@@ -79,7 +79,7 @@ test("96wy2aby: create --json of Test Page prints the stored path and rev 0", as
 });
 
 for (const [typed, stored] of [["Plan (draft).md", "plan-draft.md"], ["notes/My Notes", "notes/my-notes.md"], ["Äpfel.md", "äpfel.md"]]) {
-  test(`96wy2aby: create of ${JSON.stringify(typed)} stores ${JSON.stringify(stored)}`, async (t) => {
+  test(`create of ${JSON.stringify(typed)} stores ${JSON.stringify(stored)}`, async (t) => {
     const { hub } = await setup(t);
     const out = await run(hub, ["create", typed], "Body.\n");
     assert.equal(out.code, 0, out.stderr);
@@ -88,7 +88,7 @@ for (const [typed, stored] of [["Plan (draft).md", "plan-draft.md"], ["notes/My 
   });
 }
 
-test("96wy2aby: a second create that normalizes to a stored path stores the next free name", async (t) => {
+test("a second create that normalizes to a stored path stores the next free name", async (t) => {
   const { hub } = await setup(t);
   assert.equal((await run(hub, ["create", "test-page.md"], "Keep.\n")).code, 0);
   const out = await run(hub, ["create", "Test Page"], "New.\n");
@@ -100,7 +100,7 @@ test("96wy2aby: a second create that normalizes to a stored path stores the next
 });
 
 for (const name of ["!!!", "tickets/Hello"]) {
-  test(`96wy2aby: create of ${JSON.stringify(name)} exits 400 and writes nothing`, async (t) => {
+  test(`create of ${JSON.stringify(name)} exits 400 and writes nothing`, async (t) => {
     const { hub } = await setup(t);
     const out = await run(hub, ["create", name], "Body.\n");
     assert.equal(out.code, 144, `exit ${out.code}: ${out.stderr}`);
@@ -108,7 +108,7 @@ for (const name of ["!!!", "tickets/Hello"]) {
   });
 }
 
-test("96wy2aby: a document already stored as Test Page.md keeps that path, and opening it does not rename it", async (t) => {
+test("a document already stored as Test Page.md keeps that path, and opening it does not rename it", async (t) => {
   const ctx = await setup(t);
   ctx.hub.plant("Test Page.md", "Body.\n");
   const page = await openPage(ctx, "Test Page.md");
@@ -118,7 +118,7 @@ test("96wy2aby: a document already stored as Test Page.md keeps that path, and o
   assert.ok((await page.eval("location.hash")).endsWith(`/doc/${encodeURIComponent("Test Page.md")}`));
 });
 
-test("96wy2aby: the files pane labels test-page.md with its heading, and a document with no title line with its filename", async (t) => {
+test("the files pane labels test-page.md with its heading, and a document with no title line with its filename", async (t) => {
   const ctx = await setup(t);
   await ctx.hub.create("test-page.md", "# Test Page\n\nBody.\n");
   await ctx.hub.create("no-title.md", "Body only.\n");
@@ -130,7 +130,7 @@ test("96wy2aby: the files pane labels test-page.md with its heading, and a docum
 
 // ---- QA's, on the page -----------------------------------------------------------------------
 
-test("96wy2aby: on the page, New file with Test Page opens test-page.md, the drawer lists it, and a pasted picture is served from test-page/", async (t) => {
+test("on the page, New file with Test Page opens test-page.md, the drawer lists it, and a pasted picture is served from test-page/", async (t) => {
   const ctx = await setup(t);
   await ctx.hub.create("start.md", "Start.\n");
   const page = await openPage(ctx, "start.md");
@@ -165,7 +165,7 @@ test("96wy2aby: on the page, New file with Test Page opens test-page.md, the dra
   assert.equal(await getRaw(ctx.hub.port, address), 200);
 });
 
-test("96wy2aby: on the page, New file with a name that normalizes to a stored document opens the next free name", async (t) => {
+test("on the page, New file with a name that normalizes to a stored document opens the next free name", async (t) => {
   const ctx = await setup(t);
   await ctx.hub.create("test-page.md", "Keep.\n");
   const page = await openPage(ctx, "test-page.md");

@@ -81,7 +81,7 @@ async function refused(page, name, path, status) {
   assert.equal(await notice(page), "");
 }
 
-test("f6bgnkwh: New file with no repo chosen shows that a repo has to be chosen first", async (t) => {
+test("New file with no repo chosen shows that a repo has to be chosen first", async (t) => {
   const { hub, page } = await setup(t);
   const since = page.frames.length;
   await newFile(page, "Release notes");
@@ -104,7 +104,7 @@ test("f6bgnkwh: New file with no repo chosen shows that a repo has to be chosen 
   await assert.rejects(() => hub.show("release-notes.md"));
 });
 
-test("f6bgnkwh: a created file still opens and does not show the repo notice", async (t) => {
+test("a created file still opens and does not show the repo notice", async (t) => {
   const { hub, page } = await setup(t);
   await chooseRepo(page);
   const since = page.frames.length;
@@ -117,7 +117,7 @@ test("f6bgnkwh: a created file still opens and does not show the repo notice", a
   assert.deepEqual(await drawerPaths(page), ["release-notes.md"]);
 });
 
-test("f6bgnkwh: a create refusal after a repo is chosen is not the repo notice", async (t) => {
+test("a create refusal after a repo is chosen is not the repo notice", async (t) => {
   const { hub, page } = await setup(t);
   // Two directories that normalize to one segment are a create 409. A name that
   // normalizes to nothing is a create 400. Neither is the blank-selector notice.

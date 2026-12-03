@@ -92,11 +92,11 @@ for (const [label, body, at, kept] of [
   ["an item", "- alpha\n\nend\n", 7, "- alpha\\\nbeta\n\nend\n"],
   ["a quote", "> alpha\n\nend\n", 7, "> alpha\\\n> beta\n\nend\n"],
 ]) {
-  test(`acc28bfp: Shift+Enter at the end of ${label}, then leaving the empty line, stores no block-ending backslash`, async (t) => {
+  test(`Shift+Enter at the end of ${label}, then leaving the empty line, stores no block-ending backslash`, async (t) => {
     const { text } = await breakAndLeave(t, body, at, "");
     assert.equal(text, body);
   });
-  test(`acc28bfp: Shift+Enter in ${label}, then a word, stores the backslash`, async (t) => {
+  test(`Shift+Enter in ${label}, then a word, stores the backslash`, async (t) => {
     const { text } = await breakAndLeave(t, body, at, "beta");
     assert.equal(text, kept);
   });

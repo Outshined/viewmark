@@ -229,7 +229,7 @@ test("Children: setting another repo's parent to this ticket shows that title wi
 // The owner's answer of 2026-10-13: a link to a ticket that has gone missing is removed or ignored.
 // The hub removes it on the next write to the ticket that holds it. Until then the page does not
 // draw it. A token whose repo is not registered has not gone missing, and is still drawn.
-test("Parent and Depends: a link to a ticket deleted from another repo is not drawn, and an unregistered token still is (ticket dfpje5ux)", async (t) => {
+test("Parent and Depends: a link to a ticket deleted from another repo is not drawn, and an unregistered token still is", async (t) => {
   const { hub, page } = await setup(t);
   const a = await makeTicket(hub, REPO, "Ticket A");
   const p = await makeTicket(hub, REPO, "Parent P");

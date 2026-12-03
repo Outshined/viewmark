@@ -35,7 +35,7 @@ function editorFocused(page) {
   return page.eval(`(() => { const root = document.getElementById("editor"); const active = document.activeElement; return active === root || root.contains(active); })()`);
 }
 
-test("5febwdbd: after New file, the editor is focused at offset 0 and a typed letter is written", async (t) => {
+test("after New file, the editor is focused at offset 0 and a typed letter is written", async (t) => {
   const { hub, page } = await setup(t, false);
   await newFile(page, "fresh");
   assert.equal(await editorFocused(page), true);
@@ -47,7 +47,7 @@ test("5febwdbd: after New file, the editor is focused at offset 0 and a typed le
   assert.equal((await hub.show("fresh.md")).text, "x");
 });
 
-test("5febwdbd: after New file, with vim keys on, i and a letter are written at offset 0", async (t) => {
+test("after New file, with vim keys on, i and a letter are written at offset 0", async (t) => {
   const { hub, page } = await setup(t, true);
   await newFile(page, "fresh");
   assert.equal(await editorFocused(page), true);

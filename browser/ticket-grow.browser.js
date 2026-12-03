@@ -123,7 +123,7 @@ async function cutAfter(hub, id, keep, last) {
   assert.equal(out.code, 0, out.stderr);
 }
 
-test("typing past the bottom of the window keeps the caret in view, the box grows to hold the text, and the page scrolls (ticket sufe23sj)", async (t) => {
+test("typing past the bottom of the window keeps the caret in view, the box grows to hold the text, and the page scrolls", async (t) => {
   const { hub, page } = await setup(t);
   const body = paras(10);
   const id = await makeTicket(hub, "Typed body", body);
@@ -153,7 +153,7 @@ test("typing past the bottom of the window keeps the caret in view, the box grow
   for (const line of typed) assert.ok(stored.includes(line), `the hub has no ${line}`);
 });
 
-test("↓ from the top of a long ticket body keeps the caret in view while the page scrolls (ticket sufe23sj)", async (t) => {
+test("↓ from the top of a long ticket body keeps the caret in view while the page scrolls", async (t) => {
   const { hub, page } = await setup(t);
   const id = await makeTicket(hub, "Walked body", paras(60));
   await openTicket(page, id, para(1));
@@ -172,7 +172,7 @@ test("↓ from the top of a long ticket body keeps the caret in view while the p
   assertNoInnerScroll(m, "after ↓");
 });
 
-test("a body that loses text shrinks the box with it, but not below the starting size (ticket sufe23sj; QA's proposal, not approved)", async (t) => {
+test("a body that loses text shrinks the box with it, but not below the starting size", async (t) => {
   const { hub, page } = await setup(t);
   const id = await makeTicket(hub, "Shrinking body", paras(60));
   await openTicket(page, id, para(60));
@@ -201,7 +201,7 @@ test("a body that loses text shrinks the box with it, but not below the starting
   assertNoInnerScroll(short, "after the second cut");
 });
 
-test("the ticket form scrolls up with the page and does not stay above the box (ticket sufe23sj; QA's proposal, not approved)", async (t) => {
+test("the ticket form scrolls up with the page and does not stay above the box", async (t) => {
   const { hub, page } = await setup(t);
   const id = await makeTicket(hub, "Scrolled body", paras(60));
   await openTicket(page, id, para(60));
@@ -214,7 +214,7 @@ test("the ticket form scrolls up with the page and does not stay above the box (
   assert.ok(m.last.bottom - m.scrollY <= m.innerHeight + 1, "the last paragraph is below the window at the end of the page");
 });
 
-test("a document that is not a ticket keeps today's layout: no ticket border, and the sheet grows with the text (ticket sufe23sj)", async (t) => {
+test("a document that is not a ticket keeps today's layout: no ticket border, and the sheet grows with the text", async (t) => {
   const { hub, page } = await setup(t);
   for (const [file, count] of [["short.md", 3], ["long.md", 60]]) {
     const out = await cli(hub.port, ["--user", USER, "--repo", REPO, "create", file], paras(count));

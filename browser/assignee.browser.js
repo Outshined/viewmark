@@ -100,7 +100,7 @@ test("stored: a ticket without an assignee opens, lists, and shows, with the ass
   await page.until(async () => (await rowCell(page, id)) === "", "the list row with an empty assignee");
 });
 
-test("stored (default, a question for the owner): a write to another field adds no assignee line, and the bytes stay as they were until one is set", async (t) => {
+test("stored: a write to another field adds no assignee line, and the bytes stay as they were until one is set", async (t) => {
   const hub = await hubOnly(t);
   const id = await makeTicket(hub, "Alpha");
   const before = await raw(hub, id);
@@ -115,8 +115,8 @@ test("stored: setting an assignee writes it through the hub and raises the rev; 
   const id = await makeTicket(hub, "Alpha");
   const before = await raw(hub, id);
   const rev0 = (await shown(hub, id)).rev;
-  await setTicket(hub, id, "--assignee", "ada");
-  assert.match(await raw(hub, id), /^assignee: ada$/m);
+  await setTicket(hub, id, "--assignee", "writer");
+  assert.match(await raw(hub, id), /^assignee: writer$/m);
   const rev1 = (await shown(hub, id)).rev;
   assert.ok(rev1 > rev0, `rev ${rev0} -> ${rev1}`);
   await setTicket(hub, id, "--assignee", "");
@@ -124,7 +124,7 @@ test("stored: setting an assignee writes it through the hub and raises the rev; 
   assert.equal((await shown(hub, id)).assignee, "");
 });
 
-test("stored (default): an assignee with a newline or a tab is refused with 400 and nothing is written, and spaces at either end are trimmed", async (t) => {
+test("stored: an assignee with a newline or a tab is refused with 400 and nothing is written, and spaces at either end are trimmed", async (t) => {
   const hub = await hubOnly(t);
   const id = await makeTicket(hub, "Alpha");
   const before = await raw(hub, id);
@@ -134,9 +134,9 @@ test("stored (default): an assignee with a newline or a tab is refused with 400 
     assert.match(out.stderr, /400/, out.stderr);
     assert.equal(await raw(hub, id), before, `${JSON.stringify(bad)} changed the file`);
   }
-  await setTicket(hub, id, "--assignee", "  ada  ");
-  assert.equal((await shown(hub, id)).assignee, "ada");
-  assert.match(await raw(hub, id), /^assignee: ada$/m);
+  await setTicket(hub, id, "--assignee", "  writer  ");
+  assert.equal((await shown(hub, id)).assignee, "writer");
+  assert.match(await raw(hub, id), /^assignee: writer$/m);
 });
 
 test("page: the Assignee field sits directly below Priority and above Parent, in the DOM and on screen, with a label like Priority's", async (t) => {
@@ -167,24 +167,24 @@ test("page: the Assignee field sits directly below Priority and above Parent, in
   assert.equal(layout.assigneeLabel.color, layout.priorityLabel.color);
 });
 
-test("page (default): Enter or leaving the field saves, and Escape puts back the stored value and saves nothing", async (t) => {
+test("page: Enter or leaving the field saves, and Escape puts back the stored value and saves nothing", async (t) => {
   const { hub, page } = await setup(t);
   const id = await makeTicket(hub, "Alpha");
   await openTicket(page, id);
-  await typeInto(page, "ada");
+  await typeInto(page, "writer");
   await page.key("Enter");
-  await page.until(async () => (await shown(hub, id)).assignee === "ada", "Enter saved ada", 3000);
-  await typeInto(page, "bob");
+  await page.until(async () => (await shown(hub, id)).assignee === "writer", "Enter saved writer", 3000);
+  await typeInto(page, "reader");
   await press(page, "#editor");
-  await page.until(async () => (await shown(hub, id)).assignee === "bob", "leaving the field saved bob", 3000);
+  await page.until(async () => (await shown(hub, id)).assignee === "reader", "leaving the field saved reader", 3000);
   const rev = (await shown(hub, id)).rev;
-  await typeInto(page, "carl");
+  await typeInto(page, "editor");
   await page.key("Escape");
   await page.quiet();
-  assert.equal(await fieldValue(page), "bob", "Escape did not put back the stored value");
+  assert.equal(await fieldValue(page), "reader", "Escape did not put back the stored value");
   await press(page, "#editor");
   await sleep(300);
-  assert.equal((await shown(hub, id)).assignee, "bob", "Escape saved");
+  assert.equal((await shown(hub, id)).assignee, "reader", "Escape saved");
   assert.equal((await shown(hub, id)).rev, rev, "Escape wrote to the ticket");
 });
 
@@ -192,10 +192,10 @@ test("page: a value set by the CLI shows without a reload, except in a focused f
   const { hub, page } = await setup(t);
   const id = await makeTicket(hub, "Alpha");
   await openTicket(page, id);
-  await setTicket(hub, id, "--assignee", "ada");
-  await page.until(async () => (await fieldValue(page)) === "ada", "the CLI's value in the field", 3000);
+  await setTicket(hub, id, "--assignee", "writer");
+  await page.until(async () => (await fieldValue(page)) === "writer", "the CLI's value in the field", 3000);
   await typeInto(page, "unsaved");
-  await setTicket(hub, id, "--assignee", "carl");
+  await setTicket(hub, id, "--assignee", "editor");
   await sleep(600);
   assert.equal(await fieldValue(page), "unsaved", "a remote value replaced unsaved text in the focused field");
   // Ticket 72mpt9d6: the person is still typing there, so the focus stays in the field.
@@ -204,10 +204,10 @@ test("page: a value set by the CLI shows without a reload, except in a focused f
 
 test("page: an empty field means unassigned", async (t) => {
   const { hub, page } = await setup(t);
-  const id = await makeTicket(hub, "Alpha", "--assignee", "ada");
-  const unassigned = (await raw(hub, id)).replace("assignee: ada\n", "");
+  const id = await makeTicket(hub, "Alpha", "--assignee", "writer");
+  const unassigned = (await raw(hub, id)).replace("assignee: writer\n", "");
   await openTicket(page, id);
-  assert.equal(await fieldValue(page), "ada");
+  assert.equal(await fieldValue(page), "writer");
   await typeInto(page, "");
   await page.key("Enter");
   await page.until(async () => (await shown(hub, id)).assignee === "", "the empty field saved as unassigned", 3000);
@@ -232,24 +232,24 @@ test("page: the field takes any text, opens no picker, and stores a name that ma
   await page.until(async () => (await shown(hub, id)).assignee === name, "the name stored as typed", 3000);
 });
 
-test("CLI (default): ticket set and ticket create take --assignee, and --assignee \"\" clears it", async (t) => {
+test("CLI: ticket set and ticket create take --assignee, and --assignee \"\" clears it", async (t) => {
   const hub = await hubOnly(t);
-  const id = await makeTicket(hub, "Alpha", "--assignee", "ada");
-  assert.equal((await shown(hub, id)).assignee, "ada");
-  await setTicket(hub, id, "--assignee", "bob");
-  assert.equal((await shown(hub, id)).assignee, "bob");
+  const id = await makeTicket(hub, "Alpha", "--assignee", "writer");
+  assert.equal((await shown(hub, id)).assignee, "writer");
+  await setTicket(hub, id, "--assignee", "reader");
+  assert.equal((await shown(hub, id)).assignee, "reader");
   await setTicket(hub, id, "--assignee", "");
   assert.equal((await shown(hub, id)).assignee, "");
 });
 
-test("CLI (default): ticket show prints the assignee on stderr, ticket list --json includes it, and help names the flag", async (t) => {
+test("CLI: ticket show prints the assignee on stderr, ticket list --json includes it, and help names the flag", async (t) => {
   const hub = await hubOnly(t);
-  const id = await makeTicket(hub, "Alpha", "--assignee", "ada");
+  const id = await makeTicket(hub, "Alpha", "--assignee", "writer");
   const show = await run(hub, ["ticket", "show", id]);
-  assert.match(show.stderr, /^assignee ada$/m, show.stderr);
+  assert.match(show.stderr, /^assignee writer$/m, show.stderr);
   assert.match(show.stderr, /^priority /m, "the assignee is not with the other fields");
   const list = JSON.parse((await cli(hub.port, ["--user", USER, "--json", "--repo", REPO, "ticket", "list"], "")).stdout).tickets;
-  assert.equal(list.find((x) => x.id === id).assignee, "ada");
+  assert.equal(list.find((x) => x.id === id).assignee, "writer");
   const help = await cli(hub.port, ["help"], "");
   assert.match(help.stdout + help.stderr, /--assignee/);
 });
@@ -260,9 +260,9 @@ async function revealTickets(page) {
   await sleep(700);
 }
 
-test("list: an Assignee column comes right after Priority (default), with each row's assignee and an empty cell when unassigned", async (t) => {
+test("list: an Assignee column comes right after Priority, with each row's assignee and an empty cell when unassigned", async (t) => {
   const { hub, page } = await setup(t);
-  const a = await makeTicket(hub, "Alpha", "--assignee", "ada");
+  const a = await makeTicket(hub, "Alpha", "--assignee", "writer");
   const b = await makeTicket(hub, "Beta");
   await openTicket(page, a);
   const columns = await page.eval(`[...document.querySelectorAll(".ticket-block .md-ticket-columns button")].map((x) => x.dataset.sort)`);
@@ -270,7 +270,7 @@ test("list: an Assignee column comes right after Priority (default), with each r
   assert.equal(columns[at + 1], "assignee", `columns: ${columns}`);
   const header = await page.eval(`document.querySelector('.ticket-block .md-ticket-columns button[data-sort="assignee"]').textContent.trim()`);
   assert.equal(header, "Assignee");
-  assert.equal(await rowCell(page, a), "ada");
+  assert.equal(await rowCell(page, a), "writer");
   assert.equal(await rowCell(page, b), "");
   const order = await page.eval(`[...document.querySelector('.ticket-block .md-ticket-node[data-id="${a}"] button.md-ticket').children].map((c) => c.className)`);
   assert.equal(order[order.indexOf("md-ticket-priority") + 1], "md-ticket-assignee", `cells: ${order}`);
@@ -279,7 +279,7 @@ test("list: an Assignee column comes right after Priority (default), with each r
 test("list: the Assignee header sorts like the other headers", async (t) => {
   const { hub, page } = await setup(t);
   const ids = [];
-  for (const [title, who] of [["One", "carl"], ["Two", "ada"], ["Three", "bob"]]) ids.push(await makeTicket(hub, title, "--assignee", who));
+  for (const [title, who] of [["One", "writer"], ["Two", "editor"], ["Three", "reader"]]) ids.push(await makeTicket(hub, title, "--assignee", who));
   await openTicket(page, ids[0]);
   await revealTickets(page);
   const rows = () => page.eval(`[...document.querySelectorAll(".ticket-block .md-ticket-node")].map((n) => n.querySelector(".md-ticket-assignee").textContent)`);
@@ -290,18 +290,18 @@ test("list: the Assignee header sorts like the other headers", async (t) => {
     await page.quiet();
   };
   await sortBy("assignee");
-  assert.deepEqual(await rows(), ["ada", "bob", "carl"], "the first click does not sort ascending");
+  assert.deepEqual(await rows(), ["editor", "reader", "writer"], "the first click does not sort ascending");
   await sortBy("assignee");
-  assert.deepEqual(await rows(), ["carl", "bob", "ada"], "the second click does not sort descending");
+  assert.deepEqual(await rows(), ["writer", "reader", "editor"], "the second click does not sort descending");
   await sortBy("assignee");
-  assert.deepEqual(await rows(), ["carl", "ada", "bob"], "the third click does not go back to the created order");
+  assert.deepEqual(await rows(), ["writer", "editor", "reader"], "the third click does not go back to the created order");
   await sortBy("title");
-  assert.deepEqual(await rows(), ["carl", "bob", "ada"], "Title sorts differently");
+  assert.deepEqual(await rows(), ["writer", "reader", "editor"], "Title sorts differently");
 });
 
 test("list: the filter menu has no assignee entry, and its boxes filter as before", async (t) => {
   const { hub, page } = await setup(t);
-  const low = await makeTicket(hub, "Low one", "--priority", "low", "--assignee", "ada");
+  const low = await makeTicket(hub, "Low one", "--priority", "low", "--assignee", "writer");
   const high = await makeTicket(hub, "High one", "--priority", "high");
   await openTicket(page, high);
   await revealTickets(page);
@@ -309,7 +309,7 @@ test("list: the filter menu has no assignee entry, and its boxes filter as befor
   await page.until(() => page.eval(SHOWN(".ticket-block .md-ticket-filter-menu")), "the filter menu open");
   const entries = await page.eval(`[...document.querySelectorAll(".ticket-block .md-ticket-filter-menu [data-filter]")].map((b) => b.dataset.filter + "|" + (b.closest("label") ? b.closest("label").textContent.trim() : ""))`);
   assert.ok(entries.length > 0, "no filter entries");
-  assert.ok(!entries.some((e) => /assignee|ada/i.test(e)), `the filter menu has an assignee entry: ${entries}`);
+  assert.ok(!entries.some((e) => /assignee|writer/i.test(e)), `the filter menu has an assignee entry: ${entries}`);
   const box = await page.eval(`(() => { const b = document.querySelector('.ticket-block .md-ticket-filter-menu [data-filter="low"]'); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   await page.click(box.x, box.y);
   await page.quiet();
@@ -325,9 +325,9 @@ test("list: setting an assignee from the page or the CLI updates the row without
   const { hub, page } = await setup(t);
   const id = await makeTicket(hub, "Alpha");
   await openTicket(page, id);
-  await typeInto(page, "ada");
+  await typeInto(page, "writer");
   await page.key("Enter");
-  await page.until(async () => (await rowCell(page, id)) === "ada", "the row after a page edit", 3000);
-  await setTicket(hub, id, "--assignee", "bob");
-  await page.until(async () => (await rowCell(page, id)) === "bob", "the row after a CLI edit", 3000);
+  await page.until(async () => (await rowCell(page, id)) === "writer", "the row after a page edit", 3000);
+  await setTicket(hub, id, "--assignee", "reader");
+  await page.until(async () => (await rowCell(page, id)) === "reader", "the row after a CLI edit", 3000);
 });

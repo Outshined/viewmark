@@ -57,7 +57,7 @@ async function lineHolding(page, caret, label) {
   return line;
 }
 
-test("x5fxzp58 vim off: arrows around a heading land on a drawn line", async (t) => {
+test("with vim keys off, ↓, ↑, and ← around a heading land on a drawn line, never on the blank beside it", async (t) => {
   const { page } = await setup(t, false);
   const head = TEXT.indexOf("Head");
   const blankBefore = TEXT.indexOf("\n\n");
@@ -98,7 +98,7 @@ test("x5fxzp58 vim off: arrows around a heading land on a drawn line", async (t)
   assert.match((await lineHolding(page, caret, "left off the heading")).text, /para/);
 });
 
-test("x5fxzp58 vim off: fence End stays on the opener and arrows leave the breaks", async (t) => {
+test("with vim keys off, in a code fence ↑, Home, and End stay on the opener, ← from the first code line goes to the opener, and ↓ from the last goes to the closer, each drawn on that line", async (t) => {
   const { page } = await setup(t, false);
   const opener = TEXT.indexOf("```js");
   const openBreak = opener + "```js".length;
@@ -151,7 +151,7 @@ test("x5fxzp58 vim off: fence End stays on the opener and arrows leave the break
   assert.match((await lineHolding(page, caret, "down off the last code line")).text, /```/);
 });
 
-test("x5fxzp58 vim on: j and k skip the blank after a heading, and ArrowLeft stays on the function letter", async (t) => {
+test("with vim keys on, ↓ and ↑ in Normal skip the blank under a heading, and ← at the start of a code line stays there", async (t) => {
   const { page } = await setup(t, true);
   const head = TEXT.indexOf("Head");
   const blankAfter = TEXT.indexOf("\n\n", head);

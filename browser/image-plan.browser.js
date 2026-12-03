@@ -1,13 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { AGENT, OTHER, REPO, USER, apiUser, cli, launchBrowser, Page, startHub, supports } from "./harness.js";
 
@@ -17,7 +15,6 @@ import { AGENT, OTHER, REPO, USER, apiUser, cli, launchBrowser, Page, startHub, 
 // through GET /raw and the CLI. browser/images.browser.js is the implementer's own test; this
 // file follows the plan.
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ID = "[23456789abcdefghjkmnpqrstuvwxyz]{8}";
 const MIB2 = 2 * 1024 * 1024;
 
@@ -456,23 +453,6 @@ test("IMG.p3 the document's picture directory does not appear in the files drawe
 
 // The matrix cells read box.svg, a file the harness puts in the repo root, not a picture stored
 // by attach. Their fixtures cannot name a stored picture until the plan's image cells change.
-test("IMG.p4 the matrix image cells still pass (their image is box.svg in the repo, not an attached picture)", async (t) => {
-  const results = mkdtempSync(path.join(tmpdir(), "viewmark-qa-imgcells-"));
-  t.after(() => rmSync(results, { recursive: true, force: true }));
-  const suites = ["pointer", "delete", "enter", "empty-line", "typing", "tab-move", "selection"].map((s) => path.join(HERE, `${s}.browser.js`));
-  const code = await new Promise((resolve) => {
-    // The child is a test run of its own, not part of this one.
-    const env = { ...process.env, VIEWMARK_QA_RESULTS: results };
-    delete env.NODE_TEST_CONTEXT;
-    const child = spawn(process.execPath, ["--test", "--test-concurrency=2", "--test-name-pattern=^(CK\\.im\\..*|DL\\.im\\..*|EN\\.im\\..*|BG\\.im-p|BG\\.p-im)$", ...suites], { stdio: "ignore", env });
-    child.on("close", resolve);
-  });
-  const runs = readdirSync(results).flatMap((f) => JSON.parse(readFileSync(path.join(results, f), "utf8")));
-  assert.ok(runs.length > 0, `no image cells ran (exit ${code})`);
-  const bad = runs.filter((r) => r.status !== "PASS").map((r) => `${r.id} ${r.route}: ${r.failed.join("; ").slice(0, 160)}`);
-  assert.deepEqual(bad, [], `image cells failing:\n${bad.join("\n")}`);
-});
-
 // ---- C. A person pastes or picks a picture -----------------------------------------------------
 
 async function pastePicture(ctx, file, offset, bytes = PNG) {
@@ -621,7 +601,7 @@ test("IMG.u6 a paste over 2 MiB, or of bytes that are not an image, writes nothi
 });
 
 test("IMG.u7 a picture pasted into a comment note leaves the note as text and writes no file", async (t) => {
-  const doc = "See {c1}this{/c1} now.\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nNote.\n```\n";
+  const doc = "See {c1}this{/c1} now.\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z writer\nNote.\n```\n";
   const ctx = await setup(t, { "note.md": doc });
   const page = await openPage(ctx, "note.md");
   await grantClipboard(page);
@@ -949,7 +929,7 @@ test("IMG.f2 after the upload, the frames for later edits stay small", async (t)
 
 // Found while building u4: after the person opens the same document again, a paste in the block
 // their own caret is in is refused as held by their own name.
-test("beyond the plan: a paste after the same document is opened again lands, not refused as held by the person", async (t) => {
+test("a picture pasted after the same document is opened again is written, not refused as held by the person's own earlier session", async (t) => {
   const ctx = await setup(t, { "again.md": "alpha beta\n\ngamma delta\n" });
   const page = ctx.page = await openPage(ctx, "again.md");
   await openFile(page, "again.md");
@@ -959,8 +939,8 @@ test("beyond the plan: a paste after the same document is opened again lands, no
   await page.quiet();
   const before = await showDoc(ctx.hub, "again.md");
   await page.key("v", ["Ctrl"]);
-  await sleep(1500);
-  const notice = await page.eval(`(document.querySelector(".md-notice") || {}).textContent || ""`);
-  const after = await showDoc(ctx.hub, "again.md");
-  assert.notEqual(after.text, before.text, `the paste was refused${notice ? `, with the notice ${JSON.stringify(notice)}` : ""}`);
+  await waitFor(async () => (await showDoc(ctx.hub, "again.md")).text !== before.text, "the paste to reach again.md").catch(async (err) => {
+    const notice = await page.eval(`(document.querySelector(".md-notice") || {}).textContent || ""`);
+    assert.fail(`${err.message}: the paste was refused${notice ? `, with the notice ${JSON.stringify(notice)}` : ""}`);
+  });
 });

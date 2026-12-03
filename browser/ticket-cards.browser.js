@@ -66,14 +66,14 @@ function level(seen, label) {
   assert.ok(Math.abs(seen.delta) <= 1, `${label}: the card's top is ${seen.delta.toFixed(1)} px from its anchor's top`);
 }
 
-test("cpe85tzs: on a ticket, a comment card on the first paragraph is level with its anchor", async (t) => {
+test("on a ticket, a comment card on the first paragraph is level with its anchor", async (t) => {
   const { hub, page } = await setup(t);
   const id = await makeTicket(hub, "Short", SHORT);
   await openHash(page, `${REPO}/ticket/${id}`, "Second paragraph");
   level(await offset(page), "ticket, first paragraph");
 });
 
-test("cpe85tzs: on a ticket, a comment card far down a long body is level with its anchor, with the page scrolled to it", async (t) => {
+test("on a ticket, a comment card far down a long body is level with its anchor, with the page scrolled to it", async (t) => {
   const { hub, page } = await setup(t);
   const id = await makeTicket(hub, "Long", LONG);
   await openHash(page, `${REPO}/ticket/${id}`, "Paragraph 1 of");
@@ -83,7 +83,7 @@ test("cpe85tzs: on a ticket, a comment card far down a long body is level with i
   level(seen, "ticket, paragraph 56, scrolled");
 });
 
-test("cpe85tzs: on a document that is not a ticket, comment cards keep their places level with their anchors", async (t) => {
+test("on a document that is not a ticket, comment cards keep their places level with their anchors", async (t) => {
   const { hub, page } = await setup(t);
   const short = await hub.create("short.md", SHORT);
   const long = await hub.create("long.md", LONG);

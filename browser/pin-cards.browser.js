@@ -76,12 +76,12 @@ function beside(l) {
   }
 }
 
-test("77fvpzwf: each pinned comment's card has its top at its pin's tip, from the top of the document", async (t) => {
+test("each pinned comment's card has its top at its pin's tip, from the top of the document", async (t) => {
   const page = await setup(t);
   beside(await layout(page));
 });
 
-test("77fvpzwf: with the page scrolled to the picture, a click on a pin opens its thread and does not scroll", async (t) => {
+test("with the page scrolled to the picture, a click on a pin opens its thread and does not scroll", async (t) => {
   const page = await setup(t);
   const before = await layout(page);
   await page.eval(`window.scrollTo(0, ${Math.round(before.pins.c2 - 500)}); true`);
@@ -98,7 +98,7 @@ test("77fvpzwf: with the page scrolled to the picture, a click on a pin opens it
   beside(after);
 });
 
-test("77fvpzwf: scrolling the page moves each card with its pin", async (t) => {
+test("scrolling the page moves each card with its pin", async (t) => {
   const page = await setup(t);
   const view = () => page.eval(`(() => { const o = {}; for (const id of ["c1", "c2", "c3"]) { const p = document.querySelector(".md-comment-pin[data-comment='" + id + "']").getBoundingClientRect(); const c = [...document.querySelectorAll(".md-comment-card")].find((x) => x.textContent.startsWith("(" + id + ")")).getBoundingClientRect(); o[id] = c.top - p.bottom; } return o; })()`);
   const before = await view();
@@ -108,7 +108,7 @@ test("77fvpzwf: scrolling the page moves each card with its pin", async (t) => {
   for (const id of ["c1", "c2", "c3"]) assert.ok(Math.abs(after[id] - before[id]) <= 2, `${id}: the card moved ${Math.round(after[id] - before[id])} px against its pin`);
 });
 
-test("77fvpzwf: a pinned comment's card shows the pin glyph before the author's name, and a prose comment's card does not", async (t) => {
+test("a pinned comment's card shows the pin glyph before the author's name, and a prose comment's card does not", async (t) => {
   const page = await setup(t);
   const marks = await page.eval(`(() => {
     const out = {};

@@ -35,9 +35,24 @@ async function setup(t, vim) {
 // The fences as stored: from the first opener to the end of the file.
 const fencesOf = (text) => text.slice(text.indexOf("```comment"));
 
-async function intact(hub, file, label) {
-  await sleep(300);
-  const text = (await hub.show(file)).text;
+// The stored bytes once the hub holds what `ready` wants, or, with no `ready`, after a moment in
+// which nothing is meant to change. A wait for a change that never comes fails.
+async function stored(hub, file, label, ready) {
+  if (!ready) {
+    await sleep(300);
+    return (await hub.show(file)).text;
+  }
+  const started = Date.now();
+  for (;;) {
+    const text = (await hub.show(file)).text;
+    if (ready(text)) return text;
+    if (Date.now() - started > 3000) assert.fail(`${label}: the hub never held the bytes wanted: ${JSON.stringify(text)}`);
+    await sleep(50);
+  }
+}
+
+async function intact(hub, file, label, ready) {
+  const text = await stored(hub, file, label, ready);
   assert.ok(fencesOf(text).startsWith(FENCES), `${label}: the stored threads changed: ${JSON.stringify(fencesOf(text))}`);
   return text;
 }
@@ -50,13 +65,13 @@ async function endOfFile(page) {
 }
 
 for (const vim of [true, false]) {
-  test(`8r57d6f2: with vim keys ${vim ? "on" : "off"}, typing at the end of a document that ends in comment fences writes a new paragraph after them, and the threads stay intact`, async (t) => {
+  test(`with vim keys ${vim ? "on" : "off"}, typing at the end of a document that ends in comment fences writes a new paragraph after them, and the threads stay intact`, async (t) => {
     const { hub, page, file } = await setup(t, vim);
     await endOfFile(page);
     if (vim) await page.key("i");
     await page.type("tail");
     await page.quiet();
-    const text = await intact(hub, file, "typing at the end");
+    const text = await intact(hub, file, "typing at the end", (bytes) => bytes.includes("tail"));
     assert.ok(/```\n\n*tail\n?$/.test(text), `tail is not a paragraph after the fences: ${JSON.stringify(text.slice(-40))}`);
     // Backspace at the start of that paragraph must not join it into the last fence's closer.
     assert.ok(await page.clickOffset(text.indexOf("tail")));
@@ -69,7 +84,7 @@ for (const vim of [true, false]) {
   });
 }
 
-test("jhd65qg4: with vim keys on, dd of a commented paragraph deletes that thread and leaves the other", async (t) => {
+test("with vim keys on, dd of a commented paragraph deletes that thread and leaves the other", async (t) => {
   const { hub, page, file } = await setup(t, true);
   assert.ok(await page.clickOffset(TEXT.indexOf("Second") + 2));
   await page.quiet();
@@ -77,8 +92,7 @@ test("jhd65qg4: with vim keys on, dd of a commented paragraph deletes that threa
   await page.key("d");
   await page.key("d");
   await page.quiet();
-  await sleep(300);
-  const first = (await hub.show(file)).text;
+  const first = await stored(hub, file, "dd on Second", (bytes) => !bytes.includes("Second"));
   assert.equal(first.includes("Second"), false, `the paragraph stayed: ${JSON.stringify(first)}`);
   assert.equal(first.includes("paragraph"), false);
   assert.equal(first.includes("```comment c2"), false);
@@ -96,7 +110,7 @@ test("jhd65qg4: with vim keys on, dd of a commented paragraph deletes that threa
   }
 });
 
-test("8r57d6f2: with vim keys on, dd with the caret past the last comment fence deletes nothing in the threads and leaves the caret off 0", async (t) => {
+test("with vim keys on, dd with the caret past the last comment fence deletes nothing in the threads and leaves the caret off 0", async (t) => {
   const { hub, page, file } = await setup(t, true);
   await endOfFile(page);
   await page.key("Escape");
