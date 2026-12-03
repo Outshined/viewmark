@@ -15247,7 +15247,7 @@ const T1 = "2026-10-02T00:00:00.000Z";
 const T2 = "2026-10-03T00:00:00.000Z";
 const T3 = "2026-10-04T00:00:00.000Z";
 
-function ticketFixture(id, title, state, created, parent = "", depends = [], reporter = "Ada", type = "task", priority = "medium") {
+function ticketFixture(id, title, state, created, parent = "", depends = [], reporter = "writer", type = "task", priority = "medium") {
   return { id, title, state, type, priority, parent, depends: depends.slice(), reporter, created };
 }
 
@@ -16624,7 +16624,7 @@ test("T-ticket-fields", () => {
     assert.equal(byClass(parent(), "md-ticket-match")[0].value, "Bravo");
     assert.equal(dependRow("bbbbbbbb").textContent, "Bravo");
     assert.equal(dependRow("cccccccc"), undefined);
-    assert.equal(byClass(form, "md-ticket-reporter")[0].textContent, "Ada");
+    assert.equal(byClass(form, "md-ticket-reporter")[0].textContent, "writer");
     assert.equal(byClass(form, "md-ticket-reporter")[0].tagName, "DIV");
     assert.equal(byClass(form, "md-ticket-created")[0].textContent, T0);
     const sets = () => transport.sent.filter((message) => message.type === "ticket.set");
@@ -16746,7 +16746,7 @@ test("T-ticket-notice", () => {
     transport.deliver({ type: "doc", rev: 4, text: "Body line!\n", actor: "Bea" });
     assert.equal(view.getState().doc, "Body line!\n");
     assert.equal(byClass(form, "md-ticket-heading")[0].textContent, "Alpha");
-    assert.equal(byClass(form, "md-ticket-reporter")[0].textContent, "Ada");
+    assert.equal(byClass(form, "md-ticket-reporter")[0].textContent, "writer");
     assert.equal(byClass(form, "md-ticket-created")[0].textContent, T0);
     transport.deliver({
       type: "ticket",
