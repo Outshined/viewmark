@@ -26614,7 +26614,6 @@ test("visual line on a heading stays across the blank under it", () => {
     covers();
     const heading = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "Heading")[0];
     const next = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "Next line is here.")[0];
-    const blank = mounted.findAll((node) => node.tagName === "BR")[0];
     assert.ok(heading);
     assert.ok(next);
     const range = selection.getRangeAt(0);
@@ -26623,8 +26622,6 @@ test("visual line on a heading stays across the blank under it", () => {
     assert.equal(range.startOffset, 0);
     assert.equal(range.endContainer, next);
     assert.equal(range.endOffset, next.length);
-    assert.notEqual(range.startContainer, blank);
-    assert.notEqual(range.endContainer, blank);
     selection.setBaseAndExtent(heading, 0, heading, 0);
     fireDocument(mounted, "selectionchange");
     covers();
