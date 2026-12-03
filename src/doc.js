@@ -6436,11 +6436,11 @@ function enclosedByFence(doc, offset) {
 // A line that does not join is drawn under the block above until the insert
 // makes it join. An insert that does not start with a break writes one first.
 // A continuation is already in that block, so it stays there. A pasted line
-// that opens with "- " under a list item is already a new item of that list,
-// so that break would split it from the list above. The empty row after a
-// final newline is that line.
+// that opens with "- " is already a new item, so that break would split it
+// from the list above. The empty row after a final newline is that line.
 function joinedLineBreak(doc, cursor, value, nl, paste) {
   if (value === "" || value.startsWith(nl)) return false;
+  if (paste === true && value.startsWith("- ")) return false;
   const line = sourceLine(doc, cursor);
   // The caret on the row at the file length sits under the last line. Leaving
   // that row out stores the letter on the line above, and the paragraph joins.
@@ -6455,8 +6455,6 @@ function joinedLineBreak(doc, cursor, value, nl, paste) {
   const prev = sourceLine(doc, line.start - 1);
   // The line after a hard break belongs to the block above.
   if (hardHideCount(prev.text) > 0) return false;
-  const above = classify(prev.text).kind;
-  if (paste === true && value.startsWith("- ") && (above === "li" || above === "ol")) return false;
   return joinsDown(prev.text);
 }
 
