@@ -70,6 +70,7 @@ export function defineSuite(name, prefixes) {
           if (result.routeFailed) throw new Error(`${cell.id}/route ${route}: ${result.failed.join("; ")}`);
           if (result.status === "BLOCKED") sub.skip(result.failed.join("; "));
           else if (result.status === "FAIL") throw new Error(result.failed.join("\n"));
+          else if (result.status === "UNCHECKED") sub.skip(`every check made held, but not checked: ${result.unchecked.join("; ")}`);
         });
       }
     });
