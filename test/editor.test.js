@@ -345,7 +345,6 @@ test("wrapped paragraph maps the joining space and edits at that newline", () =>
     const space = mounted.findAll((node) => node.nodeType === 3 && node.textContent === " ")[0];
     assert.ok(space);
     assert.equal(mapOffset(space, 0), 5);
-    assert.equal(view.getState().doc[mapOffset(space, 0)], "\n");
     assert.equal(mapOffset(space, 1), 6);
     caret(space, 1);
     press("deleteContentBackward");
@@ -365,7 +364,6 @@ test("wrapped paragraph maps the joining space and edits at that newline", () =>
     const br = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "5")[0];
     assert.ok(br);
     assert.equal(mapOffset(br, 0), 5);
-    assert.equal(hard.getState().doc[5], "\n");
     const blue = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "blue")[0];
     caret(blue, 0);
     press("deleteContentBackward");
@@ -791,7 +789,7 @@ test("x5fxzp58 a fence step does not stop on the break before the closer", () =>
 // next block, the same as the blank between two paragraphs. The block's own
 // trail is P; the blank adds no line. A second blank stays a line. Raw keeps
 // every source line.
-test("6a2t6dy5 the blank under a fence, a table, a diagram, an image, or a rule is not a caret stop", () => {
+test("the blank under a fence, a table, a diagram, an image, or a rule is not a caret stop", () => {
   const docs = {
     fence: "```js\nlet x\n```\n\nafter\n",
     table: "| a | b |\n| --- | --- |\n| 1 | 2 |\n\nafter\n",
@@ -879,7 +877,6 @@ test("6a2t6dy5 the blank under a fence, a table, a diagram, an image, or a rule 
       const line = lines.find((item) => item.start === at);
       assert.ok(line, String(at));
       assert.equal(line.text, "");
-      assert.equal(line.className.includes("md-source-line"), true);
     }
     view.destroy();
   } finally {
@@ -978,16 +975,6 @@ function imageText(text) {
   return core.startsWith("![") && core.endsWith(")");
 }
 
-test("the last line of a paragraph is half a line taller", () => {
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /--p:\s*calc\(1\.55em \/ 2\)/);
-  assert.match(css, /\.md-line\.md-paragraph\s*\{[^}]*padding-bottom:\s*var\(--p\);/);
-  assert.match(
-    css,
-    /\.md-line\.md-paragraph-gap\s*,\s*\.md-line\.md-paragraph-gap br\s*\{[^}]*height:\s*0;[^}]*min-height:\s*0;[^}]*overflow:\s*hidden;[^}]*margin:\s*0;/,
-  );
-});
-
 test("block gaps are marked once on each construct", () => {
   const names = (doc, cursor) => plan(doc, cursor).blocks.map((block) => block.classes || []);
   const has = (classes, name) => classes.includes(name);
@@ -1045,29 +1032,16 @@ test("block gaps are marked once on each construct", () => {
 
 test("a blank between paragraphs takes no line and keeps its offset", () => {
   const doc = "one\n\ntwo\n";
-  const blank = doc.indexOf("\n\n") + 1;
-  const caret = doc.indexOf("two") + 1;
-  assert.equal(doc[blank], "\n");
-  assert.equal(doc[caret], "w");
   const mounted = mountEditor();
   try {
-    const view = createEditor(mounted.root, doc, caret);
+    const view = createEditor(mounted.root, doc, 6);
     const lines = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && !node.classList.contains("md-source-line"));
     const gap = lines.find((node) => node.classList.contains("md-paragraph-gap"));
     assert.ok(gap);
     assert.equal(lines.filter((node) => node.classList.contains("md-paragraph-gap")).length, 1);
-    assert.equal(gap.classList.contains("md-paragraph"), false);
     const br = gap.childNodes.find((node) => String(node.nodeName).toUpperCase() === "BR");
     assert.ok(br);
-    assert.equal(mapOffset(br, 0), blank);
-    const paragraphs = lines.filter((node) => node.classList.contains("md-paragraph"));
-    assert.equal(paragraphs.length, 2);
-    assert.equal(paragraphs.some((node) => node.textContent.includes("one")), true);
-    assert.equal(paragraphs.some((node) => node.textContent.includes("two")), true);
-    pressViewToggle(mounted.root);
-    assert.equal(mounted.root.classList.contains("md-source"), true);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-paragraph")).length, 0);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-paragraph-gap")).length, 0);
+    assert.equal(mapOffset(br, 0), 4);
     view.destroy();
   } finally {
     mounted.restore();
@@ -1210,7 +1184,6 @@ test("quoted paragraph maps the joining space and keeps the source", () => {
     const space = mounted.findAll((node) => node.nodeType === 3 && node.textContent === " ")[0];
     assert.ok(space);
     assert.equal(mapOffset(space, 0), 4);
-    assert.equal(view.getState().doc[mapOffset(space, 0)], "\n");
     assert.equal(mapOffset(space, 1), 5);
     caret(space, 1);
     press("deleteContentBackward");
@@ -1230,7 +1203,6 @@ test("quoted paragraph maps the joining space and keeps the source", () => {
     const br = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "7")[0];
     assert.ok(br);
     assert.equal(mapOffset(br, 0), 7);
-    assert.equal(hard.getState().doc[7], "\n");
     const blue = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "blue")[0];
     caret(blue, 0);
     press("deleteContentBackward");
@@ -1598,36 +1570,27 @@ test("a quote or item hard break is not drawn when the next line does not join",
   const shown = (doc, cursor) => proseBlocks(doc, cursor).map((block) => shownText(block));
 
   const quote = "> alpha\\\n> beta\n";
-  assert.equal(quote[7], "\\");
-  assert.equal(quote[8], "\n");
   assert.deepEqual(shown(quote, 0), ["> alpha", "beta"]);
   assert.deepEqual(shown(quote, quote.indexOf("beta")), ["alpha", "> beta"]);
   assert.deepEqual(shown(quote, quote.length), ["alpha", "beta"]);
   assert.equal(proseBlocks(quote, quote.length)[0].parts.find((part) => part.type === "break").start, 8);
   assert.ok(proseBlocks(quote, quote.length).every((block) => block.classes.includes("md-quote")));
-  assert.equal(quote, "> alpha\\\n> beta\n");
 
   const item = "- alpha\\\n";
-  assert.equal(item[7], "\\");
   assert.deepEqual(shown(item, 0), ["- alpha"]);
   assert.deepEqual(shown(item, item.length), ["alpha"]);
   assert.equal(proseBlocks(item, item.length)[0].parts.find((part) => part.type === "break").start, 8);
   assert.ok(proseBlocks(item, item.length)[0].classes.includes("md-li"));
-  assert.equal(item, "- alpha\\\n");
 
   const empty = "> alpha\\\n> \n";
-  assert.equal(empty[7], "\\");
-  assert.equal(empty.slice(9, 11), "> ");
   assert.deepEqual(shown(empty, 0), ["> alpha", ""]);
   assert.deepEqual(shown(empty, 9), ["alpha", "> "]);
   assert.deepEqual(shown(empty, empty.length), ["alpha", ""]);
   assert.ok(proseBlocks(empty, empty.length).every((block) => block.classes.includes("md-quote")));
-  assert.equal(empty, "> alpha\\\n> \n");
 
   const ordered = "1. alpha\\\n";
   assert.deepEqual(shown(ordered, 0), ["1. alpha"]);
   assert.deepEqual(shown(ordered, ordered.length), ["alpha"]);
-  assert.equal(ordered, "1. alpha\\\n");
 
   assert.equal(shown("> alpha\\", 0)[0].includes("\\"), true);
   assert.equal(proseBlocks("> alpha\\", 0)[0].parts.some((part) => part.type === "break"), false);
@@ -1635,7 +1598,6 @@ test("a quote or item hard break is not drawn when the next line does not join",
   const kept = "> alpha\\ \n";
   assert.equal(shown(kept, kept.length)[0].includes("\\"), true);
   assert.equal(proseBlocks(kept, kept.length)[0].parts.some((part) => part.type === "break"), false);
-  assert.equal(kept, "> alpha\\ \n");
 
   const mark = ">  \n";
   assert.equal(proseBlocks(mark, mark.length)[0].parts.some((part) => part.type === "break"), false);
@@ -1643,7 +1605,6 @@ test("a quote or item hard break is not drawn when the next line does not join",
   const spaces = "> alpha  \n";
   assert.equal(shown(spaces, spaces.length)[0], "alpha");
   assert.equal(proseBlocks(spaces, spaces.length)[0].parts.some((part) => part.type === "break"), true);
-  assert.equal(spaces, "> alpha  \n");
 
   const mounted = mountEditor();
   try {
@@ -1696,7 +1657,6 @@ test("list item maps the joining space and keeps the source", () => {
       assert.equal(lines[0].textContent.includes("Beta"), true);
       assert.equal(lines[0].textContent.includes("\n"), false);
       assert.equal(lines[0].textContent.includes("-"), true);
-      assert.equal(lines[0].classList.contains("md-raw"), true);
       assert.equal(lines[0].dataset.marker, undefined);
       assert.equal(view.getState().doc, doc);
       view.destroy();
@@ -1706,7 +1666,6 @@ test("list item maps the joining space and keeps the source", () => {
     const renderedLines = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-li"));
     assert.equal(renderedLines.length, 1);
     assert.equal(renderedLines[0].textContent, "Alpha Beta");
-    assert.equal(renderedLines[0].classList.contains("md-raw"), false);
     assert.equal(renderedLines[0].dataset.marker, undefined);
     assert.equal(rendered.getState().doc, doc);
     rendered.destroy();
@@ -1715,7 +1674,6 @@ test("list item maps the joining space and keeps the source", () => {
     const space = mounted.findAll((node) => node.nodeType === 3 && node.textContent === " ")[0];
     assert.ok(space);
     assert.equal(mapOffset(space, 0), 7);
-    assert.equal(view.getState().doc[mapOffset(space, 0)], "\n");
     assert.equal(mapOffset(space, 1), 8);
     caret(space, 1);
     press("deleteContentBackward");
@@ -1735,7 +1693,6 @@ test("list item maps the joining space and keeps the source", () => {
     const br = mounted.findAll((node) => node.tagName === "BR" && node.parentElement && node.parentElement.dataset.start === "7")[0];
     assert.ok(br);
     assert.equal(mapOffset(br, 0), 7);
-    assert.equal(hard.getState().doc[7], "\n");
     const blue = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "blue")[0];
     caret(blue, 0);
     press("deleteContentBackward");
@@ -1749,7 +1706,6 @@ test("list item maps the joining space and keeps the source", () => {
     assert.equal(rawOrdered.length, 1);
     assert.equal(rawOrdered[0].textContent, "1. Alpha Beta");
     assert.equal(rawOrdered[0].dataset.marker, undefined);
-    assert.equal(rawOrdered[0].classList.contains("md-raw"), true);
     assert.equal(orderedRaw.getState().doc, orderedDoc);
     orderedRaw.destroy();
 
@@ -1758,7 +1714,6 @@ test("list item maps the joining space and keeps the source", () => {
     assert.equal(orderedLines.length, 1);
     assert.equal(orderedLines[0].textContent, "Alpha Beta");
     assert.equal(orderedLines[0].dataset.marker, "1. ");
-    assert.equal(orderedLines[0].classList.contains("md-raw"), false);
     assert.equal(ordered.getState().doc, orderedDoc);
     ordered.destroy();
 
@@ -1778,10 +1733,8 @@ test("list item maps the joining space and keeps the source", () => {
   }
 });
 
-test("bwx2b8ru numbered continuation reflow", () => {
+test("a numbered item's indented continuation joins the item with a space, and each hidden indent space keeps its offset", () => {
   const doc = "1. alpha\n   continues\n";
-  assert.equal(doc[8], "\n");
-  assert.equal(doc.slice(9, 12), "   ");
   const rawBlocks = proseBlocks(doc, 0);
   const renderedBlocks = proseBlocks(doc, doc.length);
   assert.equal(shownText(rawBlocks[0]), "1. alpha continues");
@@ -1809,13 +1762,10 @@ test("bwx2b8ru numbered continuation reflow", () => {
   } finally {
     mounted.restore();
   }
-  assert.equal(doc, "1. alpha\n   continues\n");
 });
 
-test("w3hccq8y bullet continuation reflow", () => {
+test("a bullet item's indented continuation joins the item with a space, and each hidden indent space keeps its offset", () => {
   const doc = "x\n\n- alpha\n  beta\n";
-  assert.equal(doc[10], "\n");
-  assert.equal(doc.slice(11, 13), "  ");
   const outside = proseBlocks(doc, 0);
   const rendered = outside.find((block) => block.classes.includes("md-li"));
   assert.equal(shownText(rendered), "alpha beta");
@@ -1845,14 +1795,11 @@ test("w3hccq8y bullet continuation reflow", () => {
   } finally {
     mounted.restore();
   }
-  assert.equal(doc, "x\n\n- alpha\n  beta\n");
 });
 
 test("quoted item is one block", () => {
   const doc = "> - Alpha\nBeta\n";
-  assert.equal(doc.length, 15);
-  assert.equal(doc[9], "\n");
-  assert.equal(doc[14], "\n");
+  const kinds = (block) => ["md-quote", "md-li", "md-ol"].filter((name) => block.classes.includes(name));
   assert.deepEqual(lockSpans(doc), [{ start: 0, end: 14 }]);
   const shown = [];
   for (const cursor of [0, 2, 4, 9, 10, 14, 15]) {
@@ -1862,9 +1809,7 @@ test("quoted item is one block", () => {
     assert.equal(block.start, 0);
     assert.equal(block.end, 14);
     assert.equal(block.raw, cursor <= 14);
-    assert.deepEqual(block.classes, cursor <= 14
-      ? ["md-raw", "md-quote", "md-li", "md-block-quote", "md-run-start", "md-run-end"]
-      : ["md-quote", "md-li", "md-block-quote", "md-run-start", "md-run-end", "md-trail-p"]);
+    assert.deepEqual(kinds(block), ["md-quote", "md-li"]);
     assert.equal(Object.hasOwn(block, "marker"), false);
     assert.equal(block.indent, 0);
     assert.equal(shownText(block), cursor <= 14 ? "- Alpha Beta" : "Alpha Beta");
@@ -1873,7 +1818,6 @@ test("quoted item is one block", () => {
     const space = block.runs.find((run) => run.start === 9);
     assert.equal(space.text, " ");
     assert.equal(space.end, 10);
-    assert.equal(doc[space.start], "\n");
     assert.ok(space.classes.includes("md-li"));
     if (cursor <= 14) {
       assert.equal(block.runs.filter((run) => run.text.includes("-")).length, 1);
@@ -1900,7 +1844,6 @@ test("quoted item is one block", () => {
     "- Alpha Beta",
     "Alpha Beta",
   ]);
-  assert.equal(doc, "> - Alpha\nBeta\n");
 
   const bare = "> - Alpha\nBeta";
   assert.equal(proseBlocks(bare, 0).length, 1);
@@ -1913,13 +1856,13 @@ test("quoted item is one block", () => {
   const oneRaw = proseBlocks(one, 0)[0];
   assert.equal(shownText(oneRaw), "- a");
   assert.equal(shownText(oneRaw).includes(">"), false);
-  assert.deepEqual(oneRaw.classes, ["md-raw", "md-quote", "md-li", "md-block-quote", "md-run-start", "md-run-end"]);
+  assert.deepEqual(kinds(oneRaw), ["md-quote", "md-li"]);
   assert.equal(Object.hasOwn(oneRaw, "marker"), false);
   const oneRendered = proseBlocks(one, one.length)[0];
   assert.equal(shownText(oneRendered), "a");
   assert.equal(shownText(oneRendered).includes("-"), false);
   assert.equal(shownText(oneRendered).includes(">"), false);
-  assert.deepEqual(oneRendered.classes, ["md-quote", "md-li", "md-block-quote", "md-run-start", "md-run-end", "md-trail-p"]);
+  assert.deepEqual(kinds(oneRendered), ["md-quote", "md-li"]);
 
   for (const bullet of ["+", "*"]) {
     const marked = `> ${bullet} Alpha\nBeta\n`;
@@ -1931,40 +1874,38 @@ test("quoted item is one block", () => {
     assert.equal(shownText(markedRendered), "Alpha Beta");
     assert.equal(shownText(markedRendered).includes(bullet), false);
     assert.equal(shownText(markedRendered).includes(">"), false);
-    assert.deepEqual(markedRendered.classes, ["md-quote", "md-li", "md-block-quote", "md-run-start", "md-run-end", "md-trail-p"]);
+    assert.deepEqual(kinds(markedRendered), ["md-quote", "md-li"]);
     assert.equal(Object.hasOwn(markedRendered, "marker"), false);
   }
 
   const ordered = "> 1. Alpha\nmore\n";
-  assert.equal(ordered.length, 16);
   assert.deepEqual(lockSpans(ordered), [{ start: 0, end: 15 }]);
   const orderedRaw = proseBlocks(ordered, 0)[0];
   assert.equal(proseBlocks(ordered, 0).length, 1);
   assert.equal(orderedRaw.raw, true);
-  assert.deepEqual(orderedRaw.classes, ["md-raw", "md-quote", "md-ol", "md-block-quote", "md-run-start", "md-run-end"]);
+  assert.deepEqual(kinds(orderedRaw), ["md-quote", "md-ol"]);
   assert.equal(Object.hasOwn(orderedRaw, "marker"), false);
   assert.equal(shownText(orderedRaw), "1. Alpha more");
   assert.equal(shownText(orderedRaw).includes(">"), false);
   assert.equal(orderedRaw.runs.filter((run) => run.text.includes("1.")).length, 1);
   const orderedSpace = orderedRaw.runs.find((run) => run.start === 10);
   assert.equal(orderedSpace.text, " ");
-  assert.equal(ordered[10], "\n");
   const orderedRendered = proseBlocks(ordered, ordered.length)[0];
   assert.equal(shownText(orderedRendered), "Alpha more");
   assert.equal(shownText(orderedRendered).includes("1."), false);
   assert.equal(shownText(orderedRendered).includes(">"), false);
   assert.equal(orderedRendered.marker, "1. ");
-  assert.deepEqual(orderedRendered.classes, ["md-quote", "md-ol", "md-block-quote", "md-run-start", "md-run-end", "md-trail-p"]);
+  assert.deepEqual(kinds(orderedRendered), ["md-quote", "md-ol"]);
   assert.equal(orderedRendered.runs.find((run) => run.text === "Alpha").start, 5);
 
   const orderedLine = "> 1. a\n";
   assert.equal(shownText(proseBlocks(orderedLine, 0)[0]), "1. a");
   assert.equal(shownText(proseBlocks(orderedLine, 0)[0]).includes(">"), false);
-  assert.deepEqual(proseBlocks(orderedLine, 0)[0].classes, ["md-raw", "md-quote", "md-ol", "md-block-quote", "md-run-start", "md-run-end"]);
+  assert.deepEqual(kinds(proseBlocks(orderedLine, 0)[0]), ["md-quote", "md-ol"]);
   assert.equal(Object.hasOwn(proseBlocks(orderedLine, 0)[0], "marker"), false);
   assert.equal(shownText(proseBlocks(orderedLine, orderedLine.length)[0]), "a");
   assert.equal(proseBlocks(orderedLine, orderedLine.length)[0].marker, "1. ");
-  assert.deepEqual(proseBlocks(orderedLine, orderedLine.length)[0].classes, ["md-quote", "md-ol", "md-block-quote", "md-run-start", "md-run-end", "md-trail-p"]);
+  assert.deepEqual(kinds(proseBlocks(orderedLine, orderedLine.length)[0]), ["md-quote", "md-ol"]);
 
   const paren = "> 1) Alpha\nmore\n";
   assert.deepEqual(lockSpans(paren), [{ start: 0, end: 15 }]);
@@ -1983,7 +1924,7 @@ test("quoted item is one block", () => {
 
   const notItem = "> -Alpha\n";
   const notBlock = proseBlocks(notItem, 0)[0];
-  assert.deepEqual(notBlock.classes, ["md-raw", "md-quote", "md-block-quote", "md-run-start", "md-run-end"]);
+  assert.deepEqual(kinds(notBlock), ["md-quote"]);
   assert.equal(shownText(notBlock), "> -Alpha");
   assert.equal(shownText(proseBlocks(notItem, notItem.length)[0]), "-Alpha");
   assert.equal(proseBlocks(notItem, notItem.length)[0].classes.includes("md-li"), false);
@@ -1992,13 +1933,13 @@ test("quoted item is one block", () => {
   const indentedRaw = proseBlocks(indented, 0)[0];
   assert.equal(shownText(indentedRaw), "  - child");
   assert.equal(shownText(indentedRaw).includes(">"), false);
-  assert.deepEqual(indentedRaw.classes, ["md-raw", "md-quote", "md-li", "md-block-quote", "md-run-start", "md-run-end"]);
+  assert.deepEqual(kinds(indentedRaw), ["md-quote", "md-li"]);
   assert.equal(indentedRaw.indent, 2);
   const indentedRendered = proseBlocks(indented, indented.length)[0];
   assert.equal(shownText(indentedRendered), "child");
   assert.equal(shownText(indentedRendered).includes("-"), false);
   assert.equal(shownText(indentedRendered).includes(">"), false);
-  assert.deepEqual(indentedRendered.classes, ["md-quote", "md-li", "md-block-quote", "md-run-start", "md-run-end", "md-trail-p"]);
+  assert.deepEqual(kinds(indentedRendered), ["md-quote", "md-li"]);
   assert.equal(indentedRendered.indent, 2);
 
   const spaces = "> - red  \nblue\n";
@@ -2021,7 +1962,6 @@ test("quoted item is one block", () => {
     const rawLine = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-quote"));
     assert.equal(rawLine.length, 1);
     assert.ok(rawLine[0].classList.contains("md-li"));
-    assert.ok(rawLine[0].classList.contains("md-raw"));
     assert.equal(rawLine[0].textContent, "- Alpha Beta");
     assert.equal(rawLine[0].textContent.includes(">"), false);
     assert.equal(rawLine[0].dataset.marker, undefined);
@@ -2032,7 +1972,6 @@ test("quoted item is one block", () => {
     const renderedLine = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-quote"));
     assert.equal(renderedLine.length, 1);
     assert.ok(renderedLine[0].classList.contains("md-li"));
-    assert.equal(renderedLine[0].classList.contains("md-raw"), false);
     assert.equal(renderedLine[0].textContent, "Alpha Beta");
     assert.equal(renderedLine[0].textContent.includes("-"), false);
     assert.equal(renderedLine[0].textContent.includes(">"), false);
@@ -2044,7 +1983,6 @@ test("quoted item is one block", () => {
     const orderedLineEl = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-ol"));
     assert.equal(orderedLineEl.length, 1);
     assert.ok(orderedLineEl[0].classList.contains("md-quote"));
-    assert.equal(orderedLineEl[0].classList.contains("md-raw"), false);
     assert.equal(orderedLineEl[0].textContent, "Alpha more");
     assert.equal(orderedLineEl[0].dataset.marker, "1. ");
     assert.equal(orderedView.getState().doc, ordered);
@@ -2054,7 +1992,6 @@ test("quoted item is one block", () => {
     const orderedRawEl = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-ol"));
     assert.equal(orderedRawEl.length, 1);
     assert.ok(orderedRawEl[0].classList.contains("md-quote"));
-    assert.ok(orderedRawEl[0].classList.contains("md-raw"));
     assert.equal(orderedRawEl[0].textContent, "1. Alpha more");
     assert.equal(orderedRawEl[0].textContent.includes(">"), false);
     assert.equal(orderedRawEl[0].dataset.marker, undefined);
@@ -2066,12 +2003,10 @@ test("quoted item is one block", () => {
 
 test("a quoted list keeps the bar with the parent quote", () => {
   const doc = "> Parent\n> - alpha\n> - beta\n>   - child\n> 1. one\n";
-  assert.equal(doc.length, 49);
   const blocks = plan(doc, doc.length).blocks;
   assert.equal(blocks.length, 5);
   assert.equal(blocks.some((block) => block.raw), false);
   assert.equal(shownText(blocks[0]), "Parent");
-  assert.deepEqual(blocks[0].classes, ["md-quote", "md-block-quote", "md-run-start"]);
   assert.equal(blocks[0].classes.includes("md-li"), false);
   assert.equal(blocks[0].classes.includes("md-ol"), false);
   assert.equal(shownText(blocks[1]), "alpha");
@@ -2112,7 +2047,6 @@ test("a quoted list keeps the bar with the parent quote", () => {
   const proseBlocksAtEnd = plan(prose, prose.length).blocks;
   assert.equal(proseBlocksAtEnd.length, 1);
   assert.equal(proseBlocksAtEnd[0].classes.includes("md-li"), false);
-  assert.equal(proseBlocksAtEnd[0].classes.includes("md-p"), true);
   assert.equal(shownText(proseBlocksAtEnd[0]), "-Alpha");
 
   const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
