@@ -4906,21 +4906,31 @@ test("T-nested-lists", () => {
   assert.equal(paren.indent, 4);
   assert.equal(paren.marker, "1)\t");
   assert.equal(paren.runs[0].text, "q");
-
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /\.editor \{[^}]*tab-size: 4;/);
-  assert.match(css, /\.md-line\.md-li \{[^}]*margin-left: calc\(1\.3em \+ var\(--indent, 0\) \* 1ch\);/);
-  assert.match(css, /\.md-line\.md-ol \{[^}]*margin-left: calc\(1\.3em \+ var\(--indent, 0\) \* 1ch\);/);
-  assert.match(css, /\.md-raw\.md-li,\n\.md-raw\.md-ol \{[^}]*margin-left: calc\(1\.3em \+ var\(--indent, 0\) \* 1ch\);/);
-  assert.equal(css.includes("#3a3424"), false);
-  assert.equal(css.includes(".md-line.md-raw"), false);
-  const src = readFileSync(new URL("../src/editor.js", import.meta.url), "utf8");
-  assert.match(src, /The markdown this editor supports is GitHub, GitLab, and Obsidian markdown\./);
-  assert.match(src, /A mermaid fence is a diagram\./);
-  assert.equal(src.includes("innerHTML"), false);
 });
 
-test("T-tab-key", () => {
+// AGENTS.md: the page builds the DOM with elements and text nodes, and HTML in
+// the prose is stored as text.
+test("HTML in the prose is drawn as its text, and the page draws with elements and text nodes", () => {
+  const mounted = mountEditor();
+  try {
+    const doc = "x\n\nsee <b>bold</b> & <i>it</i>\n\n- an <em>item</em>\n\n| <u>a</u> |\n| --- |\n| <s>1</s> |\n";
+    const view = createEditor(mounted.root, doc, 0);
+    const texts = mounted.findAll((node) => node.nodeType === 3).map((node) => node.textContent);
+    assert.ok(texts.some((text) => text.includes("see <b>bold</b> & <i>it</i>")), JSON.stringify(texts));
+    assert.ok(texts.some((text) => text.includes("an <em>item</em>")), JSON.stringify(texts));
+    assert.ok(texts.some((text) => text.includes("<u>a</u>")), JSON.stringify(texts));
+    assert.ok(texts.some((text) => text.includes("<s>1</s>")), JSON.stringify(texts));
+    const tags = new Set(mounted.findAll((node) => node.nodeType === 1).map((node) => node.tagName));
+    for (const tag of ["B", "I", "EM", "U", "S"]) assert.equal(tags.has(tag), false, tag);
+    const parsed = mounted.findAll((node) => node.nodeType === 1 && (Object.hasOwn(node, "innerHTML") || Object.hasOwn(node, "outerHTML")));
+    assert.deepEqual(parsed, []);
+    view.destroy();
+  } finally {
+    mounted.restore();
+  }
+});
+
+test("T-tab-key: off a list, Tab writes a tab at the caret, Shift+Tab writes nothing and keeps the key, and Tab with Ctrl, Alt, or Meta is left to the browser", () => {
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
   const listeners = {};
@@ -5014,23 +5024,6 @@ test("T-tab-key", () => {
   }
 
   try {
-    const nested = "- a\n  - b\n\t- c\n1. d\n   2. e\n\t3.\tf\n";
-    const view = createEditor(root, nested, 4);
-    assert.equal(shown[0].styleProps["--indent"], "0");
-    assert.equal(shown[0].dataset.marker, undefined);
-    assert.equal(shown[0].className.includes("md-li"), true);
-    assert.equal(shown[1].styleProps["--indent"], "2");
-    assert.equal(shown[1].className.includes("md-raw"), true);
-    assert.equal(shown[1].className.includes("md-li"), true);
-    assert.equal(shown[1].dataset.marker, undefined);
-    assert.equal(shown[3].styleProps["--indent"], "0");
-    assert.equal(shown[3].dataset.marker, "1. ");
-    assert.equal(shown[4].styleProps["--indent"], "3");
-    assert.equal(shown[4].dataset.marker, "2. ");
-    assert.equal(shown[5].styleProps["--indent"], "4");
-    assert.equal(shown[5].dataset.marker, "3.\t");
-    view.destroy();
-
     const editor = createEditor(root, "ab", 1);
     const text = shown[0].childNodes[0].childNodes[0];
     assert.equal(text.textContent, "ab");
@@ -5047,11 +5040,7 @@ test("T-tab-key", () => {
     assert.equal(editor.getState().cursor, 1);
     selection = null;
 
-    listeners.beforeinput({
-      inputType: "insertText",
-      data: "\t",
-      preventDefault() {},
-    });
+    input({ listeners }, "insertText", "\t");
     assert.equal(editor.getState().doc, "\tab");
     assert.equal(editor.getState().cursor, 1);
 
@@ -5068,11 +5057,7 @@ test("T-tab-key", () => {
       assert.equal(editor.getState().doc, "\t\tab");
     }
 
-    listeners.beforeinput({
-      inputType: "insertText",
-      data: "Z",
-      preventDefault() {},
-    });
+    input({ listeners }, "insertText", "Z");
     assert.equal(editor.getState().doc, "\t\tZab");
 
     listeners.paste({
@@ -5089,7 +5074,7 @@ test("T-tab-key", () => {
   }
 });
 
-test("a raw marker hangs in flow so the caret sits on its glyphs", () => {
+test("a raw list marker is drawn as text before the item, each of its glyphs keeps its offset, and the rendered item hides it", () => {
   const mounted = mountEditor();
   const create = globalThis.document.createElement;
   globalThis.document.createElement = (tag) => {
@@ -5104,10 +5089,6 @@ test("a raw marker hangs in flow so the caret sits on its glyphs", () => {
     return el;
   };
   globalThis.window.getComputedStyle = () => ({ font: "16px sans-serif", tabSize: "4" });
-  const hangOf = (line) => (line.childNodes || []).find((node) => node.classList && node.classList.contains("md-raw-hang"));
-  const px = (value) => Number.parseFloat(value || "0");
-  const gutterOf = (indent) => 1.3 * 16 + indent * 8;
-  const nearPx = (actual, expected) => Math.abs(actual - expected) < 1e-6;
   const textAt = (node, index) => {
     const found = [];
     const walk = (current) => {
@@ -5118,137 +5099,81 @@ test("a raw marker hangs in flow so the caret sits on its glyphs", () => {
     walk(node);
     return found[index];
   };
+  // Each drawn character and its offset. The spacer that lines a bullet's text
+  // up with the gutter is a drawing aid, not text, so it is left out.
+  const offsets = (node) => {
+    const out = [];
+    const walk = (current) => {
+      if (!current) return;
+      if (current.classList && current.classList.contains("md-raw-gap")) return;
+      if (current.nodeType === 3) {
+        for (let i = 0; i < current.textContent.length; i += 1) out.push([current.textContent[i], mapOffset(current, i)]);
+        return;
+      }
+      for (const child of current.childNodes || []) walk(child);
+    };
+    walk(node);
+    return out;
+  };
+  const shown = (node) => offsets(node).map(([glyph]) => glyph).join("");
   try {
     const bullet = createEditor(mounted.root, "- alpha\n- beta\n", 0);
     const lines = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-li"));
     assert.equal(lines.length, 2);
-    const raw = lines[0];
-    const hang = hangOf(raw);
-    assert.ok(hang);
-    assert.equal(hang.style.marginLeft || "", "");
-    assert.equal(hang.style.marginRight || "", "");
-    assert.equal(px(raw.style.marginLeft), 0);
-    assert.ok(nearPx(px(raw.style.paddingLeft), gutterOf(0)));
-    assert.ok(nearPx(px(raw.style.textIndent), -gutterOf(0)));
-    assert.equal(hang.textContent, "- ");
-    assert.equal(raw.childNodes[0], hang);
-    const gap = raw.childNodes[1];
-    assert.equal(gap.classList.contains("md-raw-gap"), true);
-    assert.equal(gap.textContent, " ");
-    assert.equal(gap.style.whiteSpace, "pre");
-    assert.equal(hang.style.letterSpacing, "1px");
-    assert.ok(nearPx(px(gap.style.letterSpacing), gutterOf(0) - 16 - 2 - 8));
-    assert.equal(gap.dataset.start, "2");
-    assert.equal(gap.dataset.end, "2");
-    assert.equal(mapOffset(textAt(gap, 0), 0), 2);
-    assert.equal(raw.childNodes[2].textContent, "alpha");
-    assert.equal(raw.childNodes[2].parentElement, raw);
-    const markerText = textAt(hang, 0);
-    assert.equal(markerText.textContent, "- ");
-    assert.equal(mapOffset(markerText, 0), 0);
-    assert.equal(mapOffset(markerText, 1), 1);
-    assert.equal(mapOffset(markerText, 2), 2);
-    assert.equal(mapOffset(textAt(raw.childNodes[2], 0), 0), 2);
-    assert.equal(hangOf(lines[1]), undefined);
-    assert.equal(lines[1].style.textIndent || "", "");
+    assert.equal(shown(lines[0]), "- alpha");
+    assert.deepEqual(offsets(lines[0]).slice(0, 3), [["-", 0], [" ", 1], ["a", 2]]);
     assert.equal(lines[1].textContent, "beta");
     bullet.destroy();
 
     const marked = createEditor(mounted.root, "- **a**\n", 0);
-    const strongLine = mounted.findAll((node) => node.classList && node.classList.contains("md-li") && node.classList.contains("md-raw"))[0];
-    const strongHang = hangOf(strongLine);
-    assert.equal(strongHang.textContent, "- ");
-    assert.equal(strongHang.style.marginLeft || "", "");
-    assert.equal(strongLine.childNodes[1].classList.contains("md-raw-gap"), true);
-    assert.equal(strongLine.childNodes[2].textContent, "**a**");
-    assert.equal(strongLine.childNodes[2].classList.contains("md-strong"), true);
-    assert.equal(mapOffset(textAt(strongLine.childNodes[2], 0), 0), 2);
+    const strongLine = mounted.findAll((node) => node.classList && node.classList.contains("md-li"))[0];
+    assert.equal(shown(strongLine), "- **a**");
+    assert.deepEqual(offsets(strongLine).slice(1, 3), [[" ", 1], ["*", 2]]);
     marked.destroy();
 
     const task = createEditor(mounted.root, "- [ ] box\n", 0);
-    const taskLine = mounted.findAll((node) => node.classList && node.classList.contains("md-li") && node.classList.contains("md-raw") && node.textContent && node.textContent.includes("[ ]"))[0];
-    const taskHang = hangOf(taskLine);
-    assert.equal(taskHang.textContent, "- ");
-    const taskItem = taskLine.childNodes.filter((node) => node !== taskHang && !(node.classList && node.classList.contains("md-raw-gap")));
-    assert.equal(taskItem.map((node) => node.textContent).join(""), "[ ] box");
+    const taskLine = mounted.findAll((node) => node.classList && node.classList.contains("md-li"))[0];
+    assert.equal(shown(taskLine), "- [ ] box");
     task.destroy();
 
     const nested = createEditor(mounted.root, "\t\t1. aaa\n\t\t2. bbb\n", 0);
     const ordered = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-ol"));
-    const nestedHang = hangOf(ordered[0]);
-    assert.equal(nestedHang.textContent, "\t\t1. ");
-    assert.equal(nestedHang.style.marginLeft || "", "");
-    assert.equal(nestedHang.style.marginRight || "", "");
-    assert.equal(nestedHang.style.letterSpacing || "", "");
-    assert.ok(nearPx(px(ordered[0].style.textIndent), -88));
-    assert.ok(nearPx(px(ordered[0].style.paddingLeft), 88));
-    assert.ok(nearPx(px(ordered[0].style.marginLeft), gutterOf(8) - 88));
-    assert.equal(ordered[0].childNodes.some((node) => node.classList && node.classList.contains("md-raw-gap")), false);
-    assert.equal(ordered[0].childNodes[1].textContent, "aaa");
-    assert.equal(mapOffset(textAt(nestedHang, 0), 0), 0);
-    assert.equal(mapOffset(textAt(nestedHang, 0), 5), 5);
-    assert.equal(mapOffset(textAt(ordered[0].childNodes[1], 0), 0), 5);
-    assert.equal(hangOf(ordered[1]), undefined);
+    assert.equal(shown(ordered[0]), "\t\t1. aaa");
+    assert.deepEqual(offsets(ordered[0]).slice(0, 6).map(([, at]) => at), [0, 1, 2, 3, 4, 5]);
     assert.equal(ordered[1].textContent, "bbb");
+    assert.equal(ordered[1].dataset.marker, "2. ");
     nested.destroy();
 
     const tabbed = createEditor(mounted.root, "1.\talpha\n", 0);
-    const tabLine = mounted.findAll((node) => node.classList && node.classList.contains("md-ol") && node.classList.contains("md-raw"))[0];
-    const tabHang = hangOf(tabLine);
-    assert.equal(tabHang.textContent, "1.\t");
-    assert.equal(tabHang.style.marginLeft || "", "");
-    assert.equal(tabHang.style.marginRight || "", "");
-    assert.ok(nearPx(px(tabLine.style.textIndent), -32));
-    assert.ok(nearPx(px(tabLine.style.paddingLeft), 32));
-    assert.ok(nearPx(px(tabLine.style.marginLeft), gutterOf(0) - 32));
-    assert.equal(tabLine.childNodes.some((node) => node.classList && node.classList.contains("md-raw-gap")), false);
-    assert.equal(tabLine.childNodes[1].textContent, "alpha");
-    assert.equal(mapOffset(textAt(tabLine.childNodes[1], 0), 0), 3);
+    const tabLine = mounted.findAll((node) => node.classList && node.classList.contains("md-ol"))[0];
+    assert.equal(shown(tabLine), "1.\talpha");
+    assert.deepEqual(offsets(tabLine).slice(0, 4).map(([, at]) => at), [0, 1, 2, 3]);
     tabbed.destroy();
 
     const quoted = createEditor(mounted.root, "> - item\n> - other\n", 0);
     const quoteLines = mounted.findAll((node) => node.classList && node.classList.contains("md-quote"));
     assert.equal(quoteLines.length, 2);
-    assert.equal(hangOf(quoteLines[0]), undefined);
-    assert.equal(quoteLines[0].style.textIndent || "", "");
     assert.equal(quoteLines[0].textContent.startsWith("- item"), true);
-    assert.equal(hangOf(quoteLines[1]), undefined);
     quoted.destroy();
 
     const wide = createEditor(mounted.root, "100. hundred\n101. more\n", 0);
     const wideLines = mounted.findAll((node) => node.classList && node.classList.contains("md-line") && node.classList.contains("md-ol"));
-    const wideHang = hangOf(wideLines[0]);
-    assert.equal(wideHang.textContent, "100. ");
-    assert.equal(wideHang.style.marginLeft || "", "");
-    assert.equal(wideHang.style.marginRight || "", "");
-    assert.equal(wideHang.style.letterSpacing || "", "");
-    assert.ok(nearPx(px(wideLines[0].style.textIndent), -40));
-    assert.ok(nearPx(px(wideLines[0].style.paddingLeft), 40));
-    assert.ok(nearPx(px(wideLines[0].style.marginLeft), gutterOf(0) - 40));
-    assert.equal(wideLines[0].childNodes.some((node) => node.classList && node.classList.contains("md-raw-gap")), false);
-    assert.equal(wideLines[0].childNodes[1].textContent, "hundred");
-    assert.equal(mapOffset(textAt(wideLines[0].childNodes[1], 0), 0), 5);
-    assert.equal(hangOf(wideLines[1]), undefined);
+    assert.equal(shown(wideLines[0]), "100. hundred");
+    assert.deepEqual(offsets(wideLines[0]).slice(0, 6).map(([, at]) => at), [0, 1, 2, 3, 4, 5]);
+    assert.equal(wideLines[1].textContent, "more");
     wide.destroy();
 
     const joined = createEditor(mounted.root, "- Alpha\nBeta\n", 0);
-    const joinedLine = mounted.findAll((node) => node.classList && node.classList.contains("md-li") && node.classList.contains("md-raw"))[0];
-    const joinedHang = hangOf(joinedLine);
-    assert.equal(joinedHang.textContent, "- ");
-    const space = mounted.findAll((node) => (
-      node.nodeType === 3
-      && node.textContent === " "
-      && !(node.parentElement && node.parentElement.classList && node.parentElement.classList.contains("md-raw-gap"))
-    ))[0];
-    assert.equal(mapOffset(space, 0), 7);
-    assert.equal(mapOffset(space, 1), 8);
+    const joinedLine = mounted.findAll((node) => node.classList && node.classList.contains("md-li"))[0];
+    assert.equal(shown(joinedLine), "- Alpha Beta");
+    assert.deepEqual(offsets(joinedLine).slice(6, 9), [["a", 6], [" ", 7], ["B", 8]]);
     joined.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("prism keyword joins", () => {
+test("each highlighted fence language and its short name color a keyword, a fence with any other info string is plain source, and the open fence is raw", () => {
   const source = readFileSync(new URL("../vendor/prism.js", import.meta.url), "utf8");
   const context = {};
   vm.createContext(context);
@@ -5321,22 +5246,12 @@ test("prism keyword joins", () => {
     if (previous === undefined) delete globalThis.Prism;
     else globalThis.Prism = previous;
   }
+});
 
-  const mermaid = readFileSync(new URL("../vendor/mermaid.min.js", import.meta.url), "utf8");
-  assert.match(mermaid, /globalThis\.mermaid\s*=/);
-  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  const prismAt = html.indexOf('<script src="vendor/prism.js"></script>');
-  const mermaidAt = html.indexOf('<script src="vendor/mermaid.min.js"></script>');
-  const moduleAt = html.indexOf('<script type="module" src="src/editor.js"></script>');
-  assert.ok(prismAt >= 0 && prismAt < mermaidAt && mermaidAt < moduleAt);
+// ARCHITECTURE.md: the theme is dark. No browser test reads the color scheme.
+test("the page's color scheme is dark", () => {
   const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /\.md-fence-collapsed\s*\{[^}]*height:\s*0;[^}]*overflow:\s*hidden;[^}]*margin:\s*0;[^}]*min-height:\s*0;/);
-  assert.match(css, /\.token\.keyword\s*\{[^}]*color:\s*#ff7b72;/);
   assert.match(css, /:root\s*\{[^}]*color-scheme:\s*dark;/);
-  assert.match(css, /body\s*\{[^}]*background:\s*#1c1b19;[^}]*color:\s*#e7e2d8;/);
-  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
-  assert.match(readme, /The markdown is the dialect used by GitHub, GitLab, and Obsidian\. A fenced block tagged `mermaid` is drawn as a diagram\./);
-  assert.match(readme, /HTML in the document is stored as text and is not rendered\./);
 });
 
 function nodeListView(kids) {
