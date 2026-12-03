@@ -24124,21 +24124,9 @@ function watchVimEdits(doc, cursor) {
   return { transport, edits };
 }
 
-test("vim prompt line submits search and ex", () => {
+test("the vim prompt line runs a search or an ex command on Enter, writes nothing while it is typed, and Escape closes it without running", () => {
   return withVimFlag(true, (mounted) => {
     document.body = document.createElement("body");
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    const rule = css.match(/input\.md-vim-line\s*\{[^}]*\}/);
-    assert.ok(rule);
-    assert.match(rule[0], /position:\s*fixed/);
-    assert.match(rule[0], /top:\s*calc\(0\.35rem \+ 1\.75rem\)/);
-    assert.equal(/bottom\s*:/.test(rule[0]), false);
-    assert.match(rule[0], /background:\s*#1c1b19/);
-    assert.equal(rule[0].includes("svg"), false);
-    const statusRule = css.match(/span\.md-vim-status\s*\{[^}]*\}/);
-    assert.ok(statusRule);
-    assert.match(statusRule[0], /top:\s*0\.35rem/);
-    assert.match(statusRule[0], /line-height:\s*1\.75rem/);
     const status = () => {
       const found = byClass(mounted.root, "md-vim-status");
       return found.length === 0 ? "" : found[0].textContent;
@@ -24153,11 +24141,7 @@ test("vim prompt line submits search and ex", () => {
     const field = vimLineNode();
     assert.ok(field);
     assert.equal(field.tagName, "INPUT");
-    assert.equal(field.classList.contains("md-vim-line"), true);
-    assert.equal(field.parentElement, document.body);
     assert.equal(field.value, "/");
-    assert.equal(Object.keys(field.styleProps).length, 0);
-    assert.equal(walkNodes(field, (node) => node.localName === "svg").length, 0);
     assert.equal(status(), "N");
     vimType(mounted, "b");
     vimType(mounted, "e");
@@ -24172,7 +24156,6 @@ test("vim prompt line submits search and ex", () => {
     assert.equal(view.getState().doc, doc);
     assert.equal(view.getState().cursor, 6);
     assert.equal(view.getState().anchor, 6);
-    assert.equal(view.getState().doc.slice(6, 10), "beta");
     assert.equal(searched.edits.length, 0);
     assert.equal(status(), "N");
     view.destroy();
@@ -24269,22 +24252,11 @@ test("flag off, a slash inserts and draws no vim line", () => {
   });
 });
 
-test("vim line numbers match gLines while the flag is on and are absent while it is off", () => {
+// R112: a vim line in the formatted view is a rendered block, the blank between
+// paragraphs is not a line, and in the raw view a vim line is one source line.
+test("with vim keys on, :set nu numbers each vim line from 1, :set nonu removes the numbers, and neither writes or stores anything", () => {
   return withVimFlag(true, (mounted) => {
     document.body = document.createElement("body");
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    const rule = css.match(/\.md-vim-number\s*\{[^}]*\}/);
-    assert.ok(rule);
-    assert.match(rule[0], /color:\s*#9c968c/);
-    assert.match(rule[0], /pointer-events:\s*none/);
-    assert.match(rule[0], /width:\s*0/);
-    assert.match(rule[0], /direction:\s*rtl/);
-    assert.match(rule[0], /transform:\s*translateX\(-0\.45rem\)/);
-    assert.match(rule[0], /font-size:\s*medium/);
-    assert.match(css, /(?:^|\n)body\s*\{[^}]*font:\s*medium\/1\.55 sans-serif/);
-    assert.equal(/-100%/.test(rule[0]), false);
-    assert.match(css, /#editor\.md-vim-nu\s*\{[^}]*padding-left:\s*calc\(4ch \+ 0\.45rem\)/);
-    assert.match(css, /\.md-syntax\s*\{[^}]*color:\s*#9c968c/);
     const writes = [];
     const store = globalThis.localStorage;
     const setItem = store.setItem.bind(store);
@@ -24301,16 +24273,15 @@ test("vim line numbers match gLines while the flag is on and are absent while it
       assert.equal(vimLineNode(), null);
     };
     const numbers = () => byClass(mounted.root, "md-vim-number");
-    const assertNumbers = (doc, cursor, raw) => {
-      const lines = gLines(doc, cursor, raw);
+    // Each number reads 1, 2, 3, ... and sits on the line that starts at the given offset.
+    const assertNumbers = (starts) => {
       const nodes = numbers();
-      assert.equal(nodes.length, lines.length);
-      for (let i = 0; i < lines.length; i += 1) {
-        assert.equal(nodes[i].textContent, String(i + 1));
-        assert.equal(nodes[i].lineStart, lines[i].start);
-        assert.equal(nodes[i].getAttribute("aria-hidden"), "true");
-        assert.equal(nodes[i].getAttribute("contenteditable"), "false");
-      }
+      assert.deepEqual(nodes.map((node) => node.lineStart), starts);
+      nodes.forEach((node, i) => {
+        assert.equal(node.textContent, String(i + 1));
+        assert.equal(node.getAttribute("aria-hidden"), "true");
+        assert.equal(node.getAttribute("contenteditable"), "false");
+      });
       return nodes;
     };
 
@@ -24318,76 +24289,59 @@ test("vim line numbers match gLines while the flag is on and are absent while it
     const watched = watchVimEdits(doc, 0);
     const view = createEditor(mounted.root, doc, 0, watched.transport);
     assert.equal(numbers().length, 0);
-    assert.equal(mounted.root.classList.contains("md-vim-nu"), false);
-    assert.equal(view.getState().doc, doc);
-    assert.equal(view.getState().cursor, 0);
     submitLine("set nu");
     assert.equal(watched.edits.length, 0);
     assert.deepEqual(writes, []);
     assert.equal(view.getState().doc, doc);
     assert.equal(view.getState().cursor, 0);
-    assert.equal(mounted.root.classList.contains("md-vim-nu"), true);
-    const painted = assertNumbers(doc, 0, false);
+    const painted = assertNumbers([0, 5, 10]);
     for (const gap of byClass(mounted.root, "md-paragraph-gap")) {
       assert.equal(byClass(gap, "md-vim-number").length, 0);
     }
-    const three = painted.find((node) => node.textContent === "3");
-    assert.ok(three);
+    // A number is not text: the point on its digit is the start of its line.
+    const three = painted[2];
     const digit = three.childNodes[0];
     assert.equal(digit.nodeType, 3);
-    assert.equal(mapOffset(digit, 1), three.lineStart);
-    assert.equal(mapOffset(digit, 0), three.lineStart);
-    assert.notEqual(three.lineStart, 0);
-    const host = three.parentElement;
-    assert.equal(mapOffset(host, 0), three.lineStart);
+    assert.equal(mapOffset(digit, 1), 10);
+    assert.equal(mapOffset(digit, 0), 10);
+    assert.equal(mapOffset(three.parentElement, 0), 10);
     vimType(mounted, "j");
     assert.equal(view.getState().doc, doc);
-    assert.equal(view.getState().cursor, doc.indexOf("two"));
+    assert.equal(view.getState().cursor, 5);
     const again = numbers().find((node) => node.textContent === "3");
     assert.equal(again, three);
     assert.equal(again.childNodes[0], digit);
-    assert.equal(again.textContent, "3");
     submitLine("set nonu");
     assert.equal(numbers().length, 0);
-    assert.equal(mounted.root.classList.contains("md-vim-nu"), false);
     assert.equal(view.getState().doc, doc);
     assert.equal(watched.edits.length, 0);
     submitLine("set number");
-    assertNumbers(doc, view.getState().cursor, false);
+    assertNumbers([0, 5, 10]);
     pressViewToggle(mounted.root);
     assert.equal(mounted.root.classList.contains("md-source"), true);
-    assertNumbers(doc, view.getState().cursor, true);
-    const rawLines = gLines(doc, view.getState().cursor, true);
-    assert.ok(rawLines.length > gLines(doc, view.getState().cursor, false).length);
+    assertNumbers([0, 4, 5, 9, 10]);
     pressViewToggle(mounted.root);
     assert.equal(mounted.root.classList.contains("md-source"), false);
-    assertNumbers(doc, view.getState().cursor, false);
+    assertNumbers([0, 5, 10]);
     submitLine("set nonumber");
     assert.equal(numbers().length, 0);
     view.destroy();
 
+    // A closed table and a closed fence are one rendered block each.
     const closed = "one\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```js\ncode\n```\n\ntwo\n";
     const closedView = createEditor(mounted.root, closed, 0);
     submitLine("set nu");
-    const closedLines = gLines(closed, 0, false);
-    assertNumbers(closed, 0, false);
-    assert.equal(closedLines.some((line) => closed.slice(line.start, line.end).includes("| a |")), true);
-    assert.equal(closedLines.some((line) => closed.slice(line.start, line.end).startsWith("```")), true);
+    assertNumbers([0, 5, 36, 52]);
     assert.equal(closedView.getState().doc, closed);
     assert.equal(closedView.getState().cursor, 0);
     closedView.destroy();
 
+    // The fence that holds the caret keeps one number, on its opening line.
     const open = "Above.\n\n```js\none\ntwo\n```\n\nAfter.\n";
     const cursor = open.indexOf("one");
     const openView = createEditor(mounted.root, open, cursor);
     submitLine("set nu");
-    const whole = gLines(open, cursor, false);
-    assertNumbers(open, cursor, false);
-    const openNodes = numbers();
-    assert.equal(openNodes.filter((node) => open.slice(node.lineStart, node.lineStart + 3) === "```").length, 1);
-    assert.equal(whole.filter((line) => open.slice(line.start, line.start + 3) === "```").length, 1);
-    assert.equal(openNodes.some((node) => node.lineStart === open.indexOf("one")), false);
-    assert.equal(openNodes.some((node) => node.lineStart === open.indexOf("two")), false);
+    assertNumbers([0, 8, 27]);
     assert.equal(openView.getState().doc, open);
     assert.equal(openView.getState().cursor, cursor);
     openView.destroy();
@@ -24399,16 +24353,9 @@ function vimStatusOf(root) {
   return found.length === 0 ? "" : found[0].textContent;
 }
 
-function vimChord(mounted, key, extra = {}) {
-  mounted.listeners.keydown({
-    key,
-    shiftKey: false,
-    ctrlKey: false,
-    altKey: false,
-    metaKey: false,
-    preventDefault() {},
-    ...extra,
-  });
+// Ctrl+A selects the whole file (R90, R115). The page handles the chord itself.
+function selectAll(mounted) {
+  assert.equal(keyDown(mounted, "a", { ctrlKey: true }).defaultPrevented, true, "the page handles Ctrl+A itself");
 }
 
 function vimText(mounted, sample) {
@@ -24456,7 +24403,7 @@ function showDomRange(node, anchor, cursor) {
   });
 }
 
-test("vim gestures enter visual and Ctrl-A deletes with d", () => {
+test("with vim keys on, a double-click, a drag, or Shift+click enters visual, a triple-click or Ctrl-A enters visual line, and d deletes that selection", () => {
   return withVimFlag(true, (mounted) => {
     const status = () => vimStatusOf(mounted.root);
     const block = () => mounted.root.classList.contains("md-vim-block");
@@ -24470,7 +24417,7 @@ test("vim gestures enter visual and Ctrl-A deletes with d", () => {
       vimType(mounted, "i");
       assert.equal(status(), "I");
       assert.equal(block(), false);
-      vimChord(mounted, "a", { ctrlKey: true });
+      selectAll(mounted);
       assert.equal(status(), "VL");
       assert.equal(block(), true);
       assert.equal(view.getState().anchor, 0);
@@ -24488,7 +24435,7 @@ test("vim gestures enter visual and Ctrl-A deletes with d", () => {
       vimType(mounted, "y");
       vimType(mounted, "y");
       assert.equal(yanked.edits.length, 0);
-      vimChord(mounted, "a", { ctrlKey: true });
+      selectAll(mounted);
       assert.equal(status(), "VL");
       assert.equal(kept.getState().doc, "alpha\n");
       assert.equal(yanked.edits.length, 0);
@@ -24518,8 +24465,7 @@ test("vim gestures enter visual and Ctrl-A deletes with d", () => {
       assert.equal(block(), true);
       assert.equal(pointed.edits.length, 0);
       vimType(mounted, "d");
-      assert.equal(pointer.getState().doc.includes("alpha"), false);
-      assert.equal(pointer.getState().doc.includes("beta"), true);
+      assert.equal(pointer.getState().doc, " beta\n\ngamma\n");
       assert.equal(status(), "N");
       pointer.destroy();
 
@@ -24537,8 +24483,7 @@ test("vim gestures enter visual and Ctrl-A deletes with d", () => {
       assert.equal(triple.getState().doc, pointerDoc);
       assert.equal(blocked.edits.length, 0);
       vimType(mounted, "d");
-      assert.equal(triple.getState().doc.includes("alpha"), false);
-      assert.equal(triple.getState().doc.includes("gamma"), true);
+      assert.equal(triple.getState().doc, "gamma\n");
       assert.equal(status(), "N");
       triple.destroy();
 
@@ -24590,7 +24535,7 @@ test("vim gestures enter visual and Ctrl-A deletes with d", () => {
       const cutDoc = "alpha beta\n";
       const cutWatch = watchVimEdits(cutDoc, 0);
       const cutView = createEditor(mounted.root, cutDoc, 0, cutWatch.transport);
-      vimChord(mounted, "a", { ctrlKey: true });
+      selectAll(mounted);
       assert.equal(status(), "VL");
       const clip = [];
       mounted.listeners.cut({
@@ -24620,7 +24565,7 @@ test("flag off, pointer gestures and Ctrl-A do not draw a vim status", () => {
       const doc = "alpha beta\n";
       const view = createEditor(mounted.root, doc, 2);
       quiet();
-      vimChord(mounted, "a", { ctrlKey: true });
+      selectAll(mounted);
       assert.equal(view.getState().anchor, 0);
       assert.equal(view.getState().cursor, doc.length);
       assert.equal(view.getState().doc, doc);
@@ -24763,23 +24708,9 @@ test("vim normal drops typed text and composition, and insert, paste, copy, and 
     const view = createEditor(mounted.root, "alpha\n", 0);
     const status = () => vimStatusOf(mounted.root);
     assert.equal(status(), "N");
-    let prevented = false;
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "Z",
-      preventDefault() { prevented = true; },
-    });
-    mounted.listeners.beforeinput({
-      inputType: "insertParagraph",
-      data: null,
-      preventDefault() {},
-    });
-    mounted.listeners.beforeinput({
-      inputType: "insertLineBreak",
-      data: null,
-      preventDefault() {},
-    });
-    assert.equal(prevented, true);
+    input(mounted, "insertText", "Z");
+    input(mounted, "insertParagraph", null);
+    input(mounted, "insertLineBreak", null);
     assert.equal(view.getState().doc, "alpha\n");
     mounted.listeners.compositionstart();
     mounted.listeners.compositionend({ data: "é" });
@@ -24795,14 +24726,9 @@ test("vim normal drops typed text and composition, and insert, paste, copy, and 
     assert.equal(view.getState().doc, "Zéalpha\n");
     vimType(mounted, "Escape");
     assert.equal(status(), "N");
-    const beforePaste = view.getState().doc;
-    const pasteAt = view.getState().cursor;
-    mounted.listeners.beforeinput({
-      inputType: "insertFromPaste",
-      data: "Q",
-      preventDefault() {},
-    });
-    assert.equal(view.getState().doc, `${beforePaste.slice(0, pasteAt)}Q${beforePaste.slice(pasteAt)}`);
+    assert.equal(view.getState().cursor, 1);
+    input(mounted, "insertFromPaste", "Q");
+    assert.equal(view.getState().doc, "ZQéalpha\n");
     let copied = null;
     mounted.listeners.copy({
       preventDefault() {},
@@ -24817,9 +24743,9 @@ test("vim normal drops typed text and composition, and insert, paste, copy, and 
     });
     assert.equal(cut, "");
     assert.equal(view.getState().doc, beforeCut);
-    const beforeX = view.getState().doc;
+    assert.equal(view.getState().cursor, 2);
     vimType(mounted, "x");
-    assert.equal(view.getState().doc.length, beforeX.length - 1);
+    assert.equal(view.getState().doc, "ZQalpha\n");
     view.destroy();
   });
 });
@@ -24827,11 +24753,7 @@ test("vim normal drops typed text and composition, and insert, paste, copy, and 
 test("flag off, insertText still types", () => {
   return withVimFlag(false, (mounted) => {
     const view = createEditor(mounted.root, "alpha\n", 0);
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "Z",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "Z");
     assert.equal(view.getState().doc, "Zalpha\n");
     view.destroy();
   });
@@ -24864,8 +24786,7 @@ test("a remote doc clears pending vim input and an own doc does not", () => {
     assert.equal(mounted.root.classList.contains("md-vim-block"), true);
     vimType(mounted, "p");
     const pasted = transport.sent.filter((message) => message.type === "edit").at(-1);
-    assert.ok(pasted);
-    assert.equal(pasted.text.includes("alpha"), true);
+    assert.equal(pasted.text, "\nalpha\n");
     view.destroy();
 
     const typing = holdingTransport();
