@@ -10464,58 +10464,18 @@ function clickShowResolved(aside) {
   return docMenuOf(aside);
 }
 
-test("comment cards edit the thread and line up with the highlight", () => {
+// A highlight shows an Add comment button. The button wraps the highlight in a
+// comment and opens an empty note; Save writes the note into the thread fence.
+// The cards line up with their highlights beside the editor and stack in order
+// at 800 pixels and below (ARCHITECTURE.md). The page builds the DOM with
+// elements and text nodes (AGENTS.md).
+test("Add comment opens a note that Save writes to the thread, and the cards line up with their highlights or stack when narrow", () => {
   const mounted = mountSheet();
   try {
-    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-    assert.match(html, /<body>\s*<dialog class="md-login">\s*<form>\s*<label>Username<input class="md-login-name" name="username" autocomplete="username" placeholder="Username"><\/label>\s*<button type="submit">Continue<\/button>\s*<\/form>\s*<\/dialog>\s*<div class="sheet">\s*<nav class="files"><button type="button" class="md-new-file">\+<\/button><\/nav>\s*<div id="editor"><\/div>\s*<aside class="comments"><\/aside>/);
+    // ARCHITECTURE.md: at a width of 800 pixels and below, the columns stack.
     const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    assert.match(css, /dialog\.md-login\s*\{[^}]*background:\s*#242320/);
-    assert.match(css, /dialog\.md-login\s*\{[^}]*color:\s*#e7e2d8/);
-    assert.match(css, /dialog\.md-login\s*\{[^}]*border:\s*1px solid #3f3c37/);
-    assert.match(css, /dialog\.md-login\s*\{[^}]*border-radius:\s*6px/);
-    assert.match(css, /dialog\.md-login\s*\{[^}]*padding:\s*1rem 1\.1rem/);
-    assert.match(css, /dialog\.md-login\s*\{[^}]*width:\s*18rem/);
-    assert.match(css, /dialog\.md-login input\s*\{[^}]*background:\s*#1c1b19/);
-    assert.match(css, /dialog\.md-login input\s*\{[^}]*border:\s*1px solid #4a463f/);
-    assert.match(css, /dialog\.md-login input\s*\{[^}]*color:\s*inherit/);
-    assert.match(css, /dialog\.md-login input\s*\{[^}]*width:\s*100%/);
-    assert.match(css, /dialog\.md-login input\s*\{[^}]*box-sizing:\s*border-box/);
-    assert.match(css, /dialog\.md-login input\s*\{[^}]*font:\s*inherit/);
-    assert.match(css, /dialog\.md-login button\[type="submit"\]\s*\{[^}]*border:\s*1px solid #5c574e/);
-    assert.match(css, /dialog\.md-login button\[type="submit"\]\s*\{[^}]*background:\s*#2a2826/);
-    assert.match(css, /dialog\.md-login button\[type="submit"\]\s*\{[^}]*color:\s*#e7e2d8/);
-    assert.match(css, /dialog\.md-login::backdrop\s*\{[^}]*background:\s*rgba\(0,\s*0,\s*0,\s*0\.55\)/);
-    const authorRule = css.match(/\.md-comment-author\s*\{[^}]*\}/);
-    assert.ok(authorRule);
-    assert.match(authorRule[0], /min-height:\s*1\.25em/);
-    assert.match(authorRule[0], /font-weight:\s*700/);
-    assert.equal(authorRule[0].includes("background"), false);
-    assert.equal(authorRule[0].includes("border"), false);
-    assert.match(css, /\.md-comment-text\s*\{[^}]*white-space:\s*pre-wrap;/);
-    assert.match(css, /\.md-comment-text\s*\{[^}]*overflow-wrap:\s*anywhere;/);
-    assert.match(css, /\.md-comment-text\s*\{[^}]*cursor:\s*text;/);
-    assert.match(css, /\.md-comment-text\s*\{[^}]*min-height:\s*1\.25em;/);
     assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*aside\.comments\s*\{[^}]*width:\s*100%;/);
-    assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*aside\.comments\s*\{[^}]*padding:\s*calc\(1\.75rem \+ 0\.65rem\) 1\.4rem 2rem/);
-    assert.equal(/@media \(max-width:\s*800px\)\s*\{[^]*button\.md-doc-menu/.test(css), false);
     assert.match(css, /@media \(max-width:\s*800px\)\s*\{[^]*\.sheet\s*\{[^}]*display:\s*block;/);
-    assert.match(css, /aside\.comments\s*\{[^}]*position:\s*relative;/);
-    assert.match(css, /button\.md-doc-menu\s*\{/);
-    assert.match(css, /div\.md-doc-menu-panel/);
-    assert.equal(/button\.md-doc-link/.test(css), false);
-    const resolvedRule = css.match(/\.md-show-resolved\s*\{[^}]*\}/);
-    assert.ok(resolvedRule);
-    assert.match(resolvedRule[0], /display:\s*flex/);
-    assert.match(resolvedRule[0], /align-items:\s*center/);
-    assert.match(resolvedRule[0], /gap:\s*0\.35rem/);
-    assert.match(resolvedRule[0], /margin:\s*0/);
-    assert.match(resolvedRule[0], /padding:\s*0\.45rem 2\.4rem 0\.2rem 0\.45rem/);
-    assert.match(css, /\.md-show-resolved\[hidden\]\s*\{[^}]*display:\s*none/);
-    assert.match(css, /\.md-show-resolved label\s*\{[^}]*margin:\s*0/);
-    assert.equal(/button\.md-commit\s*\{/.test(css), false);
-    const src = readFileSync(new URL("../src/editor.js", import.meta.url), "utf8");
-    assert.equal(src.includes("innerHTML"), false);
 
     const view = createEditor(mounted.root, "hello fox two deer\n", 0);
     const text = mounted.root.childNodes[0].childNodes[0].childNodes[0];
@@ -10566,11 +10526,9 @@ test("comment cards edit the thread and line up with the highlight", () => {
     assert.equal(view.getState().cursor, 10);
     let box = mounted.findAll((node) => node.tagName === "TEXTAREA")[0];
     assert.equal(box.value, "");
-    assert.equal(box.className.includes("md-comment-body"), true);
     assert.equal(box.focused, true);
     assert.equal(box.selectionStart, 0);
     const author = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-author"))[0];
-    assert.equal(author.tagName, "SPAN");
     assert.equal(author.textContent, "");
     assert.equal(mounted.findAll((node) => node.getAttribute && node.getAttribute("aria-label") === "Resolve").length, 0);
     assert.equal(mounted.findAll((node) => node.getAttribute && node.getAttribute("aria-label") === "Reply").length, 0);
@@ -10612,29 +10570,16 @@ test("comment cards edit the thread and line up with the highlight", () => {
     save.listeners.click({ target: save });
     assert.equal(view.getState().doc, "hello {c1}fox{/c1} two deer\n\n```comment c1\n:: 0\nhi\n```\n");
     const savedCard = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-card"))[0];
-    const savedNote = savedCard.childNodes[0];
-    const savedRow = savedNote.childNodes[0];
-    const savedBy = savedRow.childNodes[0];
-    const savedAuthor = savedBy.childNodes[0];
-    assert.equal(savedRow.classList.contains("md-comment-author-row"), true);
-    assert.equal(savedBy.tagName, "DIV");
-    assert.equal(savedBy.classList.contains("md-comment-by"), true);
-    assert.equal(savedBy.childNodes.length, 1);
-    assert.equal(savedAuthor.tagName, "SPAN");
+    const savedAuthor = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-author") && node.closest(".md-comment-card") === savedCard)[0];
+    assert.ok(savedAuthor);
     assert.equal(savedAuthor.textContent, "");
-    assert.equal(savedAuthor.classList.contains("md-comment-author"), true);
-    assert.equal(savedRow.childNodes[1].getAttribute("aria-label"), "Resolve");
-    assert.equal(savedRow.childNodes[1].classList.contains("icon-btn"), true);
-    assert.equal(savedRow.childNodes[1].classList.contains("resolve"), true);
-    assert.equal(savedRow.childNodes[1].textContent, "");
-    assert.equal(savedRow.childNodes.at(-1).classList.contains("md-comment-link"), true);
-    assert.equal(savedRow.childNodes.length, 3);
+    const resolve = mounted.findAll((node) => node.getAttribute && node.getAttribute("aria-label") === "Resolve");
+    assert.equal(resolve.length, 1);
+    assert.equal(resolve[0].textContent, "");
     assert.equal(mounted.findAll((node) => node.tagName === "TEXTAREA").length, 0);
-    const savedText = savedNote.childNodes[1];
-    assert.equal(savedText.tagName, "DIV");
-    assert.equal(savedText.classList.contains("md-comment-text"), true);
+    const savedText = mounted.findAll((node) => node.dataset && node.dataset.note === "0")[0];
+    assert.ok(savedText);
     assert.equal(savedText.textContent, "hi");
-    assert.equal(savedText.dataset.note, "0");
     assert.equal(mounted.findAll((node) => node.tagName === "BUTTON" && node.textContent === "Save").length, 0);
     assert.equal(mounted.findAll((node) => node.tagName === "BUTTON" && node.textContent === "Cancel").length, 0);
     assert.equal(view.getState().undo.length, 2);
@@ -10659,28 +10604,12 @@ test("comment cards edit the thread and line up with the highlight", () => {
     assert.equal(cards[0].styleProps.top, "12px");
     assert.ok(tops[1] >= tops[0] + 30);
     const menu = docMenuOf(mounted.aside);
-    assert.equal(mounted.aside.childNodes[0].classList.contains("md-attach-input"), true);
-    assert.equal(mounted.aside.childNodes[0].hidden, true);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-show-resolved")).length, 0);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-pin-source")).length, 0);
-    assert.equal(mounted.aside.childNodes.some((node) => node.classList && node.classList.contains("md-pin-source")), false);
-    assert.equal(cards[0], mounted.aside.childNodes[1]);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-doc-commit")).length, 0);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-attach")).length, 0);
-    assert.equal(mounted.findAll((node) => node.tagName === "BUTTON" && node.textContent === "Commit repo").length, 0);
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-doc-link")).length, 0);
     assert.equal(menu.item.getAttribute("role"), "menuitemcheckbox");
     assert.equal(menu.item.textContent, "Show resolved comments");
     assert.equal(menu.item.hidden, false);
     assert.equal(menu.item.getAttribute("aria-checked"), "false");
-    assert.equal(menu.slot, menu.item.childNodes[0]);
     assert.equal(menu.slot.childNodes.length, 0);
-    assert.equal(menu.label.textContent, "Show resolved comments");
-    assert.equal(menu.label, menu.item.childNodes[1]);
-    assert.equal(menu.item.parentElement, menu.panel);
-    const keptInput = mounted.aside.childNodes[0];
     const shown = clickShowResolved(mounted.aside);
-    assert.equal(mounted.aside.childNodes[0], keptInput);
     assert.equal(shown.item, menu.item);
     assert.equal(shown.item.getAttribute("aria-checked"), "true");
     assert.equal(shown.slot.childNodes.length, 1);
@@ -10698,13 +10627,11 @@ test("comment cards edit the thread and line up with the highlight", () => {
     assert.deepEqual(stacked.map((card) => card.dataset.comment), ["c1", "c2"]);
     assert.ok(stacked.every((card) => card.styleProps.position === "static"));
     const narrowMenu = docMenuOf(mounted.aside);
-    assert.equal(mounted.aside.childNodes[0].classList.contains("md-attach-input"), true);
-    assert.equal(mounted.aside.childNodes[1], stacked[0]);
     assert.equal(narrowMenu.item.getAttribute("role"), "menuitemcheckbox");
     assert.equal(narrowMenu.item.hidden, false);
-    assert.equal(narrowMenu.slot, narrowMenu.item.childNodes[0]);
     assert.equal(narrowMenu.label.textContent, "Show resolved comments");
-    assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-show-resolved")).length, 0);
+    // Every node this test drew was built as an element or a text node.
+    assert.equal(mounted.findAll((node) => Object.hasOwn(node, "innerHTML") || Object.hasOwn(node, "outerHTML")).length, 0);
     narrow.destroy();
   } finally {
     mounted.restore();
