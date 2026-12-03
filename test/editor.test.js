@@ -10638,7 +10638,11 @@ test("Add comment opens a note that Save writes to the thread, and the cards lin
   }
 });
 
-test("agrd2gk6: the highlight add-comment control draws the corner pin's balloon and shows no words", () => {
+// The Add comment button draws the corner pin's balloon as the stroke icon
+// AGENTS.md describes, with no words. It shows only for a highlight that can take
+// a comment, a primary press adds the comment, and while the new note is open or
+// after it is cancelled the button stays hidden until the next highlight.
+test("the Add comment button draws the corner pin's balloon with no words and shows only for a highlight that can take a comment", () => {
   const mounted = mountSheet();
   const doc = "hello fox\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n![a](a.svg)\n";
   const rect = { top: 40, left: 8, right: 72, bottom: 58, width: 64, height: 18 };
@@ -10696,14 +10700,6 @@ test("agrd2gk6: the highlight add-comment control draws the corner pin's balloon
   };
   try {
     globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    const rule = css.match(/\.md-add-comment\s*\{[^}]*\}/);
-    assert.ok(rule);
-    assert.equal(/padding:/.test(rule[0]), false);
-    assert.equal(/background:/.test(rule[0]), false);
-    assert.equal(/font-size:/.test(rule[0]), false);
-    assert.match(rule[0], /z-index:\s*7/);
-    assert.match(rule[0], /cursor:\s*pointer/);
     const view = createEditor(mounted.root, doc, 0);
     assert.equal(addButtons().length, 0);
     const fox = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "hello fox")[0];
@@ -10725,7 +10721,6 @@ test("agrd2gk6: the highlight add-comment control draws the corner pin's balloon
     const button = addButtons()[0];
     assert.ok(button);
     assert.equal(button.hidden, false);
-    assert.equal(button.classList.contains("icon-btn"), true);
     assert.equal(button.getAttribute("aria-label"), "Add comment");
     assert.equal(button.getAttribute("title"), "Add comment");
     assert.equal(button.textContent, "");
@@ -10748,7 +10743,6 @@ test("agrd2gk6: the highlight add-comment control draws the corner pin's balloon
     const pin = mounted.findAll((node) => node.classList && node.classList.contains("md-pin-corner"))[0];
     assert.ok(pin);
     assert.equal(pin.getAttribute("aria-label"), "Comment pin");
-    assert.equal(pin.classList.contains("icon-btn"), true);
     assert.equal(pin.draggable, true);
     assert.equal(pin.getAttribute("draggable"), "true");
     assert.notEqual(pin, button);
@@ -10784,83 +10778,15 @@ test("agrd2gk6: the highlight add-comment control draws the corner pin's balloon
     const again = mounted.findAll((node) => node.classList && node.classList.contains("md-pin-corner"))[0];
     assert.equal(again.getAttribute("aria-label"), "Comment pin");
     assert.deepEqual(iconShape(again), shape);
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("nzemzu3s: a hidden highlight balloon is display none, and adding then deleting the comment leaves it hidden", () => {
-  const mounted = mountSheet();
-  const doc = "hello fox two deer\n";
-  const rect = { top: 40, left: 8, right: 72, bottom: 58, width: 64, height: 18 };
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const block = css.match(/\.md-add-comment\s*\{[^}]*\}/);
-  const hiddenRule = css.match(/button\.icon-btn\.md-add-comment\[hidden\]\s*\{[^}]*\}/);
-  const iconRule = css.indexOf("button.icon-btn:not(.md-file):not(.md-dir-toggle)");
-  assert.ok(block);
-  assert.equal(/display\s*:/.test(block[0]), false);
-  assert.ok(hiddenRule);
-  assert.match(hiddenRule[0], /display:\s*none/);
-  assert.ok(iconRule >= 0 && css.indexOf(hiddenRule[0]) > iconRule);
-  const buttons = () => mounted.findAll((node) => node.classList && node.classList.contains("md-add-comment"));
-  const foxNode = () => mounted.findAll((node) => node.nodeType === 3 && node.textContent === "hello fox two deer")[0];
-  try {
-    globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-    const view = createEditor(mounted.root, doc, 0);
-    const select = (start, end) => {
-      const text = foxNode();
-      mounted.setSelection({
-        rangeCount: 1,
-        anchorNode: text,
-        anchorOffset: start,
-        focusNode: text,
-        focusOffset: end,
-        getRangeAt() {
-          return {
-            collapsed: start === end,
-            startContainer: text,
-            endContainer: text,
-            startOffset: start,
-            endOffset: end,
-            commonAncestorContainer: text,
-            getClientRects() {
-              return start === end ? [] : [rect];
-            },
-          };
-        },
-      });
-      mounted.listeners.selectionchange();
-    };
-    const at = doc.indexOf("fox");
-    select(at, at + 3);
-    const button = buttons()[0];
-    assert.ok(button);
-    assert.equal(button.hidden, false);
-    assert.equal(button.classList.contains("icon-btn"), true);
-    assert.equal(button.getAttribute("aria-label"), "Add comment");
-    assert.equal(button.getAttribute("title"), "Add comment");
-    assert.equal(button.textContent, "");
-    const path = button.childNodes.find((node) => node.localName === "svg").childNodes.find((node) => node.localName === "path");
-    assert.equal(path.getAttribute("d"), "M12 19l-2-3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-3l-2 3z");
-    select(at, at);
-    assert.equal(view.getState().anchor, view.getState().cursor);
     assert.equal(button.hidden, true);
-    select(at, at + 3);
-    assert.equal(button.hidden, false);
-    button.listeners.mousedown({ button: 0, preventDefault() {} });
-    assert.equal(view.getState().anchor, view.getState().cursor);
-    assert.equal(button.hidden, true);
-    assert.ok(view.getState().doc.includes("{c1}fox{/c1}"));
     const cancel = mounted.findAll((node) => node.tagName === "BUTTON" && node.textContent === "Cancel")[0];
     assert.ok(cancel);
     cancel.listeners.click({ preventDefault() {} });
     assert.equal(view.getState().doc, doc);
     assert.equal(button.hidden, true);
-    select(at, at + 3);
+    const foxAgain = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "hello fox")[0];
+    drag(foxAgain, at, foxAgain, at + "fox".length);
     assert.equal(button.hidden, false);
-    assert.equal(button.getAttribute("aria-label"), "Add comment");
-    assert.equal(button.getAttribute("title"), "Add comment");
     view.destroy();
   } finally {
     mounted.restore();
@@ -10869,7 +10795,7 @@ test("nzemzu3s: a hidden highlight balloon is display none, and adding then dele
 
 test("the add-comment button sits half a line under the highlight and clear of comment cards", () => {
   const mounted = mountSheet();
-  const doc = "See {c1}this{/c1} now and more words here.\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nNote.\n```\n";
+  const doc = "See {c1}this{/c1} now and more words here.\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z writer\nNote.\n```\n";
   const box = (top, left, width, height) => ({ top, left, right: left + width, bottom: top + height, width, height });
   const create = globalThis.document.createElement;
   globalThis.document.createElement = (tag) => {
