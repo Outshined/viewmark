@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { start } from "../server.js";
 
-// Ticket hnbdeuu8: a diff must not merge or split comment notes. A hunk that removes the `:: N`
+// A diff must not merge or split comment notes. A hunk that removes the `:: N`
 // line between two notes, or adds one inside a thread, is 409 and writes nothing. A hunk that
 // changes only a note's text is accepted.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -65,15 +65,15 @@ async function refused(diff) {
   });
 }
 
-test("a diff that removes the line between two comment notes is 409 and writes nothing (ticket hnbdeuu8)", async () => {
+test("a diff that removes the line between two comment notes is 409 and writes nothing", async () => {
   await refused("@@ -4,2 +4,1 @@\n This note is the start of the thread.\n-:: 1\n");
 });
 
-test("a diff that adds a note line inside a comment thread is 409 and writes nothing (ticket hnbdeuu8)", async () => {
+test("a diff that adds a note line inside a comment thread is 409 and writes nothing", async () => {
   await refused("@@ -4,1 +4,2 @@\n This note is the start of the thread.\n+:: 2\n");
 });
 
-test("a diff that changes only a comment note's text is accepted (ticket hnbdeuu8)", async () => {
+test("a diff that changes only a comment note's text is accepted", async () => {
   await withThread(async (port) => {
     const edited = await run(port, ["--repo", "docs", "edit", "t.md"], "@@ -7,1 +7,1 @@\n-A reply keeps its own author line.\n+A reply keeps its author line.\n");
     assert.equal(edited.code, 0, edited.stderr);
@@ -82,7 +82,7 @@ test("a diff that changes only a comment note's text is accepted (ticket hnbdeuu
   });
 });
 
-test("a diff that adds a bare :: line inside a comment thread is 409 and writes nothing (ticket hnbdeuu8)", async () => {
+test("a diff that adds a bare :: line inside a comment thread is 409 and writes nothing", async () => {
   await refused("@@ -4,1 +4,2 @@\n This note is the start of the thread.\n+::\n");
 });
 
@@ -113,8 +113,9 @@ async function watcher(port) {
 
 // Case 72 of qa/lock-spans-test-plan.md: the refused hunk takes no lock. A session watching the
 // file is never told the CLI's user holds any of it, and gets no doc. A hunk that changes only a
-// note's text reaches that same watcher, which shows it is listening.
-test("a diff that merges or splits comment notes takes no lock (ticket hnbdeuu8, case 72)", async () => {
+// note's text reaches that same watcher after the refused ones, so everything the watcher saw
+// before that doc is all the refused hunks sent it.
+test("lock spans 72: a diff that merges or splits comment notes takes no lock and sends no doc", async () => {
   await withThread(async (port) => {
     const watch = await watcher(port);
     try {
@@ -122,13 +123,14 @@ test("a diff that merges or splits comment notes takes no lock (ticket hnbdeuu8,
         const edited = await run(port, ["--repo", "docs", "edit", "t.md"], diff);
         assert.equal(edited.code, 409 % 256, `edit exited ${edited.code}: ${edited.stderr.trim()}`);
       }
-      await new Promise((resolve) => setTimeout(resolve, 300));
-      const held = watch.seen.filter((msg) => msg.type === "locks" && (msg.lines || []).some((line) => line.username === "qa"));
-      assert.deepEqual(held, [], "the watcher was told the CLI's user holds part of the thread");
-      assert.equal(watch.seen.some((msg) => msg.type === "doc"), false, "the watcher got a doc for a refused hunk");
       const accepted = await run(port, ["--repo", "docs", "edit", "t.md"], "@@ -7,1 +7,1 @@\n-A reply keeps its own author line.\n+A reply keeps its author line.\n");
       assert.equal(accepted.code, 0, accepted.stderr);
       await watch.until((msg) => msg.type === "doc" && msg.path === "t.md", "the accepted edit");
+      const before = watch.seen.slice(0, watch.seen.findIndex((msg) => msg.type === "doc"));
+      const held = before.filter((msg) => msg.type === "locks" && (msg.lines || []).some((line) => line.username === "qa"));
+      assert.deepEqual(held, [], "the watcher was told the CLI's user holds part of the thread");
+      const doc = watch.seen.find((msg) => msg.type === "doc");
+      assert.equal(doc.text, THREAD.replace("its own author", "its author"), "the watcher got a doc for a refused hunk");
     } finally {
       watch.close();
     }
