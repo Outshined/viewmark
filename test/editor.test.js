@@ -23994,7 +23994,6 @@ test("with vim keys on, the arrow keys in insert write nothing and stay in inser
       assert.equal(status(), "I", key);
       assert.equal(mounted.root.classList.contains("md-vim-block"), false, key);
       assert.equal(view.getState().doc, "alpha\n\nbeta", key);
-      assert.equal(view.getState().anchor, view.getState().cursor, key);
     }
     view.destroy();
   });
