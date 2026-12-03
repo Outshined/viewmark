@@ -2167,8 +2167,9 @@ test("visual selection includes the glyph under the caret (ticket 7ntztqb4)", ()
   assert.equal(again.doc[visualBlockOffset(again.doc, again.anchor, again.cursor, again.vim.mode)], "n");
 });
 
-test("VX.1", () => {
-  const keys = ["Q", "K", "q", "@", "m", "'", "`", "(", ")", "R", "&", { key: "e", ctrl: true }, { key: "o", ctrl: true }, { key: "q", ctrl: true }, { key: "k", ctrl: true }, { key: "Insert" }];
+// The vim keys list every command. A key that is not listed changes nothing.
+test("VX.1: a key that is not a listed command changes nothing in normal or visual", () => {
+  const keys = ["Q", "K", "(", ")", "R", "&", { key: "e", ctrl: true }, { key: "o", ctrl: true }, { key: "q", ctrl: true }, { key: "k", ctrl: true }, { key: "Insert" }];
   for (const key of keys) {
     const normal = run("‸alpha\n", [key]);
     assert.equal(normal.steps[0].match, "none", JSON.stringify(key));
@@ -2184,11 +2185,46 @@ test("VX.1", () => {
   }
 });
 
-test("VX.2", () => {
-  const out = run("‸alpha\n", ["q", "x"]);
-  assert.equal(out.steps[0].match, "none");
-  assert.equal(out.steps[1].effect.type, "forward-delete");
-  assert.equal(out.show, "‸lpha\n");
+// "There are no macros and no marks." In stock vim q, @, and m read a
+// register or mark name, and ' and ` read a mark name. Each whole command
+// does nothing here, and the name is not a command of its own.
+test("VX.2: qa, @a, ma, 'a, and `a do nothing, and the key after the name runs alone", () => {
+  for (const lead of ["q", "@", "m", "'", "`"]) {
+    const normal = run("‸alpha\n", [lead, "x"]);
+    assert.equal(normal.steps[0].match, "partial", lead);
+    assert.equal(normal.steps[1].match, "none", lead);
+    assert.equal(normal.steps[1].consumed, true, lead);
+    assert.equal(normal.steps[1].effect, null, lead);
+    assert.equal(normal.show, "‸alpha\n", lead);
+    assert.equal(normal.vim.mode, "normal", lead);
+    assert.equal(normal.vim.input.keyBuffer, "", lead);
+    const visual = run("«alpha‸ beta\n", [lead, "d"], { mode: "visual" });
+    assert.equal(visual.steps[1].match, "none", lead);
+    assert.equal(visual.vim.mode, "visual", lead);
+    assert.equal(visual.show, "«alpha‸ beta\n", lead);
+    const after = run("‸alpha\n", [lead, "a", "x"]);
+    assert.equal(after.show, "‸lpha\n", lead);
+    const escaped = run("‸alpha\n", [lead, "Escape", "x"]);
+    assert.equal(escaped.show, "‸lpha\n", lead);
+  }
+});
+
+// Stock vim reads a name after q, @, and m only with no operator waiting.
+// ' and ` are motions, so after d they still read the mark name.
+test("after an operator, q, @, and m cancel it, and ' and ` take the mark name", () => {
+  for (const lead of ["q", "@", "m"]) {
+    const out = run("‸alpha\n", ["d", lead, "x"]);
+    assert.equal(out.steps[1].match, "none", lead);
+    assert.equal(out.vim.input.operator, null, lead);
+    assert.equal(out.show, "‸lpha\n", lead);
+  }
+  for (const lead of ["'", "`"]) {
+    const out = run("‸alpha beta\n", ["d", lead, "a", "w"]);
+    assert.equal(out.steps[1].match, "partial", lead);
+    assert.equal(out.steps[2].effect, null, lead);
+    assert.equal(out.doc, "alpha beta\n", lead);
+    assert.equal(out.show, "alpha ‸beta\n", lead);
+  }
 });
 
 test("VX.3", () => {

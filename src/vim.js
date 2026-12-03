@@ -3149,6 +3149,7 @@ function commandFromKey(key) {
   if (k === "g" || k === "z" || k === "f" || k === "F" || k === "t" || k === "T" || k === '"' || k === "]" || k === "[") {
     return { kind: "prefix", id: k };
   }
+  if (MACRO_MARK_KEYS.has(k)) return { kind: "prefix", id: k };
   return { kind: "none" };
 }
 
@@ -3167,6 +3168,15 @@ function finishQuote(vim, doc, anchor, cursor, key) {
     next.input = emptyInput();
     return pack("full", true, next, null);
   }
+  return pack("none", true, clearInput(vim), null);
+}
+
+// There are no macros and no marks. q, @, m, ', and ` still take the register
+// or mark name that follows, so that key is not a command of its own.
+const MACRO_MARK_KEYS = new Set(["q", "@", "m", "'", "`"]);
+
+function finishMacroMark(vim, doc, anchor, cursor, key) {
+  if (isEscape(key)) return doEscape(vim, doc, anchor, cursor);
   return pack("none", true, clearInput(vim), null);
 }
 
@@ -3612,6 +3622,9 @@ function refuseCross(prior, doc, cursor, raw, result) {
 
 function startPrefix(vim, key) {
   if (key === '"' && vim.input.operator) return pack("none", true, clearInput(vim), null);
+  // Stock vim reads a register or a mark after q, @, and m only when no
+  // operator waits. ' and ` are motions, so they read their mark either way.
+  if ((key === "q" || key === "@" || key === "m") && vim.input.operator) return pack("none", true, clearInput(vim), null);
   if (key === "i" || key === "a") {
     if (vim.input.operator || vim.mode === "visual" || vim.mode === "visual-line") {
       const next = { ...vim, input: { ...vim.input, keyBuffer: key } };
@@ -3650,6 +3663,7 @@ function vimKeyRun(input) {
   }
   if (vim.input.keyBuffer === "r") return finishReplace(vim, doc, anchor, cursor, raw, key);
   if (vim.input.keyBuffer === '"') return finishQuote(vim, doc, anchor, cursor, key);
+  if (MACRO_MARK_KEYS.has(vim.input.keyBuffer)) return finishMacroMark(vim, doc, anchor, cursor, key);
   if (vim.input.keyBuffer === "g") return finishG(vim, doc, anchor, cursor, raw, layout, key);
   if (vim.input.keyBuffer === "z") return finishZ(vim, doc, anchor, cursor, raw, layout, key);
   if (vim.input.keyBuffer === "]" || vim.input.keyBuffer === "[") return finishBracket(vim, doc, anchor, cursor, raw, key);
