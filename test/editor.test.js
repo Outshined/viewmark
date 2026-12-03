@@ -20033,12 +20033,12 @@ test("createSocketTransport sends session on every hello when the option is set"
   transport.close();
 });
 
-test("startPage keeps one viewmark.session and mints 32 letters without randomUUID", () => {
+test("the page mints one 32-letter session token without randomUUID, keeps it, and sends it in each hello", () => {
   const mounted = mountEditor();
   document.getElementById = (id) => (id === "editor" ? mounted.root : null);
   document.body = document.createElement("body");
   const storage = {
-    data: { "viewmark.username": "Ada", "viewmark.session": "not a token" },
+    data: { "viewmark.username": "writer", "viewmark.session": "not a token" },
     getItem(key) {
       return Object.prototype.hasOwnProperty.call(this.data, key) ? this.data[key] : null;
     },
@@ -20082,7 +20082,7 @@ test("startPage keeps one viewmark.session and mints 32 letters without randomUU
     const token = storage.data["viewmark.session"];
     assert.match(token, /^[A-Za-z0-9]{32}$/);
     sockets[0].emit("open");
-    assert.deepEqual(JSON.parse(sockets[0].sent[0]), { type: "hello", username: "Ada", session: token });
+    assert.deepEqual(JSON.parse(sockets[0].sent[0]), { type: "hello", username: "writer", session: token });
     page.close();
     const again = startPage({
       document: globalThis.document,
@@ -20092,7 +20092,7 @@ test("startPage keeps one viewmark.session and mints 32 letters without randomUU
     });
     sockets[1].emit("open");
     assert.equal(storage.data["viewmark.session"], token);
-    assert.deepEqual(JSON.parse(sockets[1].sent[0]), { type: "hello", username: "Ada", session: token });
+    assert.deepEqual(JSON.parse(sockets[1].sent[0]), { type: "hello", username: "writer", session: token });
     again.close();
   } finally {
     if (previousUUID === undefined) delete cryptoObj.randomUUID;
@@ -20106,7 +20106,7 @@ test("a same-text file keeps the caret a same-span click did not lock", () => {
   document.getElementById = (id) => (id === "editor" ? mounted.root : null);
   document.body = document.createElement("body");
   const storage = {
-    data: { "viewmark.username": "Ada" },
+    data: { "viewmark.username": "writer" },
     getItem(key) {
       return Object.prototype.hasOwnProperty.call(this.data, key) ? this.data[key] : null;
     },
@@ -20158,7 +20158,7 @@ test("a same-text file keeps the caret a same-span click did not lock", () => {
     const locks = sockets[0].sent.map((frame) => JSON.parse(frame)).filter((message) => message.type === "lock");
     assert.equal(locks.at(-1).cursor, at);
     assert.equal(locks.at(-1).anchor, at);
-    mounted.listeners.beforeinput({ inputType: "insertText", data: "x", preventDefault() {} });
+    input(mounted, "insertText", "x");
     const edit = JSON.parse(sockets[0].sent.at(-1));
     assert.equal(edit.type, "edit");
     assert.equal(edit.cursor, at);
@@ -20271,11 +20271,7 @@ test("reconnect keeps the open document and sends no edit", () => {
     assert.equal(mounted.root.textContent, "ab");
     assert.equal(view.getState().doc, "ab");
     const before = transport.sent.length;
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "Q",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "Q");
     assert.equal(transport.sent.length, before);
     assert.equal(transport.sent.some((message) => message.type === "edit"), false);
     assert.equal(mounted.root.textContent, "ab");
@@ -20427,14 +20423,7 @@ test("undo typed while the socket is down is sent after the file", () => {
     transport.deliver({ type: "file", path: "a.md", rev: 2, text: "ab", cursor: 1, anchor: 1, locks: [] });
     transport.sent.length = 0;
     transport.setUp(false);
-    mounted.listeners.keydown({
-      key: "z",
-      ctrlKey: true,
-      metaKey: false,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "z", { ctrlKey: true });
     assert.equal(transport.sent.some((message) => message.type === "undo"), false);
     transport.deliver({ type: "reconnect" });
     transport.setUp(true);
@@ -20449,54 +20438,6 @@ test("undo typed while the socket is down is sent after the file", () => {
   }
 });
 
-test("kmc2taym: a file that names the holder taken while down flashes that name and does not send the next key", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const mounted = mountEditor();
-  const transport = socketGate();
-  transport.username = "me";
-  const doc = "one\n\nab\n\ntwo\n";
-  const caret = 7;
-  const locks = [{ index: 2, username: "bea", token: "bea-token" }];
-  const lockNamed = (name) => {
-    const marks = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-lock") && node.textContent === name);
-    assert.equal(marks.length, 1);
-    return marks[0];
-  };
-  try {
-    const view = createEditor(mounted.root, doc, caret, transport);
-    transport.deliver({ type: "file", path: "a.md", rev: 4, text: doc, cursor: caret, anchor: caret, locks: [] });
-    transport.sent.length = 0;
-    transport.setUp(false);
-    insertText(mounted, "c");
-    insertText(mounted, "d");
-    transport.deliver({ type: "reconnect" });
-    transport.setUp(true);
-    transport.deliver({ type: "file", path: "a.md", rev: 4, text: doc, cursor: caret, anchor: caret, locks });
-    assert.equal(lockNamed("bea").className, "md-lock");
-    assert.equal(lockNamed("bea").closest(".md-line, .md-atom").textContent.includes("ab"), true);
-    const edits = transport.sent.filter((message) => message.type === "edit");
-    assert.equal(edits.length, 1);
-    assert.equal(edits[0].text, "c");
-    assert.equal(edits[0].cursor, caret);
-    assert.equal(edits[0].anchor, caret);
-    const lock = transport.sent.find((message) => message.type === "lock");
-    assert.equal(lock.cursor, caret);
-    assert.equal(lock.anchor, caret);
-    transport.deliver({ type: "error", status: 409, heldBy: "bea" });
-    transport.deliver({ type: "error", status: 409, heldBy: "bea" });
-    const flashed = lockNamed("bea");
-    assert.equal(flashed.classList.contains("md-flash"), true);
-    assert.notEqual(flashed.className, "md-lock");
-    assert.equal(transport.sent.filter((message) => message.type === "edit").some((message) => message.text === "d"), false);
-    assert.equal(view.getState().doc, doc);
-    assert.equal(view.getState().cursor, caret);
-    assert.equal(view.getState().anchor, caret);
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
 test("a refused replay after reconnect flashes the holder and drops the keys behind it", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const mounted = mountEditor();
@@ -20505,7 +20446,7 @@ test("a refused replay after reconnect flashes the holder and drops the keys beh
   const doc = "one\n\ntwo\n";
   const locks = [
     { index: 0, username: "qa-two" },
-    { index: 2, username: "ada" },
+    { index: 2, username: "reader" },
   ];
   const lockNamed = (name) => {
     const marks = walkNodes(mounted.root, (node) => node.classList && node.classList.contains("md-lock") && node.textContent === name);
@@ -20548,7 +20489,7 @@ test("keys typed on a dropped page socket are sent in order at the kept caret", 
   document.getElementById = (id) => (id === "editor" ? mounted.root : null);
   document.body = document.createElement("body");
   const storage = {
-    data: { "viewmark.username": "Ada" },
+    data: { "viewmark.username": "writer" },
     getItem(key) {
       return Object.prototype.hasOwnProperty.call(this.data, key) ? this.data[key] : null;
     },
@@ -20621,7 +20562,7 @@ test("keys typed on a dropped page socket are sent in order at the kept caret", 
         from: 1,
         to: 1,
         inserted: "Q",
-        actor: "Ada",
+        actor: "writer",
         token,
         cursor: 2,
         anchor: 2,
@@ -20844,7 +20785,7 @@ test("lock spans cover the sample document", () => {
   assert.notEqual(at("```python"), lockIndexAt(doc, mermaid));
 });
 
-test("dismissLogin calls close while the dialog is still open", () => {
+test("a submitted name, or one already stored, closes the login dialog while it is still open", () => {
   const mounted = mountEditor();
   document.getElementById = (id) => (id === "editor" ? mounted.root : null);
   const storage = {
@@ -20890,7 +20831,7 @@ test("dismissLogin calls close while the dialog is still open", () => {
     };
     const input = walkNodes(dialog, (node) => node.classList && node.classList.contains("md-login-name"))[0];
     const form = walkNodes(dialog, (node) => node.tagName === "FORM")[0];
-    input.value = "Ada";
+    input.value = "writer";
     form.listeners.submit({ preventDefault() {} });
     assert.equal(openAtClose, true);
     assert.equal(dialog.open, false);
@@ -20899,7 +20840,7 @@ test("dismissLogin calls close while the dialog is still open", () => {
     page.close();
 
     document.body = document.createElement("body");
-    storage.data["viewmark.username"] = "Ada";
+    storage.data["viewmark.username"] = "writer";
     const preset = document.createElement("dialog");
     preset.className = "md-login";
     preset.open = true;
