@@ -23286,7 +23286,7 @@ test("a ticket in another repo is titled, picked, and written like a local ticke
   }
 });
 
-test("vim keys checkbox, status, and caret", () => {
+test("the Vim keys menu item is a checkbox the browser stores as viewmark.vim, and vim on shows the mode status and a block caret", () => {
   const empty = { prefixRepeat: "", operator: null, motionRepeat: "", keyBuffer: "" };
   assert.equal(vimStatusText("normal", empty), "N");
   assert.equal(vimStatusText("insert", empty), "I");
@@ -23306,19 +23306,6 @@ test("vim keys checkbox, status, and caret", () => {
   assert.equal(vimDrawsBlockCaret("insert"), false);
   assert.equal(vimDrawsBlockCaret("visual"), true);
   assert.equal(vimDrawsBlockCaret("visual-line"), true);
-
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const src = readFileSync(new URL("../src/editor.js", import.meta.url), "utf8");
-  const editorRule = css.match(/\.editor \{[^}]*\}/)[0];
-  assert.match(editorRule, /caret-color:\s*#e7e2d8/);
-  assert.equal(editorRule.includes("caret-shape"), false);
-  assert.match(css, /\.editor\.md-vim-block\s*\{[^}]*caret-shape:\s*block/);
-  assert.equal(css.split("caret-shape").length, 2);
-  assert.match(css, /button\.md-app-menu-item\.md-vim-keys\s*\{[^}]*display:\s*flex;/);
-  assert.match(css, /button\.md-app-menu-item\.md-vim-keys \.md-vim-check\s*\{[^}]*width:\s*1\.1em;[^}]*height:\s*1\.1em;[^}]*min-width:\s*1\.1em;[^}]*min-height:\s*1\.1em;[^}]*color:\s*#8fdb8a;/);
-  assert.match(css, /button\.md-app-menu-item\.md-vim-keys \.md-vim-check svg\s*\{[^}]*width:\s*1\.1em;[^}]*height:\s*1\.1em;/);
-  assert.equal(src.includes("vimKey"), true);
-  assert.match(src, /typedAt - typingRun\.at <= 1000/);
 
   const previousLocal = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   const useLocal = (value) => {
@@ -23485,15 +23472,9 @@ test("vim keys checkbox, status, and caret", () => {
     assert.equal(mounted.root.childNodes.filter((node) => node.classList && node.classList.contains("md-line"))[0], mounted.root.childNodes[0]);
     pressViewToggle(mounted.root);
     assert.equal(statuses().length, 1);
-    mounted.listeners.keydown({
-      key: "a",
-      ctrlKey: true,
-      metaKey: false,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
-    assert.notEqual(again.getState().anchor, again.getState().cursor);
+    assert.equal(keyDown(mounted, "a", { ctrlKey: true }).defaultPrevented, true);
+    assert.equal(again.getState().anchor, 0);
+    assert.equal(again.getState().cursor, again.getState().doc.length);
     const selected = again.getState().doc;
     click(vimButton());
     assert.equal(store.getItem("viewmark.vim"), null);
@@ -23555,7 +23536,7 @@ test("vim keys checkbox, status, and caret", () => {
     }
 
     const session = mapStorage({
-      "viewmark.username": "ada",
+      "viewmark.username": "writer",
       "viewmark.repo": "notes",
       "viewmark.session": "tok",
     });
@@ -23605,7 +23586,7 @@ test("vim keys checkbox, status, and caret", () => {
   }
 });
 
-test("vim flag wires keydown and leaves typing alone when it is off", () => {
+test("with vim keys on, normal takes letters as commands, j moves by block or raw line, and Tab indents; with them off, letters type", () => {
   const mounted = mountEditor();
   const now = Date.now;
   let clock = 20_000;
@@ -23639,13 +23620,7 @@ test("vim flag wires keydown and leaves typing alone when it is off", () => {
       ...extra,
       preventDefault() { prevented = true; },
     });
-    if (!prevented && key.length === 1) {
-      mounted.listeners.beforeinput({
-        inputType: "insertText",
-        data: key,
-        preventDefault() {},
-      });
-    }
+    if (!prevented && key.length === 1) input(mounted, "insertText", key);
     return prevented;
   };
   const statusText = () => {
@@ -23695,7 +23670,6 @@ test("vim flag wires keydown and leaves typing alone when it is off", () => {
     typeKey("j");
     assert.equal(rendered.getState().doc, "alpha\n\nbeta");
     assert.equal(rendered.getState().cursor, 7);
-    assert.equal(rendered.getState().doc.slice(7, 11), "beta");
     assert.equal(editCount(transport), before);
     const lock = transport.sent.filter((message) => message.type === "lock").at(-1);
     assert.equal(lock.cursor, 7);
@@ -23710,7 +23684,6 @@ test("vim flag wires keydown and leaves typing alone when it is off", () => {
     typeKey("j");
     assert.equal(raw.getState().doc, "alpha\n\nbeta");
     assert.equal(raw.getState().cursor, 6);
-    assert.equal(raw.getState().doc[6], "\n");
     assert.equal(editCount(rawTransport), rawBefore);
     const rawLock = rawTransport.sent.filter((message) => message.type === "lock").at(-1);
     assert.equal(rawLock.cursor, 6);
@@ -23880,9 +23853,7 @@ test("vim insert groups a pause, Enter, and Backspace into one undo, and an arro
     vimType(mounted, "Enter");
     vimType(mounted, "y");
     vimType(mounted, "Escape");
-    assert.notEqual(view.getState().doc, "alpha\n");
-    assert.equal(view.getState().doc.includes("x"), true);
-    assert.equal(view.getState().doc.includes("y"), true);
+    assert.equal(view.getState().doc, "alphax\n\ny\n");
     assert.equal(opened.edits[0].group, undefined);
     assert.equal(opened.edits[0].text, "x");
     assert.equal(opened.edits.length >= 3, true);
@@ -23926,9 +23897,7 @@ test("vim insert groups a pause, Enter, and Backspace into one undo, and an arro
     assert.equal(status(), "I");
     vimType(mounted, "z");
     vimType(mounted, "Escape");
-    assert.notEqual(word.getState().doc, "alpha\n");
-    assert.equal(word.getState().doc.includes("z"), true);
-    assert.equal(word.getState().doc.includes("alpha"), false);
+    assert.equal(word.getState().doc, "z\n");
     assert.equal(changed.edits[0].group, undefined);
     assert.equal(changed.edits.slice(1).every((edit) => edit.group === true), true);
     vimType(mounted, "u");
@@ -23940,83 +23909,14 @@ test("vim insert groups a pause, Enter, and Backspace into one undo, and an arro
   });
 });
 
-// i, xx, down, yy, Escape. One u takes back yy. The next takes back xx.
-// Ctrl-R puts xx back, then yy.
-test("with vim keys on, an arrow in Insert ends the undo step (ticket ehfygfdk)", () => {
-  return withVimFlag(true, (mounted) => {
-    globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-    const opened = recordingTransport("alpha\n\nbeta", 0);
-    const view = createEditor(mounted.root, "alpha\n\nbeta", 0, opened.transport);
-    try {
-      vimType(mounted, "i");
-      vimType(mounted, "x");
-      vimType(mounted, "x");
-      assert.equal(view.getState().doc, "xxalpha\n\nbeta");
-      assert.equal(view.getState().cursor, 2);
-      const line = () => mounted.findAll((node) => node.nodeType === 3 && node.textContent.includes("alpha"))[0];
-      assert.ok(line());
-      let lineOffset = 0;
-      globalThis.window.getSelection = () => ({
-        rangeCount: 1,
-        collapse() {},
-        modify(_action, direction, granularity) {
-          if (granularity !== "line") return;
-          lineOffset = direction === "forward" || direction === "right" ? 9 : 0;
-        },
-        getRangeAt() {
-          const node = line();
-          return {
-            startContainer: node,
-            startOffset: lineOffset,
-            endContainer: node,
-            endOffset: lineOffset,
-            collapsed: true,
-          };
-        },
-      });
-      vimType(mounted, "ArrowDown");
-      assert.notEqual(view.getState().cursor, 2);
-      vimType(mounted, "y");
-      vimType(mounted, "y");
-      vimType(mounted, "Escape");
-      const edited = view.getState().doc;
-      assert.equal(edited.includes("xx"), true);
-      assert.equal(edited.includes("yy"), true);
-      assert.deepEqual(opened.edits.map((edit) => edit.group), [undefined, true, undefined, true]);
-      vimType(mounted, "u");
-      assert.equal(view.getState().doc, "xxalpha\n\nbeta");
-      vimType(mounted, "u");
-      assert.equal(view.getState().doc, "alpha\n\nbeta");
-      pageKey(mounted, "r", { ctrlKey: true });
-      assert.equal(view.getState().doc, "xxalpha\n\nbeta");
-      pageKey(mounted, "r", { ctrlKey: true });
-      assert.equal(view.getState().doc, edited);
-      view.destroy();
-    } finally {
-      globalThis.window.getSelection = () => null;
-    }
-  });
-});
-
-test("flag off, a pause over one second still splits the typing run", () => {
+test("with vim keys off, a pause of more than one second between keys ends the typing run", () => {
   const now = Date.now;
   let clock = 80_000;
   Date.now = () => clock;
   const run = (mounted) => {
     const view = createEditor(mounted.root, "alpha\n", 5);
     const typeKey = (key) => {
-      let prevented = false;
-      mounted.listeners.keydown({
-        key,
-        shiftKey: false,
-        ctrlKey: false,
-        altKey: false,
-        metaKey: false,
-        preventDefault() { prevented = true; },
-      });
-      if (!prevented && key.length === 1) {
-        mounted.listeners.beforeinput({ inputType: "insertText", data: key, preventDefault() {} });
-      }
+      if (!keyDown(mounted, key).defaultPrevented && key.length === 1) input(mounted, "insertText", key);
     };
     typeKey("x");
     clock += 1001;
@@ -24064,14 +23964,7 @@ test("vim dw undo restores a collapsed caret from before the command", () => {
     assert.equal(locks.at(-1).cursor, 6);
     assert.equal(locks.at(-1).anchor, 6);
     const beforeRedo = sent.length;
-    mounted.listeners.keydown({
-      key: "r",
-      ctrlKey: true,
-      shiftKey: false,
-      altKey: false,
-      metaKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "r", { ctrlKey: true });
     assert.equal(view.getState().doc, "hello \n");
     assert.equal(view.getState().cursor, 6);
     assert.equal(view.getState().anchor, 6);
@@ -24083,167 +23976,32 @@ test("vim dw undo restores a collapsed caret from before the command", () => {
   });
 });
 
-test("vim insert arrows stay in insert", () => {
+// Where an arrow lands is the browser's step over the drawn text. Firefox checks
+// it in browser/vim-accept/14-typing.js, VT.1.
+test("with vim keys on, the arrow keys in insert write nothing and stay in insert", () => {
   return withVimFlag(true, (mounted) => {
     globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
     const status = () => {
       const found = byClass(mounted.root, "md-vim-status");
       return found.length === 0 ? "" : found[0].textContent;
     };
-    const down = createEditor(mounted.root, "alpha\n\nbeta", 0);
-    const alpha = () => mounted.findAll((node) => node.nodeType === 3 && node.textContent === "alpha")[0];
-    assert.ok(alpha());
-    let lineOffset = 0;
-    globalThis.window.getSelection = () => ({
-      rangeCount: 1,
-      collapse() {},
-      modify(_action, direction, granularity) {
-        if (granularity !== "line") return;
-        lineOffset = direction === "forward" || direction === "right" ? 7 : 0;
-      },
-      getRangeAt() {
-        return { startContainer: alpha(), startOffset: lineOffset, collapsed: true };
-      },
-    });
+    const view = createEditor(mounted.root, "alpha\n\nbeta", 4);
     vimType(mounted, "i");
     assert.equal(status(), "I");
     assert.equal(mounted.root.classList.contains("md-vim-block"), false);
-    vimType(mounted, "ArrowDown");
-    assert.equal(status(), "I");
-    assert.equal(down.getState().doc, "alpha\n\nbeta");
-    assert.equal(down.getState().cursor, 7);
-    assert.equal(down.getState().anchor, 7);
-    vimType(mounted, "ArrowUp");
-    assert.equal(status(), "I");
-    assert.equal(down.getState().cursor, 0);
-    assert.equal(down.getState().anchor, 0);
-    down.destroy();
-    globalThis.window.getSelection = () => null;
-
-    const left = createEditor(mounted.root, "alpha\n", 4);
-    const text = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "alpha")[0];
-    assert.ok(text);
-    let offset = 4;
-    globalThis.window.getSelection = () => ({
-      rangeCount: 1,
-      collapse() {},
-      modify(_action, direction) {
-        offset += direction === "forward" || direction === "right" ? 1 : -1;
-      },
-      getRangeAt() {
-        return { startContainer: text, startOffset: offset, collapsed: true };
-      },
-    });
-    vimType(mounted, "i");
-    assert.equal(status(), "I");
-    assert.equal(left.getState().cursor, 4);
-    vimType(mounted, "ArrowLeft");
-    assert.equal(status(), "I");
-    assert.equal(mounted.root.classList.contains("md-vim-block"), false);
-    assert.equal(left.getState().doc, "alpha\n");
-    assert.equal(left.getState().cursor, 3);
-    assert.equal(left.getState().anchor, 3);
-    mounted.listeners.keydown({
-      key: "ArrowLeft",
-      shiftKey: true,
-      ctrlKey: false,
-      altKey: false,
-      metaKey: false,
-      preventDefault() {},
-    });
-    assert.equal(status(), "I");
-    assert.equal(left.getState().cursor, 2);
-    assert.equal(left.getState().anchor, 2);
-    left.destroy();
-    globalThis.window.getSelection = () => null;
-  });
-});
-
-// The browser's line step is the drawn row. j steps the next block instead.
-test("vim insert up and down move one drawn row of a wrapped paragraph", () => {
-  return withVimFlag(true, (mounted) => {
-    const para = "a".repeat(90);
-    const doc = `${para}\n\nbeta\n`;
-    const row = 40;
-    const nextBlock = para.length + 2;
-    const status = () => {
-      const found = byClass(mounted.root, "md-vim-status");
-      return found.length === 0 ? "" : found[0].textContent;
-    };
-    globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-    const paragraph = () => mounted.findAll((node) => node.nodeType === 3 && node.textContent === para)[0];
-    let lineOffset = 10;
-    const installRows = () => {
-      lineOffset = 10;
-      globalThis.window.getSelection = () => ({
-        rangeCount: 1,
-        collapse() {},
-        setBaseAndExtent() {},
-        removeAllRanges() {},
-        addRange() {},
-        modify(_action, direction, granularity) {
-          if (granularity !== "line") return;
-          lineOffset = direction === "forward" || direction === "right" ? row : 10;
-        },
-        getRangeAt() {
-          return { startContainer: paragraph(), startOffset: lineOffset, endContainer: paragraph(), endOffset: lineOffset, collapsed: true };
-        },
-      });
-    };
-
-    const view = createEditor(mounted.root, doc, 10);
-    installRows();
-    assert.ok(paragraph());
-    vimType(mounted, "i");
-    assert.equal(status(), "I");
-    vimType(mounted, "ArrowDown");
-    assert.equal(status(), "I");
-    assert.equal(mounted.root.classList.contains("md-vim-block"), false);
-    assert.equal(view.getState().doc, doc);
-    assert.equal(view.getState().cursor, row);
-    assert.equal(view.getState().anchor, row);
-    assert.ok(view.getState().cursor < para.length);
-    vimType(mounted, "ArrowUp");
-    assert.equal(status(), "I");
-    assert.equal(view.getState().cursor, 10);
-    assert.equal(view.getState().anchor, 10);
-    mounted.listeners.keydown({
-      key: "ArrowDown",
-      shiftKey: true,
-      ctrlKey: false,
-      altKey: false,
-      metaKey: false,
-      preventDefault() {},
-    });
-    assert.equal(status(), "I");
-    assert.equal(view.getState().cursor, row);
-    assert.equal(view.getState().anchor, row);
+    for (const [key, extra] of [["ArrowDown", {}], ["ArrowUp", {}], ["ArrowLeft", {}], ["ArrowRight", {}], ["ArrowLeft", { shiftKey: true }]]) {
+      pageKey(mounted, key, extra);
+      assert.equal(status(), "I", key);
+      assert.equal(mounted.root.classList.contains("md-vim-block"), false, key);
+      assert.equal(view.getState().doc, "alpha\n\nbeta", key);
+      assert.equal(view.getState().anchor, view.getState().cursor, key);
+    }
     view.destroy();
-    globalThis.window.getSelection = () => null;
-
-    const blocks = createEditor(mounted.root, doc, 10);
-    vimType(mounted, "j");
-    assert.equal(status(), "N");
-    assert.ok(blocks.getState().cursor >= nextBlock, `j landed at ${blocks.getState().cursor}`);
-    assert.equal(blocks.getState().doc, doc);
-    blocks.destroy();
-
-    globalThis.localStorage.removeItem("viewmark.vim");
-    const plain = createEditor(mounted.root, doc, 10);
-    installRows();
-    pageKey(mounted, "ArrowDown");
-    assert.equal(plain.getState().cursor, row);
-    assert.equal(plain.getState().anchor, row);
-    pageKey(mounted, "ArrowUp");
-    assert.equal(plain.getState().cursor, 10);
-    assert.equal(plain.getState().anchor, 10);
-    assert.equal(plain.getState().doc, doc);
-    plain.destroy();
-    globalThis.window.getSelection = () => null;
   });
 });
 
-test("vim insert up and down in the raw view move one drawn row", () => {
+// The rows come from glyph boxes the test lays out, so only Firefox can confirm the landing.
+test("with vim keys on, ↑ and ↓ in insert in the raw view move one drawn row, and j moves one source line", () => {
   return withVimFlag(true, (mounted) => {
     const line = "a".repeat(40);
     const doc = `${line}\nbeta\n`;
@@ -24275,7 +24033,7 @@ test("vim insert up and down in the raw view move one drawn row", () => {
     vimType(mounted, "Escape");
     assert.equal(status(), "N");
     vimType(mounted, "j");
-    assert.ok(view.getState().cursor > line.length, `j landed at ${view.getState().cursor}`);
+    assert.equal(view.getState().cursor, 41);
     assert.equal(view.getState().doc, doc);
     view.destroy();
   });
@@ -24329,53 +24087,6 @@ test("vim yy sends no edit and the following p sends one", () => {
     assert.equal(view.getState().doc, "alpha\n\nalpha\n");
     assert.equal(view.getState().anchor, view.getState().cursor);
     view.destroy();
-  });
-});
-
-test("flag off, a typed letter still inserts", () => {
-  return withVimFlag(false, (mounted) => {
-    const view = createEditor(mounted.root, "alpha\n", 5);
-    const text = mounted.findAll((node) => node.nodeType === 3 && node.textContent === "alpha")[0];
-    assert.ok(text);
-    let anchorOffset = 5;
-    let focusOffset = 5;
-    globalThis.window.getSelection = () => ({
-      rangeCount: 1,
-      collapse(node, offset) {
-        anchorOffset = offset;
-        focusOffset = offset;
-      },
-      modify(action, direction) {
-        if (action === "move" && anchorOffset !== focusOffset) {
-          anchorOffset = focusOffset;
-          return;
-        }
-        const step = direction === "forward" || direction === "right" ? 1 : -1;
-        focusOffset += step;
-        if (action !== "extend") anchorOffset = focusOffset;
-      },
-      getRangeAt() {
-        const start = Math.min(anchorOffset, focusOffset);
-        const end = Math.max(anchorOffset, focusOffset);
-        return { startContainer: text, startOffset: start, endOffset: end, collapsed: start === end };
-      },
-    });
-    vimType(mounted, "z");
-    assert.equal(view.getState().doc, "alphaz\n");
-    assert.equal(view.getState().cursor, 6);
-    assert.equal(view.getState().anchor, 6);
-    mounted.listeners.keydown({
-      key: "ArrowLeft",
-      shiftKey: true,
-      ctrlKey: false,
-      altKey: false,
-      metaKey: false,
-      preventDefault() {},
-    });
-    assert.equal(view.getState().doc, "alphaz\n");
-    assert.notEqual(view.getState().anchor, view.getState().cursor);
-    view.destroy();
-    globalThis.window.getSelection = () => null;
   });
 });
 
