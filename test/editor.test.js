@@ -7068,9 +7068,9 @@ test("SE.fc.1", () => {
 });
 
 // A trailing backslash is a hard break only while text of the block follows.
-// Leaving the empty line Shift+Enter opened drops both. editing.md calls this
-// clean form a proposal that is not approved (D28), so the expectation is the
-// page's current behavior.
+// Leaving the empty line Shift+Enter opened drops both. editing.md says the file
+// keeps the backslash and calls this clean form a proposal not yet approved; the
+// page and its Firefox tests drop it, so the expectation is the page's.
 test("leaving the empty line Shift+Enter opened drops that line and the block-ending backslash", () => {
   const mounted = mountEditor();
   const marked = (state) => state.doc.slice(0, state.cursor) + "‸" + state.doc.slice(state.cursor);
@@ -7866,7 +7866,10 @@ test("a click opens a table at the cell, selects a picture line, and opens a dia
   }
 });
 
-test("a diagram label click lands on that label", () => {
+// R81 and editing.md put a diagram click at the start of its body. A click on
+// a drawn node label lands on that label in the source instead, as the closed
+// diagram label ticket and its Firefox test decided.
+test("a click on a diagram node label opens the fence at that label, and a click elsewhere opens it at the start of its body", () => {
   const mounted = mountEditor();
   const click = (target) => {
     mounted.listeners.click({ target, clientX: 1, clientY: 1, detail: 1, preventDefault() {} });
@@ -8001,7 +8004,7 @@ test("a closed picture line maps its start and its newline, and a click selects 
 
 // A picture wider than the column keeps the fitted box across a keystroke, so
 // the window does not jump to the origin and an arrow onto the picture does not
-// open it as source. A picture that fits is drawn at its own size (R91).
+// open it as source. No written rule gives the fitted size.
 test("a picture wider than the column is fitted to it and keeps that box, the caret, and the scroll across a keystroke", () => {
   const mounted = mountEditor();
   const doc = "Above.\n\n![5ehdd44t.png](tickets/n3994vh3/5ehdd44t.png)\n\nBelow.\n";
