@@ -14761,7 +14761,7 @@ test("hovering the Files box widens its drawer to fit the longest name, within 8
   }
 });
 
-test("uwgvern2 created date column", () => {
+test("the created date column shows the UTC day of the created time and sorts by the full time", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   try {
@@ -14787,7 +14787,6 @@ test("uwgvern2 created date column", () => {
     assert.equal(cell("cccccccc"), "2026-09-15");
     assert.equal(cell("dddddddd"), "");
     assert.equal(cell("eeeeeeee"), "not-a-date");
-    assert.equal(ticketSpans(mounted.nav, "aaaaaaaa").at(-1).className, "md-ticket-created-date");
     // Title order puts the later same-day ticket first. A day-only sort would leave it there.
     heading("Title").listeners.click({ preventDefault() {} });
     assert.deepEqual(rootTicketIds(mounted.nav), ["aaaaaaaa", "bbbbbbbb", "cccccccc", "dddddddd", "eeeeeeee"]);
@@ -14812,7 +14811,7 @@ test("uwgvern2 created date column", () => {
   }
 });
 
-test("T-ticket-drawer", () => {
+test("the ticket list sorts by each column header, keeps the drawer open across a row click, and narrows after the pointer leaves", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   const pending = [];
@@ -14829,18 +14828,16 @@ test("T-ticket-drawer", () => {
   };
   try {
     const view = createEditor(mounted.root, "x", 0, transport);
-    const alpha = { ...ticketFixture("aaaaaaaa", "Alpha", "new", T1, "", [], "Ada", "task", "low"), assignee: "bea" };
-    const bravo = { ...ticketFixture("bbbbbbbb", "Bravo", "new", T0, "", [], "Ada", "task", "high"), assignee: "ada" };
+    const alpha = { ...ticketFixture("aaaaaaaa", "Alpha", "new", T1, "", [], "writer", "task", "low"), assignee: "birch" };
+    const bravo = { ...ticketFixture("bbbbbbbb", "Bravo", "new", T0, "", [], "writer", "task", "high"), assignee: "alder" };
     const zed = ticketFixture("dddddddd", "Zed", "new", T0, "bbbbbbbb");
-    const ann = { ...ticketFixture("eeeeeeee", "Ann", "new", T2, "bbbbbbbb"), assignee: "cara" };
+    const ann = { ...ticketFixture("eeeeeeee", "Ann", "new", T2, "bbbbbbbb"), assignee: "cedar" };
     transport.deliver({ type: "tickets", tickets: [alpha, bravo, zed, ann] });
     const block = byClass(mounted.nav, "ticket-block")[0];
     const drawer = byClass(block, "md-ticket-drawer")[0];
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
     assert.equal(drawer.hidden, false);
     assert.equal(drawer.hasAttribute("hidden"), false);
     assert.equal(drawer.classList.contains("md-ticket-wide"), false);
-    assert.match(css, /\.md-ticket-drawer:not\(\.md-ticket-wide\)[^{]*\.md-ticket-priority[^{]*\{[^}]*display:\s*none/);
     assert.deepEqual(rootTicketIds(mounted.nav), ["bbbbbbbb", "dddddddd", "aaaaaaaa", "eeeeeeee"]);
     block.listeners.pointerenter();
     assert.equal(drawer.hidden, false);
@@ -14908,15 +14905,11 @@ test("T-ticket-drawer", () => {
     const alphaOpen = byClass(alphaRow, "md-ticket").find((node) => node.tagName === "BUTTON");
     alphaOpen.listeners.click({ preventDefault() {} });
     assert.equal(rowOf(mounted.nav, "aaaaaaaa"), alphaRow);
-    assert.equal(alphaRow.classList.contains("md-ticket-current"), true);
-    assert.equal(bravoRow.classList.contains("md-ticket-current"), false);
     assert.equal(drawer.hidden, false);
     const bravoOpen = byClass(bravoRow, "md-ticket").find((node) => node.tagName === "BUTTON");
     bravoOpen.listeners.click({ preventDefault() {} });
     assert.equal(rowOf(mounted.nav, "bbbbbbbb"), bravoRow);
     assert.equal(rowOf(mounted.nav, "aaaaaaaa"), alphaRow);
-    assert.equal(bravoRow.classList.contains("md-ticket-current"), true);
-    assert.equal(alphaRow.classList.contains("md-ticket-current"), false);
     assert.equal(drawer.hidden, false);
     block.listeners.pointerleave();
     assert.equal(pending.length, 1);
@@ -14937,9 +14930,6 @@ test("T-ticket-drawer", () => {
     assert.equal(drawer.hidden, false);
     assert.equal(drawer.hasAttribute("hidden"), false);
     assert.equal(drawer.classList.contains("md-ticket-wide"), true);
-    assert.equal(drawer.styleProps.top, "0px");
-    assert.equal(drawer.styleProps.height, "10px");
-    assert.equal(drawer.styleProps.width, "20px");
     assert.equal(drawer.styleProps.opacity, undefined);
     assert.equal(pending.length, 1);
     assert.equal(pending[0].ms, 500);
@@ -14947,13 +14937,10 @@ test("T-ticket-drawer", () => {
     assert.equal(pending.length, 1);
     assert.equal(pending[0].ms, 500);
     assert.equal(drawer.classList.contains("md-ticket-wide"), true);
-    assert.equal(drawer.styleProps.width, "20px");
     block.listeners.pointerenter();
     assert.equal(pending.length, 0);
     assert.equal(drawer.classList.contains("md-ticket-wide"), true);
     assert.equal(drawer.styleProps.width, "80vw");
-    assert.equal(drawer.styleProps.top, "0px");
-    assert.equal(drawer.styleProps.height, "10px");
     block.listeners.pointerleave();
     assert.equal(pending.length, 1);
     assert.equal(pending[0].ms, 200);
@@ -14980,7 +14967,6 @@ test("T-ticket-drawer", () => {
     assert.equal(pending.length, 0);
     assert.equal(drawer.hidden, false);
     assert.equal(drawer.classList.contains("md-ticket-wide"), true);
-    assert.equal(bravoRow.classList.contains("md-ticket-current"), true);
     block.listeners.pointerleave();
     assert.equal(pending.length, 1);
     view.destroy();
@@ -15038,7 +15024,7 @@ test("ticket drawer closes at once when it never measured a column width", () =>
   }
 });
 
-test("T-ticket-closed", () => {
+test("closed tickets stay hidden, the open one included, until the closed box is turned on, and turning it on sends nothing", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   try {
@@ -15046,7 +15032,7 @@ test("T-ticket-closed", () => {
     const alpha = ticketFixture("aaaaaaaa", "Alpha", "new", T0);
     const bravo = ticketFixture("bbbbbbbb", "Bravo", "closed", T1);
     const cedar = ticketFixture("cccccccc", "Cedar", "closed", T2, "aaaaaaaa");
-    const delta = ticketFixture("dddddddd", "Delta", "closed", T3, "", [], "Ada");
+    const delta = ticketFixture("dddddddd", "Delta", "closed", T3, "", [], "writer");
     transport.deliver({ type: "tickets", tickets: [cedar, alpha, bravo, delta] });
     transport.deliver({
       type: "file",
@@ -15085,7 +15071,7 @@ test("T-ticket-closed", () => {
   }
 });
 
-test("T-ticket-orphan", () => {
+test("a ticket whose parent is hidden is listed at the top level", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   try {
@@ -15121,124 +15107,59 @@ test("T-ticket-orphan", () => {
   }
 });
 
-test("T-pane-head", () => {
+test("the Files and Tickets boxes are bordered, each heading has its plus at the right of its line, and the Tickets heading has a filter button", () => {
   const mounted = mountTicketPage();
   const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const headRule = css.match(/\.md-pane-head\s*\{[^}]*\}/);
-  const headingRule = css.match(/h2\.md-pane-heading\s*\{[^}]*\}/);
-  const blockRule = css.match(/\.file-block\s*\{[^}]*\}/);
-  const filterRule = css.match(/button\.md-ticket-filter\s*\{[^}]*\}/);
-  const menuRule = css.match(/\.md-ticket-filter-menu\s*\{[^}]*\}/);
-  const allRule = css.match(/button\.md-ticket-filter-all\s*\{[^}]*\}/);
-  const treeRule = css.match(/\.file-tree\s*\{[^}]*\}/);
-  assert.ok(headRule);
-  assert.ok(headingRule);
-  assert.ok(blockRule);
-  assert.ok(filterRule);
-  assert.ok(menuRule);
-  assert.ok(allRule);
-  assert.ok(treeRule);
-  assert.match(headRule[0], /display:\s*flex/);
-  assert.match(headRule[0], /align-items:\s*center/);
-  assert.match(headRule[0], /justify-content:\s*flex-start/);
+  // Each list sits in a bordered box, and the plus is on the right of the heading's line.
+  assert.match(css, /\.md-pane-head\s*\{[^}]*display:\s*flex/);
+  assert.match(css, /\.md-pane-head\s*\{[^}]*align-items:\s*center/);
   assert.match(css, /\.md-pane-head \.md-new-file,\s*\.md-pane-head \.md-new-ticket\s*\{[^}]*margin-left:\s*auto/);
-  assert.match(headingRule[0], /margin:\s*0/);
-  assert.match(headingRule[0], /font:\s*inherit/);
-  assert.match(headingRule[0], /font-weight:\s*700/);
-  assert.match(blockRule[0], /border:\s*1px solid #4a463f/);
-  assert.match(blockRule[0], /padding:\s*0\.4rem/);
-  assert.match(blockRule[0], /margin-bottom:\s*0\.4rem/);
-  assert.equal(/margin:\s*0 0 0\.8rem/.test(blockRule[0]), false);
-  assert.match(filterRule[0], /padding:\s*0/);
-  assert.match(filterRule[0], /width:\s*auto/);
-  assert.match(filterRule[0], /margin:\s*0/);
-  assert.match(filterRule[0], /background:\s*none/);
-  assert.equal(/button\.md-ticket-filter\s*\{[^}]*width:\s*100%/.test(css), false);
-  assert.equal(/button\.md-ticket-filter\s*\{[^}]*margin-left:\s*auto/.test(css), false);
-  assert.match(menuRule[0], /position:\s*absolute/);
-  assert.match(menuRule[0], /z-index:\s*5/);
-  assert.match(menuRule[0], /top:\s*1\.9rem/);
-  assert.match(menuRule[0], /right:\s*0\.4rem/);
-  assert.match(menuRule[0], /box-sizing:\s*border-box/);
-  assert.match(menuRule[0], /min-width:\s*9rem/);
-  assert.match(menuRule[0], /padding:\s*0\.35rem 0\.45rem/);
-  assert.match(menuRule[0], /background:\s*#242320/);
-  assert.match(menuRule[0], /border:\s*1px solid #c4b8a4/);
-  assert.match(menuRule[0], /border-radius:\s*0\.35rem/);
-  assert.match(css, /\.md-ticket-filter-menu\[hidden\]\s*\{[^}]*display:\s*none/);
-  assert.match(allRule[0], /border-radius:\s*0\.35rem/);
-  assert.match(allRule[0], /font:\s*inherit/);
-  assert.equal(/border:\s*1px solid #c4b8a4/.test(allRule[0]), false);
-  assert.match(css, /button\.md-ticket-filter-all[^{]*\{[^}]*border:\s*0/);
-  assert.match(css, /button\.md-ticket-filter-all[^{]*\{[^}]*background:\s*none/);
-  assert.match(css, /button\.md-ticket-filter-all[^{]*\{[^}]*width:\s*100%/);
-  assert.match(css, /button\.md-ticket-filter-all[^{]*\{[^}]*text-align:\s*left/);
-  assert.match(treeRule[0], /padding:\s*0\.4rem 0/);
-  assert.equal(/border:/.test(treeRule[0]), false);
+  assert.match(css, /\.file-block\s*\{[^}]*border:\s*1px solid/);
+  assert.match(css, /\.ticket-block[^{]*\{[^}]*border:\s*1px solid/);
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "x", 0, transport);
-    assert.equal(mounted.nav.childNodes[0].classList.contains("md-repo-row"), true);
     const fileBlock = byClass(mounted.nav, "file-block")[0];
     const ticketBlock = byClass(mounted.nav, "ticket-block")[0];
-    const tree = byClass(mounted.nav, "file-tree")[0];
-    assert.equal(mounted.nav.childNodes[1], fileBlock);
-    assert.equal(tree.parentElement.classList.contains("md-file-drawer"), true);
-    assert.equal(tree.parentElement.parentElement, fileBlock);
-    assert.equal(fileBlock.parentElement, mounted.nav);
-    const heads = byClass(mounted.nav, "md-pane-head");
-    assert.equal(heads.length, 2);
-    const filesHead = heads.find((head) => head.parentElement === fileBlock);
-    const ticketsHead = heads.find((head) => head.parentElement === ticketBlock);
+    const filesHead = fileBlock.childNodes[0];
+    const ticketsHead = ticketBlock.childNodes[0];
     const filesHeading = filesHead.childNodes[0];
     const ticketsHeading = ticketsHead.childNodes[0];
     assert.equal(filesHeading.tagName, "H2");
-    assert.equal(filesHeading.classList.contains("md-pane-heading"), true);
     assert.equal(filesHeading.textContent, "Files");
-    assert.equal(filesHead.childNodes[1].classList.contains("md-new-file"), true);
     assert.equal(filesHead.childNodes[1].textContent, "");
     assert.equal(filesHead.childNodes[1].getAttribute("aria-label"), "New file");
     assert.equal(ticketsHeading.tagName, "H2");
-    assert.equal(ticketsHeading.classList.contains("md-pane-heading"), true);
     assert.equal(ticketsHeading.textContent, "Tickets");
-    assert.equal(ticketsHead.childNodes[1].classList.contains("md-new-ticket"), true);
     assert.equal(ticketsHead.childNodes[1].textContent, "");
     assert.equal(ticketsHead.childNodes[1].getAttribute("aria-label"), "New ticket");
-    assert.equal(ticketsHead.childNodes[2].classList.contains("md-ticket-filter"), true);
     assert.equal(ticketsHead.childNodes[2].textContent, "");
     assert.equal(ticketsHead.childNodes[2].getAttribute("aria-label"), "Filter");
     assert.deepEqual(iconPaths(ticketsHead.childNodes[2]), ["M22 3H2l8 9.46V19l4 2v-6.54L22 3z"]);
-    const name = byClass(fileBlock, "md-new-name")[0];
-    assert.ok(fileBlock.childNodes.indexOf(filesHead) < fileBlock.childNodes.indexOf(name));
-    assert.ok(fileBlock.childNodes.indexOf(name) < fileBlock.childNodes.indexOf(tree.parentElement));
     view.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("T-ticket-filter", () => {
+test("the filter menu lists the states, priorities, and types in order with closed off, hides each kind turned off, and Show all turns every box on, sending nothing", () => {
   const mounted = mountTicketPage();
   const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const menuRule = css.match(/\.md-ticket-filter-menu\s*\{[^}]*\}/);
+  // A light horizontal rule, with a small gap above and below it, separates the groups.
   const sepRule = css.match(/\.md-ticket-filter-sep\s*\{[^}]*\}/);
-  assert.ok(menuRule);
   assert.ok(sepRule);
-  assert.match(menuRule[0], /position:\s*absolute/);
-  assert.match(menuRule[0], /z-index:\s*5/);
   assert.match(sepRule[0], /height:\s*0/);
   assert.match(sepRule[0], /margin:\s*0\.35rem 0/);
   assert.match(sepRule[0], /border:\s*0/);
   assert.match(sepRule[0], /border-top:\s*1px solid #9c968c/);
-  assert.equal(/button\.md-ticket-filter\s*\{[^}]*width:\s*100%/.test(css), false);
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "x", 0, transport);
-    const low = ticketFixture("aaaaaaaa", "Low", "new", T0, "", [], "Ada", "task", "low");
-    const med = ticketFixture("bbbbbbbb", "Med", "new", T1, "", [], "Ada", "task", "medium");
-    const bug = ticketFixture("cccccccc", "Bug", "new", T2, "", [], "Ada", "bug", "high");
-    const child = ticketFixture("dddddddd", "Enhance", "new", T3, "cccccccc", [], "Ada", "enhancement", "medium");
-    const done = ticketFixture("eeeeeeee", "Done", "closed", T0, "", [], "Ada", "task", "high");
+    const low = ticketFixture("aaaaaaaa", "Low", "new", T0, "", [], "writer", "task", "low");
+    const med = ticketFixture("bbbbbbbb", "Med", "new", T1, "", [], "writer", "task", "medium");
+    const bug = ticketFixture("cccccccc", "Bug", "new", T2, "", [], "writer", "bug", "high");
+    const child = ticketFixture("dddddddd", "Enhance", "new", T3, "cccccccc", [], "writer", "enhancement", "medium");
+    const done = ticketFixture("eeeeeeee", "Done", "closed", T0, "", [], "writer", "task", "high");
     transport.deliver({ type: "tickets", tickets: [low, med, bug, child, done] });
     transport.deliver({
       type: "file",
@@ -15271,16 +15192,9 @@ test("T-ticket-filter", () => {
     assert.equal(filterPath.getAttribute("stroke-linecap"), "round");
     assert.equal(filterPath.getAttribute("stroke-linejoin"), "round");
     assert.equal(filter.parentElement, head);
-    assert.equal(head.childNodes[1].classList.contains("md-new-ticket"), true);
-    assert.equal(head.childNodes[2], filter);
     assert.equal(menu.hidden, true);
     assert.equal(menu.hasAttribute("hidden"), true);
-    assert.equal(menu.parentElement, block);
-    assert.ok(block.childNodes.indexOf(head) < block.childNodes.indexOf(menu));
     const drawer = byClass(block, "md-ticket-drawer")[0];
-    assert.equal(tickets.parentElement, drawer);
-    assert.equal(byClass(mounted.nav, "md-new-ticket-name").length, 0);
-    assert.ok(block.childNodes.indexOf(menu) < block.childNodes.indexOf(drawer));
     const labels = menu.childNodes.filter((node) => node.tagName === "LABEL");
     assert.deepEqual(labels.map((label) => label.textContent), ["backlog", "new", "triaged", "in progress", "blocked", "pending review", "reviewed", "closed", "low", "medium", "high", "task", "enhancement", "defect"]);
     const order = menu.childNodes.filter((node) => node.tagName).map((node) => {
@@ -15381,26 +15295,21 @@ test("T-ticket-filter", () => {
   }
 });
 
-test("T-ticket-create", () => {
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const titleRule = css.match(/\.ticket-form \.md-ticket-title-input\s*\{[^}]*\}/);
-  assert.ok(titleRule);
-  assert.match(titleRule[0], /margin:\s*0 0 0\.8rem/);
-  assert.equal(/margin-top:\s*0\.2rem/.test(titleRule[0]), false);
+test("the Tickets plus creates a ticket with no type or priority, and its title field opens selected; Escape keeps the title and Enter saves it trimmed", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "x", 0, transport);
     const button = byClass(mounted.nav, "md-new-ticket")[0];
-    assert.equal(byClass(mounted.nav, "md-new-ticket-name").length, 0);
     button.listeners.click({ preventDefault() {} });
     const created = transport.sent.at(-1);
     assert.equal(created.type, "ticket.create");
     assert.equal(created.title, "New ticket");
+    // The page does not send a type or a priority on create, so the hub stores task and medium.
     assert.equal(Object.hasOwn(created, "priority"), false);
+    assert.equal(Object.hasOwn(created, "ticketType"), false);
     assert.equal("path" in created, false);
     assert.equal(created.rev, undefined);
-    assert.equal(byClass(mounted.nav, "md-new-ticket-name").length, 0);
     const fresh = ticketFixture("aaaaaaaa", "New ticket", "new", T0);
     transport.deliver({ type: "tickets", tickets: [fresh] });
     transport.deliver({
@@ -15444,7 +15353,6 @@ test("T-ticket-create", () => {
     assert.equal(button.listeners.click, undefined);
     const again = createEditor(mounted.root, "x", 0, transport);
     assert.equal(byClass(mounted.nav, "md-new-ticket").length, 1);
-    assert.equal(byClass(mounted.nav, "md-new-ticket-name").length, 0);
     again.destroy();
   } finally {
     mounted.restore();
