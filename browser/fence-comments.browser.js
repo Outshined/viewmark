@@ -612,20 +612,31 @@ const cornerPin = (page, img) => page.eval(`(() => {
   return near.length;
 })()`);
 
-test("after a pin is dropped on a picture, the picture stays drawn and the caret is on a line above or below the image line", async (t) => {
+test("after a pin is dropped on a picture, the picture stays drawn, and the focus is in the new note or on a line above or below the image line", async (t) => {
   const text = "Intro.\n\n![box](box.svg)\n\nEnd.\n";
-  const { page } = await setup(t, text);
+  const { hub, page, file } = await setup(t, text);
   const img = await waitFor(() => pictureBox(page), "the picture drawn");
   assert.ok(await page.clickOffset(text.indexOf("End.") + 2));
   await page.quiet();
   await dragPinOnto(page, img, 0.5, 0.5);
+  await page.until(async () => /```comment c\d+ [0-9.]+,[0-9.]+\n/.test((await hub.show(file)).text), "a pin fence");
   await page.quiet();
-  await sleep(500);
   assert.ok(await pictureBox(page), "the picture is not drawn after the pin");
-  const line = { from: text.indexOf("![box]"), to: text.indexOf("![box]") + "![box](box.svg)".length };
-  const caret = await page.caret();
-  assert.ok(Number.isInteger(caret.focus), `the editor has no caret after the pin: ${JSON.stringify(caret)}`);
-  assert.ok(caret.focus < line.from || caret.focus > line.to, `the caret is on the image line, at ${caret.focus}`);
+  // The drop adds a thread, so its note box may take the focus. Otherwise the editor keeps it,
+  // with the caret off the image line, so the picture is not opened as source.
+  const where = await page.eval(`(() => {
+    const active = document.activeElement;
+    if (active && active.classList.contains("md-comment-body")) return "note";
+    const editor = document.getElementById("editor");
+    if (active && (active === editor || editor.contains(active))) return "editor";
+    return active ? active.tagName : "nothing";
+  })()`);
+  if (where === "editor") {
+    const line = { from: text.indexOf("![box]"), to: text.indexOf("![box]") + "![box](box.svg)".length };
+    const caret = await page.caret();
+    assert.ok(Number.isInteger(caret.focus), `the editor has the focus but no caret after the pin: ${JSON.stringify(caret)}`);
+    assert.ok(caret.focus < line.from || caret.focus > line.to, `the caret is on the image line, at ${caret.focus}`);
+  } else assert.equal(where, "note", `after the pin the focus is on ${where}, not the new note or the editor`);
 });
 
 test("a pointer over a picture shows a draggable pin in its top right corner, and it goes when the pointer leaves, for each picture", async (t) => {

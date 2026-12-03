@@ -13761,10 +13761,33 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     gestureTimer = null;
   }
 
+  // A paragraph's last line is drawn taller than its text, with padding under the text.
+  // Firefox reports the end of the line for a press in that padding. The press is on the
+  // boundary under the pointer (R80), so it is read on the last row of text, at the same x.
+  function paddingRowY(event) {
+    const el = eventElement(event);
+    const line = el && typeof el.closest === "function" ? el.closest(".md-line") : null;
+    if (!line || !root.contains(line) || typeof line.getBoundingClientRect !== "function") return null;
+    if (typeof document.createRange !== "function") return null;
+    const box = line.getBoundingClientRect();
+    if (!box || !(event.clientY <= box.bottom)) return null;
+    const range = document.createRange();
+    if (!range || typeof range.selectNodeContents !== "function" || typeof range.getClientRects !== "function") return null;
+    range.selectNodeContents(line);
+    let last = null;
+    for (const rect of range.getClientRects()) {
+      if (!(rect.bottom > rect.top)) continue;
+      if (!last || rect.bottom > last.bottom) last = rect;
+    }
+    if (!last || !(event.clientY > last.bottom)) return null;
+    return (last.top + last.bottom) / 2;
+  }
+
   function pointMapped(event) {
     if (!event || typeof document.caretPositionFromPoint !== "function") return null;
     if (!Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return null;
-    const pos = document.caretPositionFromPoint(event.clientX, event.clientY);
+    const y = paddingRowY(event);
+    const pos = document.caretPositionFromPoint(event.clientX, y == null ? event.clientY : y);
     if (!pos) return null;
     const mapped = mapOffset(pos.offsetNode, pos.offset);
     if (!Number.isFinite(mapped)) return null;

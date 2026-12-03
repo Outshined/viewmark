@@ -80,7 +80,7 @@ async function paintedCaret(page, newline) {
   assert.fail("the caret is not painted");
 }
 
-test("a tab on a blank line draws the caret on the letter's line", { skip: supports("paint") ? false : "Firefox screenshots leave out the caret" }, async () => {
+test("a click on a line of only a tab rests at its start, and the caret is drawn where the typed letter lands (D16)", { skip: supports("paint") ? false : "Firefox screenshots leave out the caret" }, async () => {
   let hub = null;
   let proxy = null;
   let browser = null;
@@ -93,18 +93,19 @@ test("a tab on a blank line draws the caret on the letter's line", { skip: suppo
     await page.login();
     await hub.create("tab-caret.md", DOC);
     await page.open("tab-caret.md");
-    const newline = DOC.indexOf("\t") + 1;
+    const start = DOC.indexOf("\t");
+    const newline = start + 1;
     assert.equal(DOC[newline], "\n");
     assert.equal(await page.clickOffset(newline), true);
     await page.quiet();
     assert.equal((await hub.show("tab-caret.md")).text, DOC);
     const caret = await page.caret();
-    assert.equal(caret.focus, newline);
+    assert.equal(caret.focus, start);
     const caretAt = await paintedCaret(page, newline);
     await page.type("Q");
     await page.quiet();
-    assert.equal((await hub.show("tab-caret.md")).text, "one\n\n\tQ\n\ntwo\n");
-    const glyph = await page.eval(`window.__qaGlyph(${newline})`);
+    assert.equal((await hub.show("tab-caret.md")).text, "one\n\nQ\t\n\ntwo\n");
+    const glyph = await page.eval(`window.__qaGlyph(${start})`);
     assert.ok(glyph, "typed Q has no glyph");
     assert.ok(Math.abs(glyph.top - caretAt.y) <= 1, `caret y ${caretAt.y}, Q y ${glyph.top}`);
     assert.ok(Math.abs(glyph.left - caretAt.x) <= 1, `caret x ${caretAt.x}, Q x ${glyph.left}`);
