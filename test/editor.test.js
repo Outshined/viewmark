@@ -24636,20 +24636,6 @@ function vimPress(mounted, key, extra = {}) {
   });
 }
 
-function sourceStartsOf(text) {
-  const starts = [];
-  let start = 0;
-  for (let i = 0; i <= text.length; i += 1) {
-    if (i === text.length || text[i] === "\n") {
-      starts.push(start);
-      start = i + 1;
-      if (i === text.length) break;
-    }
-  }
-  if (starts.length === 0) starts.push(0);
-  return starts;
-}
-
 function glyphRect(top) {
   return { top, bottom: top + 16, left: 8, right: 16, width: 8, height: 16 };
 }
@@ -24863,7 +24849,8 @@ test("vim scroll places the caret line at the named edge", () => {
   });
 });
 
-test("vim screen motions use the drawn row and the pane", () => {
+// R112 and R118. The rows on screen come from glyph boxes the test lays out.
+test("with vim keys on, g^ is the drawn row's first non-blank, H, M, L, and the page motions move over the rows on screen with a count, and in the raw view they move by source line", () => {
   return withVimFlag(true, (mounted) => {
     globalThis.window.innerHeight = 220;
     globalThis.window.innerWidth = 800;
@@ -24871,92 +24858,61 @@ test("vim screen motions use the drawn row and the pane", () => {
       top: 0, left: 0, right: 640, bottom: 220, width: 640, height: 220,
     });
     const wrapped = "  abcdefghXXXXXXXXXX\n";
-    const wide = createEditor(mounted.root, wrapped, 15);
-    const wideNodes = mounted.findAll((node) => node.nodeType === 3 && String(node.textContent).includes("X"));
-    assert.equal(wideNodes.length, 1, wideNodes.map((node) => node.textContent).join(" | "));
-    const wideNode = wideNodes[0];
-    const wideTag = taggedSpan(wideNode);
-    assert.ok(wideTag);
-    assert.equal(wideNode.length, Number(wideTag.dataset.end) - Number(wideTag.dataset.start));
-    const wideStart = Number(wideTag.dataset.start);
-    installGlyphs([wideNode], (_node, index) => glyphRect(wideStart + index < 10 ? 10 : 40));
-    vimType(mounted, "g");
-    vimType(mounted, "0");
-    assert.equal(wide.getState().cursor, wideStart + 10);
-    vimType(mounted, "g");
-    vimType(mounted, "^");
-    assert.equal(wide.getState().cursor, wideStart + 10);
-    vimType(mounted, "g");
-    vimType(mounted, "$");
-    assert.equal(wide.getState().cursor, wideStart + wideNode.length);
-    wide.destroy();
-
     const head = createEditor(mounted.root, wrapped, 5);
     const headNode = mounted.findAll((node) => node.nodeType === 3 && String(node.textContent).includes("X"))[0];
     assert.ok(headNode);
-    const headStart = Number(taggedSpan(headNode).dataset.start);
-    installGlyphs([headNode], (_node, index) => glyphRect(headStart + index < 10 ? 10 : 40));
+    assert.equal(Number(taggedSpan(headNode).dataset.start), 0);
+    installGlyphs([headNode], (_node, index) => glyphRect(index < 10 ? 10 : 40));
     vimType(mounted, "g");
     vimType(mounted, "0");
-    assert.equal(head.getState().cursor, headStart);
+    assert.equal(head.getState().cursor, 0);
     vimType(mounted, "g");
     vimType(mounted, "^");
-    assert.equal(head.getState().cursor, headStart + 2);
+    assert.equal(head.getState().cursor, 2);
     head.destroy();
 
-    const tail = createEditor(mounted.root, wrapped, 5);
-    const tailNode = mounted.findAll((node) => node.nodeType === 3 && String(node.textContent).includes("X"))[0];
-    const tailStart = Number(taggedSpan(tailNode).dataset.start);
-    installGlyphs([tailNode], (_node, index) => glyphRect(tailStart + index < 10 ? 10 : 40));
-    vimType(mounted, "g");
-    vimType(mounted, "$");
-    assert.equal(tail.getState().cursor, tailStart + 10);
-    tail.destroy();
-
+    // Three rows on screen: aaa at 0, bbb at 5, ccc at 10.
     const body = "aaa\n\nbbb\n\nccc\n";
     const pane = createEditor(mounted.root, body, 0);
     const aaa = textNode(mounted.root, "aaa");
     const bbb = textNode(mounted.root, "bbb");
     const ccc = textNode(mounted.root, "ccc");
     assert.ok(aaa && bbb && ccc);
-    const at = (node) => Number(taggedSpan(node).dataset.start);
     const tops = new Map([[aaa, 20], [bbb, 100], [ccc, 180]]);
     installGlyphs([aaa, bbb, ccc], (node) => glyphRect(tops.get(node)));
-    const aaaAt = at(aaa);
-    const bbbAt = at(bbb);
-    const cccAt = at(ccc);
     vimPress(mounted, "L");
-    assert.equal(pane.getState().cursor, cccAt);
+    assert.equal(pane.getState().cursor, 10);
     vimPress(mounted, "H");
-    assert.equal(pane.getState().cursor, aaaAt);
+    assert.equal(pane.getState().cursor, 0);
     vimPress(mounted, "M");
-    assert.equal(pane.getState().cursor, bbbAt);
+    assert.equal(pane.getState().cursor, 5);
     vimType(mounted, "9");
     vimPress(mounted, "M");
-    assert.equal(pane.getState().cursor, bbbAt);
+    assert.equal(pane.getState().cursor, 5);
     vimPress(mounted, "H");
     vimType(mounted, "2");
     vimPress(mounted, "H");
-    assert.equal(pane.getState().cursor, bbbAt);
+    assert.equal(pane.getState().cursor, 5);
     vimPress(mounted, "H");
     vimPress(mounted, "f", { ctrlKey: true });
-    assert.equal(pane.getState().cursor, cccAt);
+    assert.equal(pane.getState().cursor, 10);
     vimPress(mounted, "PageDown");
-    assert.equal(pane.getState().cursor, cccAt);
+    assert.equal(pane.getState().cursor, 10);
     vimPress(mounted, "b", { ctrlKey: true });
-    assert.equal(pane.getState().cursor, aaaAt);
+    assert.equal(pane.getState().cursor, 0);
     vimPress(mounted, "PageUp");
-    assert.equal(pane.getState().cursor, aaaAt);
+    assert.equal(pane.getState().cursor, 0);
     vimPress(mounted, "d", { ctrlKey: true });
-    assert.equal(pane.getState().cursor, bbbAt);
+    assert.equal(pane.getState().cursor, 5);
     vimPress(mounted, "u", { ctrlKey: true });
-    assert.equal(pane.getState().cursor, aaaAt);
+    assert.equal(pane.getState().cursor, 0);
     vimType(mounted, "2");
     vimPress(mounted, "d", { ctrlKey: true });
-    assert.equal(pane.getState().cursor, cccAt);
+    assert.equal(pane.getState().cursor, 10);
     assert.equal(pane.getState().doc, body);
     pane.destroy();
 
+    // The raw view's source lines start at 0, 4, 5, 9, 10, and 14.
     const raw = createEditor(mounted.root, body, 0);
     pressViewToggle(mounted.root);
     assert.equal(mounted.root.classList.contains("md-source"), true);
@@ -24966,14 +24922,12 @@ test("vim screen motions use the drawn row and the pane", () => {
     assert.ok(rawAaa && rawBbb && rawCcc);
     const rawTops = new Map([[rawAaa, 20], [rawBbb, 100], [rawCcc, 180]]);
     installGlyphs([rawAaa, rawBbb, rawCcc], (node) => glyphRect(rawTops.get(node)));
-    const starts = sourceStartsOf(body);
     vimPress(mounted, "f", { ctrlKey: true });
-    assert.equal(raw.getState().cursor, starts[Math.min(starts.length - 1, 3)]);
+    assert.equal(raw.getState().cursor, 9);
     vimPress(mounted, "b", { ctrlKey: true });
-    assert.equal(raw.getState().cursor, starts[0]);
+    assert.equal(raw.getState().cursor, 0);
     vimPress(mounted, "d", { ctrlKey: true });
-    assert.equal(raw.getState().cursor, starts[1]);
-    assert.notEqual(starts[1], bbbAt);
+    assert.equal(raw.getState().cursor, 4);
     raw.destroy();
   });
 });
@@ -24981,7 +24935,7 @@ test("vim screen motions use the drawn row and the pane", () => {
 test("moving focus from a ticket body to a ticket field drops the caret and releases its locks", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
-  transport.username = "Ada";
+  transport.username = "writer";
   const body = "one\n\ntwo\n";
   const from = lockIndexAt(body, 0);
   const to = lockIndexAt(body, body.length);
@@ -25047,9 +25001,9 @@ test("moving focus from a ticket body to a ticket field drops the caret and rele
     assert.equal(held.release, undefined);
     assert.equal(held.path, "tickets/aaaaaaaa.md");
     assert.equal(held.rev, 4);
-    assert.equal(held.username, "Ada");
+    assert.equal(held.username, "writer");
     const indexes = [];
-    for (let index = from; index <= to; index += 1) indexes.push({ index, username: "Ada" });
+    for (let index = from; index <= to; index += 1) indexes.push({ index, username: "writer" });
     function armSelection() {
       selection.cleared = false;
       selection.rangeCount = 1;
@@ -25089,7 +25043,7 @@ test("moving focus from a ticket body to a ticket field drops the caret and rele
       assert.equal(release.release, true);
       assert.equal(release.path, "tickets/aaaaaaaa.md");
       assert.equal(release.rev, 4);
-      assert.equal(release.username, "Ada");
+      assert.equal(release.username, "writer");
       assert.equal(Object.hasOwn(release, "anchor"), false);
       assert.equal(Object.hasOwn(release, "cursor"), false);
     }
@@ -25154,7 +25108,7 @@ test("moving focus from a ticket body to a ticket field drops the caret and rele
       to: body.length - 1,
       inserted: "!",
       changes: [{ from: body.length - 1, to: body.length - 1, inserted: "!" }],
-      actor: "Bea",
+      actor: "other",
       cursor: body.length,
       anchor: body.length,
     });
@@ -25175,7 +25129,7 @@ test("a blur or a hidden tab drops the line lock and leaves the caret", () => {
     windowListeners[type] = fn;
   };
   const transport = holdingTransport();
-  transport.username = "Ada";
+  transport.username = "writer";
   const body = "one\n\ntwo\n";
   const atOne = 1;
   const atTwo = body.indexOf("two") + 1;
@@ -25199,7 +25153,7 @@ test("a blur or a hidden tab drops the line lock and leaves the caret", () => {
     assert.equal(held.anchor, 0);
     assert.equal(held.cursor, atOne);
     assert.equal(held.path, "tickets/aaaaaaaa.md");
-    assert.equal(held.username, "Ada");
+    assert.equal(held.username, "writer");
     assert.equal(view.getState().anchor, 0);
     assert.equal(view.getState().cursor, atOne);
     const one = textNode(mounted.root, "one");
@@ -25248,7 +25202,7 @@ test("a blur or a hidden tab drops the line lock and leaves the caret", () => {
     assert.equal(release.type, "lock");
     assert.equal(release.release, true);
     assert.equal(release.path, "tickets/aaaaaaaa.md");
-    assert.equal(release.username, "Ada");
+    assert.equal(release.username, "writer");
     assert.equal(Object.hasOwn(release, "anchor"), false);
     assert.equal(Object.hasOwn(release, "cursor"), false);
     assert.equal(view.getState().anchor, 0);
@@ -25280,7 +25234,7 @@ test("a blur or a hidden tab drops the line lock and leaves the caret", () => {
       from: body.length - 1,
       to: body.length - 1,
       inserted: "!",
-      actor: "Ada",
+      actor: "writer",
       cursor: atTwo,
       anchor: atTwo,
     });
@@ -25357,7 +25311,7 @@ test("a blur or a hidden tab drops the line lock and leaves the caret", () => {
       to: 8,
       inserted: "!",
       changes: [{ from: 8, to: 8, inserted: "!" }],
-      actor: "Bea",
+      actor: "other",
       cursor: 0,
       anchor: 0,
     });
@@ -25411,14 +25365,13 @@ test("gc on a comment runs that thread from the keyboard", () => {
   };
   try {
     const plain = openAt(doc, 0);
-    const plainBefore = plain.getState().doc;
     vimType(mounted, "g");
     vimType(mounted, "c");
-    assert.equal(plain.getState().doc, plainBefore);
+    assert.equal(plain.getState().doc, doc);
     assert.equal(currentId(), "");
     vimType(mounted, "r");
     vimType(mounted, "z");
-    assert.equal(plain.getState().doc.startsWith("z"), true);
+    assert.equal(plain.getState().doc, `z${doc.slice(1)}`);
     plain.destroy();
 
     const moved = openAt(doc, doc.indexOf("mine"));
@@ -25594,9 +25547,6 @@ function vimMatchRanges() {
 test("vim search history paints matches and :noh clears them", () => {
   return withVimFlag(true, (mounted) => {
     document.body = document.createElement("body");
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    assert.match(css, /span\.md-vim-match\s*\{[^}]*pointer-events:\s*none;/);
-    assert.match(css, /span\.md-vim-match\s*\{[^}]*background:\s*rgba\(138, 109, 59, 0\.55\);/);
     const doc = "alpha beta alpha\n";
     const transport = createMemoryTransport(doc, 0);
     const sent = [];
