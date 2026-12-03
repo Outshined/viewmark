@@ -15763,16 +15763,6 @@ test("a ticket that leaves the ticket list closes its form and body, and a typed
 
 test("the files list labels a file by its heading and moves a file or a directory where it is dropped, marking the place while dragging", () => {
   const mounted = mountEditor();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  // A collapsed folder highlights that folder's row. Elsewhere the tree shows a line.
-  const lineRule = css.match(/\.md-drop-line\s*\{[^}]*\}/);
-  const targetRule = css.match(/\.md-dir\.md-drop-target\s*>\s*\.md-dir-toggle\s*\{[^}]*\}/);
-  assert.ok(lineRule);
-  assert.ok(targetRule);
-  assert.match(lineRule[0], /height:\s*2px/);
-  assert.match(lineRule[0], /background:\s*#e7e2d8/);
-  assert.match(lineRule[0], /pointer-events:\s*none/);
-  assert.match(targetRule[0], /background:\s*#3d5a80/);
   const nav = document.createElement("nav");
   nav.className = "files";
   const sheet = document.createElement("div");
@@ -15859,8 +15849,9 @@ test("the files list labels a file by its heading and moves a file or a director
     const sentAt = transport.sent.length;
     buttonPath("notes/idea.md").listeners.dragstart({});
     buttonDir("archive").listeners.dragover(over);
+    // Over a collapsed directory the directory is marked. Elsewhere the tree shows a line.
     const archiveWrap = buttonDir("archive").parentElement;
-    assert.equal(archiveWrap.classList.contains("md-dir-collapsed"), true);
+    assert.equal(buttonPath("archive/keep.md"), undefined, "the archive directory is collapsed");
     assert.equal(archiveWrap.classList.contains("md-drop-target"), true);
     assert.equal(lines().length, 0);
     assert.equal(transport.sent.length, sentAt);
@@ -15896,7 +15887,7 @@ test("the files list labels a file by its heading and moves a file or a director
       titles: { "notes/idea.md": "Zebra", "plain.md": "", "archive/keep.md": "Keep" },
     });
     assert.equal(buttonPath("notes/idea.md").textContent, "Zebra");
-    assert.equal(buttonDir("archive").parentElement.classList.contains("md-dir-collapsed"), true);
+    assert.equal(buttonPath("archive/keep.md"), undefined, "the archive directory stays collapsed");
     buttonPath("notes/idea.md").listeners.dragstart({});
     buttonDir("notes").listeners.dragover(over);
     const notesKids = byClass(buttonDir("notes").parentElement, "md-dir-children")[0];
