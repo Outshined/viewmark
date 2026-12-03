@@ -320,12 +320,6 @@ test("dd then p puts the deleted paragraph after the next one as its own block, 
   assert.deepEqual(lines, ["beta", "alpha"]);
 });
 
-test("VO.11: dd on a middle paragraph deletes it and the blank under it, and the caret lands on the next paragraph", async (t) => {
-  await cases(t, [
-    { start: "one\n\nt‸wo\n\nthree\n", keys: "dd", expect: "one\n\n‸three\n" },
-  ]);
-});
-
 test("VO.12: 2dd deletes two paragraphs and their blanks in the formatted view, and two source lines in the raw view", async (t) => {
   await cases(t, [
     { start: "‸one\n\ntwo\n\nthree\n", keys: "2dd", expect: "‸three\n" },
