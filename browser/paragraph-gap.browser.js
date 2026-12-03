@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { REPO, USER, cli, launchBrowser, Page, startHub } from "./harness.js";
 
-// Ticket yjd3apk5, the Acceptance section of its body. In formatted text the blank line between
-// two paragraphs is padding, not a line (R7): it takes no height and the caret never stops on it.
-// Enter at the end of a paragraph writes that blank line (R24), and the caret's line is drawn
-// directly under the paragraph. The cells check bytes and offsets; this file checks the drawing.
-// Every action is a real key or mouse event.
+// In formatted text the blank line between two paragraphs is padding, not a line (R7): it takes
+// no height and the caret never stops on it. It goes from the last line of one paragraph to the
+// first line of the next. Enter at the end of a paragraph writes that blank line (R24), and the
+// caret's line is drawn directly under the paragraph. The cells check bytes and offsets; this
+// file checks the drawing. Every action is a real key or mouse event.
 
 const TOGGLE = "#editor button.md-view-toggle";
 
@@ -165,30 +165,82 @@ test("Enter, then one Backspace, gives back hello with the caret drawn at its en
   assert.ok(Math.abs(caret.rect.x - o.right) <= 2 && Math.abs(y - middle(o)) <= 2, `the caret is drawn at x ${caret.rect.x.toFixed(1)} y ${y.toFixed(1)}, not after the o of hello at x ${o.right.toFixed(1)} y ${middle(o).toFixed(1)}`);
 });
 
-test("the caret never stops on the blank line between two paragraphs", async (t) => {
+test("the caret goes from the last line of one paragraph to the first line of the next, and never stops on the blank line between them", async (t) => {
   const { page } = await setup(t, { "a.md": "hello\n\nnext\n" });
-  const BLANK = 6;
+  // hello is 0 to 5, the blank line is 6, and next is 7 to 11.
   const moves = [
-    ["→ from the end of hello", 5, "→"],
-    ["← from the start of next", 7, "←"],
-    ["↓ from hello", 2, "↓"],
-    ["↑ from next", 9, "↑"],
+    ["→ from the end of hello", 5, "→", [7, 7]],
+    ["← from the start of next", 7, "←", [5, 5]],
+    ["↓ from hello", 2, "↓", [7, 11]],
+    ["↑ from next", 9, "↑", [0, 5]],
   ];
-  for (const [what, offset, key] of moves) {
+  for (const [what, offset, key, [low, high]] of moves) {
     await open(page, "a.md", offset);
+    assert.equal((await page.caret()).focus, offset, `${what}: the click did not put the caret at ${offset}`);
     await page.key(key);
     await page.quiet();
     const caret = await page.caret();
-    assert.notEqual(caret.focus, BLANK, `${what} left the caret on the blank line`);
+    assert.equal(caret.anchor, caret.focus, `${what}: the caret is not collapsed`);
+    assert.ok(caret.focus >= low && caret.focus <= high, `${what}: the caret is at ${caret.focus}, not ${low === high ? low : `on the line ${low} to ${high}`}`);
   }
-  // A click in the gap: in hello's padding, under its text.
-  await open(page, "a.md", 2);
+  // A click in the gap: in hello's padding, under its text, is on hello's last line.
+  await open(page, "a.md", 0);
   const hello = lineOf(await lines(page), "hello");
-  const o = await page.eval(`window.__qaGlyph(2)`);
-  await page.click(o.left + 1, hello.bottom - 3);
+  const glyph = await page.eval(`window.__qaGlyph(2)`);
+  await page.click(glyph.left + 1, hello.bottom - 3);
   await page.quiet();
-  assert.notEqual((await page.caret()).focus, BLANK, "a click in the gap left the caret on the blank line");
+  const clicked = await page.caret();
+  assert.equal(clicked.focus, 2, `a click in hello's padding under its third letter put the caret at ${clicked.focus}`);
+  assert.equal(clicked.anchor, 2);
 });
+
+// QA's reading of D31, not approved: the blank line that keeps a paragraph out of a list item or
+// a quote is drawn as R7 draws the one between paragraphs, with no height and no caret stop, so
+// there is no empty line there for Delete to take.
+for (const [label, body, kind] of [
+  ["a list item", "- a\n\nnext\n", "md-li"],
+  ["a quote", "> a\n\nnext\n", "md-quote"],
+]) {
+  test(`between ${label} and a paragraph the blank line takes no height, and ↓, ↑, and a click in the gap never leave the caret on it`, async (t) => {
+    const { hub, page } = await setup(t, { "a.md": body });
+    // The text of the item or the quote is 2 to 3, the blank line is 4, and next is 5 to 9.
+    const BLANK = 4;
+    const hasKind = (line, name) => line.kind.split(/\s+/).includes(name);
+    const drawn = () => page.eval(`[...document.querySelectorAll("#editor .md-line")].map((line) => {
+      const r = line.getBoundingClientRect();
+      return { kind: line.className, text: line.textContent, top: r.top, bottom: r.bottom, height: r.height };
+    })`);
+    const apart = async (where) => {
+      assert.equal(await bytes(hub, "a.md"), body, `${where}: the file changed`);
+      const all = await drawn();
+      const block = all.find((line) => hasKind(line, kind) && line.text.includes("a") && !line.text.includes("next"));
+      const next = all.find((line) => line.text === "next");
+      assert.ok(block && next, `${where}: the two blocks are not drawn apart: ${JSON.stringify(all.map((line) => line.text))}`);
+      assert.ok(!hasKind(next, kind), `${where}: next is drawn as part of ${label}: ${next.kind}`);
+      assert.deepEqual(between(all, block.bottom, next.top).map((line) => line.text), [], `${where}: an empty line is drawn between the blocks`);
+      return { block, next };
+    };
+    await open(page, "a.md", 2);
+    await apart("with the caret in the first block");
+    await page.key("↓");
+    await page.quiet();
+    let caret = await page.caret();
+    assert.ok(caret.focus >= 5 && caret.focus <= 9 && caret.anchor === caret.focus, `↓ from ${label} put the caret at ${caret.focus}, not on next`);
+    await open(page, "a.md", 5);
+    await page.key("↑");
+    await page.quiet();
+    caret = await page.caret();
+    assert.ok(caret.focus >= 0 && caret.focus <= 3 && caret.anchor === caret.focus, `↑ from next put the caret at ${caret.focus}, not on ${label}`);
+    // A click on the lowest pixel row of the first block, in the gap above next.
+    const { block } = await apart("with the caret back in the first block");
+    const glyph = await page.eval(`window.__qaGlyph(2)`);
+    await page.click(glyph.left + 1, block.bottom - 1);
+    await page.quiet();
+    caret = await page.caret();
+    assert.notEqual(caret.focus, BLANK, "a click in the gap put the caret on the blank line");
+    await apart("after the click");
+  });
+}
 
 test("the caret never stops on the blank line Enter wrote", async (t) => {
   const { page } = await setup(t, { "a.md": "hello\n" });
