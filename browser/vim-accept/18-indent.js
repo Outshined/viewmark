@@ -4,7 +4,6 @@ import { launchBrowser, Page, startHub } from "../harness.js";
 
 // The flag is read once, when the editor is created. A later write does not turn keys on.
 const VIM = "viewmark.vim";
-const TICKET = "7vdep2z4";
 const CTRL_T = { key: "t", modifiers: ["Ctrl"] };
 const CTRL_D = { key: "d", modifiers: ["Ctrl"] };
 
@@ -104,20 +103,20 @@ async function cell(t, cases) {
   assert.equal(errors.length, 0, errors.join("\n"));
 }
 
-test(`VD.1 (ticket ${TICKET})`, async (t) => {
+test("VD.1: >> on a line that is not a list item writes one leading tab", async (t) => {
   await cell(t, [
     { file: "vd1.md", start: "al‸pha\n", keys: [">", ">"], end: "\t‸alpha\n" },
   ]);
 });
 
-test(`VD.2 (ticket ${TICKET})`, async (t) => {
+test("VD.2: >> on a list item writes one leading tab, and an ordered item that starts a new level is numbered 1", async (t) => {
   await cell(t, [
     { file: "vd2-bullet.md", start: "- a\n- ‸b\n", keys: [">", ">"], end: "- a\n\t‸- b\n" },
     { file: "vd2-ordered.md", start: "1. a\n2. ‸b\n", keys: [">", ">"], end: "1. a\n\t‸1. b\n" },
   ]);
 });
 
-test(`VD.3 (ticket ${TICKET})`, async (t) => {
+test("VD.3: << removes one leading tab, lifts a nested item onto its text, and leaves leading spaces or a top-level item as they are", async (t) => {
   const spaces = "  al‸pha\n";
   const top = "- ‸a\n";
   await cell(t, [
@@ -128,7 +127,7 @@ test(`VD.3 (ticket ${TICKET})`, async (t) => {
   ]);
 });
 
-test(`VD.4 (ticket ${TICKET})`, async (t) => {
+test("VD.4: a count, a j motion, or ip gives > that many source lines, in one edit", async (t) => {
   const lines = "‸a\nb\nc\nd\n";
   await cell(t, [
     { file: "vd4-count.md", start: lines, keys: ["3", ">", ">"], end: "\t‸a\n\tb\n\tc\nd\n" },
@@ -142,14 +141,14 @@ test(`VD.4 (ticket ${TICKET})`, async (t) => {
   ]);
 });
 
-test(`VD.5 (ticket ${TICKET})`, async (t) => {
+test("VD.5: Ctrl-T in Insert adds a leading tab and Ctrl-D removes one, and the caret stays on its text", async (t) => {
   await cell(t, [
     { file: "vd5-in.md", start: "al‸pha\n", keys: ["i", CTRL_T], end: "\tal‸pha\n", opts: { status: "I" } },
     { file: "vd5-out.md", start: "\tal‸pha\n", keys: ["i", CTRL_D], end: "al‸pha\n", opts: { status: "I" } },
   ]);
 });
 
-test(`VD.6 (ticket ${TICKET})`, async (t) => {
+test("VD.6: == moves a list item to one level under the item above and leaves a plain line as it is", async (t) => {
   const plain = "al‸pha\n";
   await cell(t, [
     { file: "vd6-item.md", start: "- a\n\t\t- ‸b\n", keys: ["=", "="], end: "- a\n\t‸- b\n" },
@@ -157,7 +156,7 @@ test(`VD.6 (ticket ${TICKET})`, async (t) => {
   ]);
 });
 
-test(`VD.7 (ticket ${TICKET})`, async (t) => {
+test("VD.7: ]p and [p put a yanked item after or before the line and reindent it under the item above, in one edit", async (t) => {
   const item = "- a\n- ‸b\n";
   await cell(t, [
     { file: "vd7-after.md", start: item, keys: ["y", "y", "]", "p"], end: "- a\n- b\n\t‸- b\n" },

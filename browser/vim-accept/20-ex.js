@@ -4,11 +4,10 @@ import { launchBrowser, Page, startHub } from "../harness.js";
 
 // The flag is read once, when the editor is created. A later write does not turn keys on.
 const VIM = "viewmark.vim";
-const TICKET = "7vdep2z4";
 const TIMEOUT = 180_000;
 
-function cell(id) {
-  return `${id} (ticket ${TICKET})`;
+function cell(id, behavior) {
+  return `${id}: ${behavior}`;
 }
 
 // ‸ is the focus and « is the anchor. Neither character is part of the document.
@@ -137,21 +136,21 @@ async function refused(page, hub, file, command) {
   assert.equal(await vimStatus(page), "N", command);
 }
 
-test(cell("VE.1"), { timeout: TIMEOUT }, async (t) => {
+test(cell("VE.1", ":s/old/new/ replaces the first match on the source line, and a final g replaces every match on it"), { timeout: TIMEOUT }, async (t) => {
   const start = "banana\nalpha\n";
   const { hub, page } = await setup(t, { "s.md": start, "sg.md": start });
   await substitute(page, hub, "s.md", "‸banana\nalpha\n", "s/a/o/", "bonana\nalpha\n");
   await substitute(page, hub, "sg.md", "‸banana\nalpha\n", "s/a/o/g", "bonono\nalpha\n");
 });
 
-test(cell("VE.2"), { timeout: TIMEOUT }, async (t) => {
+test(cell("VE.2", ":%s replaces the first match in the document, and :%s with g replaces every match"), { timeout: TIMEOUT }, async (t) => {
   const start = "banana\nalpha\n";
   const { hub, page } = await setup(t, { "all.md": start, "first.md": start });
   await substitute(page, hub, "all.md", "‸banana\nalpha\n", "%s/a/o/g", "bonono\nolpho\n");
   await substitute(page, hub, "first.md", "‸banana\nalpha\n", "%s/a/o/", "bonana\nalpha\n");
 });
 
-test(cell("VE.3"), { timeout: TIMEOUT }, async (t) => {
+test(cell("VE.3", "every prefix of substitute, s included, runs the substitute"), { timeout: TIMEOUT }, async (t) => {
   const start = "banana\nalpha\n";
   const names = prefixes("substitute");
   const files = {};
@@ -162,7 +161,7 @@ test(cell("VE.3"), { timeout: TIMEOUT }, async (t) => {
   }
 });
 
-test(cell("VE.4"), { timeout: TIMEOUT }, async (t) => {
+test(cell("VE.4", "\\/ in a field is a slash, and every other character of both fields is literal"), { timeout: TIMEOUT }, async (t) => {
   const { hub, page } = await setup(t, {
     "slash.md": "a/xb\n",
     "percent.md": "a\\%b\n",
@@ -173,7 +172,7 @@ test(cell("VE.4"), { timeout: TIMEOUT }, async (t) => {
   await substitute(page, hub, "literal.md", "‸ab\n", "s/a/$1&\\1/", "$1&\\1b\n");
 });
 
-test(cell("VE.5"), { timeout: TIMEOUT }, async (t) => {
+test(cell("VE.5", "a substitute with a malformed field or another range writes nothing, and : in visual returns to Normal and writes nothing"), { timeout: TIMEOUT }, async (t) => {
   const file = "a.md";
   const start = "banana\nalpha\n";
   const { hub, page } = await setup(t, { [file]: start });
@@ -195,7 +194,7 @@ test(cell("VE.5"), { timeout: TIMEOUT }, async (t) => {
   assert.equal(await vimStatus(page), "N");
 });
 
-test(cell("VE.6"), { timeout: TIMEOUT }, async (t) => {
+test(cell("VE.6", ":d deletes the source line, and :%d clears the document"), { timeout: TIMEOUT }, async (t) => {
   const start = "alpha\nbeta\ngamma\n";
   const { hub, page } = await setup(t, { "line.md": start, "all.md": start });
 
@@ -203,10 +202,12 @@ test(cell("VE.6"), { timeout: TIMEOUT }, async (t) => {
   const lineBefore = await hub.show("line.md");
   await typeEx(page, "d");
   const line = await hub.show("line.md");
-  assert.equal(line.text, "", `d got ${JSON.stringify(line.text)}`);
+  // Without %, delete uses the source line (R121). As in stock vim, the caret goes to the first
+  // non-blank of the line that takes its place.
+  assert.equal(line.text, "alpha\ngamma\n", `d got ${JSON.stringify(line.text)}`);
   assert.equal(line.rev, lineBefore.rev + 1, `d rev ${lineBefore.rev} -> ${line.rev}`);
   const lineCaret = await page.caret();
-  assert.equal(lineCaret.focus, 0, `d caret ${lineCaret.focus}`);
+  assert.equal(lineCaret.focus, "alpha\n".length, `d caret ${lineCaret.focus}`);
   assert.equal(lineCaret.anchor, lineCaret.focus);
   assert.equal(await vimStatus(page), "N");
 
@@ -222,7 +223,7 @@ test(cell("VE.6"), { timeout: TIMEOUT }, async (t) => {
   assert.equal(await vimStatus(page), "N");
 });
 
-test(cell("VE.7"), { timeout: TIMEOUT }, async (t) => {
+test(cell("VE.7", ":j joins the next line with a space, and :y yanks the line for p without writing"), { timeout: TIMEOUT }, async (t) => {
   const { hub, page } = await setup(t, { "join.md": "alpha\nbeta\n", "yank.md": "alpha\n" });
 
   await openMarked(page, "join.md", "al‸pha\nbeta\n");
@@ -250,7 +251,7 @@ test(cell("VE.7"), { timeout: TIMEOUT }, async (t) => {
   assert.equal(caret.anchor, caret.focus);
 });
 
-test(cell("VE.8"), { timeout: TIMEOUT }, async (t) => {
+test(cell("VE.8", ":u and :undo undo as u does, :red and :redo redo as Ctrl-R does, and :re is not a redo"), { timeout: TIMEOUT }, async (t) => {
   const file = "a.md";
   const { hub, page } = await setup(t, { [file]: "banana\n" });
   await openMarked(page, file, "‸banana\n");
@@ -354,7 +355,7 @@ test(cell("VE.8"), { timeout: TIMEOUT }, async (t) => {
   assert.equal(caret.anchor, editedCaret.anchor, "Ctrl+R anchor");
 });
 
-test(cell("VE.9"), { timeout: TIMEOUT }, async (t) => {
+test(cell("VE.9", "an ex command outside the list writes nothing and returns to Normal"), { timeout: TIMEOUT }, async (t) => {
   const file = "a.md";
   const { hub, page } = await setup(t, { [file]: "banana\nalpha\n" });
   await openMarked(page, file, "‸banana\nalpha\n");
@@ -366,7 +367,7 @@ test(cell("VE.9"), { timeout: TIMEOUT }, async (t) => {
   }
 });
 
-test(cell("VE.10"), { timeout: TIMEOUT }, async (t) => {
+test(cell("VE.10", ":s leaves the caret on the first non-blank of the changed line"), { timeout: TIMEOUT }, async (t) => {
   const { hub, page } = await setup(t, { "a.md": "  banana\n" });
   await substitute(page, hub, "a.md", "  ‸banana\n", "s/a/o/", "  bonana\n");
 });

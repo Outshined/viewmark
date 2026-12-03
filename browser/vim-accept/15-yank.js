@@ -102,7 +102,7 @@ async function expectBytes(hub, file, text, rev) {
   return shown;
 }
 
-test("VY.1 (ticket 7vdep2z4)", async (t) => {
+test("VY.1: yy and Y yank the vim line with no edit, p puts it after as its own block, P puts it before, and in the raw view p puts one source line after", async (t) => {
   const { hub, page } = await setup(t);
   const errors = [];
   async function part(label, fn) {
@@ -148,7 +148,7 @@ test("VY.1 (ticket 7vdep2z4)", async (t) => {
   assert.deepEqual(errors, []);
 });
 
-test("VY.2 (ticket 7vdep2z4)", async (t) => {
+test("VY.2: dd fills the register, and p in the emptied document puts the deleted paragraph back", async (t) => {
   const { hub, page } = await setup(t);
   const file = "vy2.md";
   const snap = await openMarked(hub, page, file, "‸one\ntwo\n", false);
@@ -158,7 +158,7 @@ test("VY.2 (ticket 7vdep2z4)", async (t) => {
   await expectMarked(hub, page, file, "‸one\ntwo\n", snap.rev + 2);
 });
 
-test("VY.3 (ticket 7vdep2z4)", async (t) => {
+test("VY.3: yy on a paragraph with a single newline and no final newline yanks the whole paragraph, and p puts it after as its own block", async (t) => {
   const { hub, page } = await setup(t);
   const file = "vy3.md";
   const snap = await openMarked(hub, page, file, "alpha\n‸beta", false);
@@ -170,7 +170,7 @@ test("VY.3 (ticket 7vdep2z4)", async (t) => {
   await expectMarked(hub, page, file, "alpha\nbeta\n\n‸alpha\nbeta\n", snap.rev + 1);
 });
 
-test("VY.4 (ticket 7vdep2z4)", async (t) => {
+test("VY.4: p of a yanked line with leading spaces puts it after and rests the caret on its first non-blank", async (t) => {
   const { hub, page } = await setup(t);
   const file = "vy4.md";
   const snap = await openMarked(hub, page, file, "‸  alpha\n", false);
@@ -180,7 +180,7 @@ test("VY.4 (ticket 7vdep2z4)", async (t) => {
   await expectMarked(hub, page, file, "  alpha\n\n  ‸alpha\n", snap.rev + 1);
 });
 
-test("VY.5 (ticket 7vdep2z4)", async (t) => {
+test("VY.5: yw and P put the word before the caret, and x then p puts the deleted character after it", async (t) => {
   const { hub, page } = await setup(t);
 
   const word = await openMarked(hub, page, "vy5-upper-p.md", "‸alpha beta\n", false);
@@ -198,7 +198,7 @@ test("VY.5 (ticket 7vdep2z4)", async (t) => {
   await expectMarked(hub, page, "vy5-p.md", "b‸a\n", cut.rev + 2);
 });
 
-test("VY.6 (ticket 7vdep2z4)", async (t) => {
+test("VY.6: yy leaves the clipboard as it was, and Ctrl+V in Normal pastes the clipboard at the caret", async (t) => {
   const { hub, page } = await setup(t);
   const file = "vy6.md";
   const snap = await openMarked(hub, page, file, "‸alpha\n", false);
@@ -215,7 +215,7 @@ test("VY.6 (ticket 7vdep2z4)", async (t) => {
   await expectBytes(hub, file, `${CLIP}alpha\n`, snap.rev + 1);
 });
 
-test("VY.7 (ticket 7vdep2z4)", async (t) => {
+test("VY.7: the register is page memory, so after a reload p and P put nothing", async (t) => {
   const { hub, page } = await setup(t);
   const file = "vy7.md";
   const snap = await openMarked(hub, page, file, "‸alpha\n\nbeta\n", false);
@@ -240,7 +240,7 @@ test("VY.7 (ticket 7vdep2z4)", async (t) => {
   await expectBytes(hub, file, again.text, again.rev);
 });
 
-test("VY.8 (ticket 7vdep2z4)", async (t) => {
+test("VY.8: yw leaves the caret where it was, and yb moves it to the start of the yanked word, with no edit", async (t) => {
   const { hub, page } = await setup(t);
 
   const forward = await openMarked(hub, page, "vy8-w.md", "al‸pha beta\n", false);
@@ -253,7 +253,7 @@ test("VY.8 (ticket 7vdep2z4)", async (t) => {
   await expectMarked(hub, page, "vy8-b.md", "alpha ‸beta\n", back.rev);
 });
 
-test("VJ.1 (ticket 7vdep2z4)", async (t) => {
+test("VJ.1: in the raw view J joins the next source line with a space and rests the caret on that space", async (t) => {
   const { hub, page } = await setup(t);
   const file = "vj1.md";
   const snap = await openMarked(hub, page, file, "al‸pha\nbeta\n", true);
@@ -261,7 +261,7 @@ test("VJ.1 (ticket 7vdep2z4)", async (t) => {
   await expectMarked(hub, page, file, "alpha‸ beta\n", snap.rev + 1);
 });
 
-test("VJ.2 (ticket 7vdep2z4)", async (t) => {
+test("VJ.2: J on a source line that ends in a space joins the next one without adding a second space", async (t) => {
   const { hub, page } = await setup(t);
   const file = "vj2.md";
   const snap = await openMarked(hub, page, file, "al‸pha \nbeta\n", false);
@@ -269,15 +269,17 @@ test("VJ.2 (ticket 7vdep2z4)", async (t) => {
   await expectBytes(hub, file, "alpha beta\n", snap.rev + 1);
 });
 
-test("VJ.3 (ticket 7vdep2z4)", async (t) => {
+// R119: J joins with a space, and gJ without one. No rule makes a join of two paragraphs an
+// exception, so J there writes the space and rests on it, as VJ.1 does on source lines.
+test("VJ.3: J on a paragraph joins the next paragraph with a space and rests the caret on that space", async (t) => {
   const { hub, page } = await setup(t);
   const file = "vj3.md";
   const snap = await openMarked(hub, page, file, "on‸e\n\ntwo\n", false);
   await keys(page, "J");
-  await expectMarked(hub, page, file, "one‸two\n", snap.rev + 1);
+  await expectMarked(hub, page, file, "one‸ two\n", snap.rev + 1);
 });
 
-test("VJ.4 (ticket 7vdep2z4)", async (t) => {
+test("VJ.4: in the raw view gJ joins the next source line with no space", async (t) => {
   const { hub, page } = await setup(t);
   const file = "vj4.md";
   const snap = await openMarked(hub, page, file, "al‸pha\nbeta\n", true);
@@ -285,7 +287,7 @@ test("VJ.4 (ticket 7vdep2z4)", async (t) => {
   await expectMarked(hub, page, file, "alpha‸beta\n", snap.rev + 1);
 });
 
-test("VJ.5 (ticket 7vdep2z4)", async (t) => {
+test("VJ.5: 3J joins three vim lines with a space between each, source lines in the raw view and paragraphs in the formatted view", async (t) => {
   const { hub, page } = await setup(t);
 
   const raw = await openMarked(hub, page, "vj5-raw.md", "‸a\nb\nc\nd\n", true);
@@ -294,5 +296,5 @@ test("VJ.5 (ticket 7vdep2z4)", async (t) => {
 
   const rendered = await openMarked(hub, page, "vj5.md", "‸a\n\nb\n\nc\n\nd\n", false);
   await keys(page, "3", "J");
-  await expectMarked(hub, page, "vj5.md", "ab‸c\n\nd\n", rendered.rev + 1);
+  await expectMarked(hub, page, "vj5.md", "a b‸ c\n\nd\n", rendered.rev + 1);
 });

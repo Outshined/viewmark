@@ -5,7 +5,6 @@ import { launchBrowser, Page, startHub } from "../harness.js";
 // The flag is read once, when the editor is created. A later write does not turn keys on.
 const FILE = "a.md";
 const VIM = "viewmark.vim";
-const TICKET = "7vdep2z4";
 const LIMIT = 180_000;
 
 function marked(text) {
@@ -120,7 +119,7 @@ async function begin(t, source, extra) {
   return { hub, page, bytes, focus };
 }
 
-test("VM.1 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
+test("VM.1: i then a letter writes the letter before the caret and stays in Insert", { timeout: LIMIT }, async (t) => {
   const { hub, page } = await begin(t, "‸alpha\n");
   const before = await hub.show(FILE);
   const since = page.frames.length;
@@ -130,7 +129,7 @@ test("VM.1 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
   expectEdits(page, since, 1, got);
 });
 
-test("VM.2 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
+test("VM.2: Escape from Insert returns to Normal with the block on the last letter typed", { timeout: LIMIT }, async (t) => {
   const { hub, page } = await begin(t, "alpha‸\n");
   const before = await hub.show(FILE);
   const since = page.frames.length;
@@ -143,7 +142,7 @@ test("VM.2 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
   expectEdits(page, since, 1, got);
 });
 
-test("VM.3 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
+test("VM.3: Ctrl-[ and Ctrl+Escape leave Insert as Escape does", { timeout: LIMIT }, async (t) => {
   const source = "alpha‸\n";
   const { bytes, focus } = marked(source);
   const { hub, page } = await setup(t, bytes, { "b.md": bytes });
@@ -163,7 +162,9 @@ test("VM.3 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
   await escapeWith("b.md", ctrl("Escape"));
 });
 
-test("VM.4 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
+// R109: stock vim is the default. Escape from Visual Line or Visual leaves the block on the
+// character the Visual cursor was on: where V was pressed, and the last letter e reached.
+test("VM.4: V enters Visual Line and v Visual, e extends the highlight, and Escape returns to Normal with the block where the Visual cursor was, with nothing written", { timeout: LIMIT }, async (t) => {
   const { hub, page, bytes, focus } = await begin(t, "‸alpha beta\n");
   const before = await hub.show(FILE);
   const since = page.frames.length;
@@ -174,15 +175,14 @@ test("VM.4 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
   assert.equal(got.text, bytes, got.marks);
   assert.equal(got.rev, before.rev, got.marks);
   assert.notEqual(got.anchor, got.focus, got.marks);
-  const lineFocus = got.focus;
 
   await press(page, [ESC]);
   got = await finish(page, hub);
   assert.equal(got.status, "N", got.marks);
   assert.equal(got.text, bytes, got.marks);
   assert.equal(got.rev, before.rev, got.marks);
-  assert.equal(got.focus, lineFocus, got.marks);
-  assert.equal(got.anchor, lineFocus, got.marks);
+  assert.equal(got.focus, focus, got.marks);
+  assert.equal(got.anchor, focus, got.marks);
 
   await place(page, focus);
   await press(page, ["v"]);
@@ -194,11 +194,11 @@ test("VM.4 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
   expectState(got, "«alpha‸ beta\n", "V", before.rev);
   await press(page, [ESC]);
   got = await finish(page, hub);
-  expectState(got, "alpha‸ beta\n", "N", before.rev);
+  expectState(got, "alph‸a beta\n", "N", before.rev);
   expectEdits(page, since, 0, got);
 });
 
-test("VM.5 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
+test("VM.5: d waits as an operator, Escape drops it, and the next w only moves", { timeout: LIMIT }, async (t) => {
   const { hub, page } = await begin(t, "‸alpha beta\n");
   const before = await hub.show(FILE);
   const since = page.frames.length;
@@ -214,7 +214,7 @@ test("VM.5 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
   expectEdits(page, since, 0, got);
 });
 
-test("VM.6 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
+test("VM.6: Ctrl-O in Insert runs dw once, as one edit, and returns to Insert", { timeout: LIMIT }, async (t) => {
   const { hub, page } = await begin(t, "al‸pha beta\n");
   const before = await hub.show(FILE);
   const since = page.frames.length;
@@ -224,7 +224,7 @@ test("VM.6 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
   expectEdits(page, since, 1, got);
 });
 
-test("VM.7 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
+test("VM.7: Ctrl-O dd in Insert deletes the whole paragraph, one vim line, and returns to Insert", { timeout: LIMIT }, async (t) => {
   const { hub, page } = await begin(t, "alpha\nbe‸ta\ngamma\n");
   const before = await hub.show(FILE);
   const since = page.frames.length;
@@ -234,7 +234,7 @@ test("VM.7 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
   expectEdits(page, since, 1, got);
 });
 
-test("VM.8 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
+test("VM.8: Ctrl-O guu in Insert lowercases the vim line as one edit and sends no undo", { timeout: LIMIT }, async (t) => {
   const { hub, page } = await begin(t, "ALPHA\nBE‸TA\n");
   const before = await hub.show(FILE);
   const since = page.frames.length;
@@ -245,7 +245,7 @@ test("VM.8 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
   assert.deepEqual(sent(page, since, "history"), [], `${got.marks} undo frame`);
 });
 
-test("VM.9 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
+test("VM.9: Ctrl-O then g and Escape writes nothing and returns to Insert, where the next letter is typed", { timeout: LIMIT }, async (t) => {
   const { hub, page } = await begin(t, "al‸pha\n");
   const before = await hub.show(FILE);
   const since = page.frames.length;
@@ -259,7 +259,7 @@ test("VM.9 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
   expectEdits(page, since, 1, got);
 });
 
-test("VM.10 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
+test("VM.10: Ctrl-O j on the last vim line stays put and returns to Insert, where the next letter is typed at the caret", { timeout: LIMIT }, async (t) => {
   const { hub, page } = await begin(t, "al‸pha\nbeta\n");
   const before = await hub.show(FILE);
   const since = page.frames.length;
@@ -269,7 +269,7 @@ test("VM.10 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
   expectEdits(page, since, 1, got);
 });
 
-test("VM.11 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
+test("VM.11: Ctrl-O then a key that is no command writes nothing and returns to Insert", { timeout: LIMIT }, async (t) => {
   const { hub, page } = await begin(t, "al‸pha\n");
   const before = await hub.show(FILE);
   const since = page.frames.length;
@@ -283,7 +283,7 @@ test("VM.11 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
   expectEdits(page, since, 1, got);
 });
 
-test("VM.12 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
+test("VM.12: Ctrl-O v e d deletes the highlight and returns to Insert, and Ctrl-O v then Escape returns to Insert without an edit", { timeout: LIMIT }, async (t) => {
   const source = "‸alpha beta\n";
   const { bytes, focus } = marked(source);
   const { hub, page } = await setup(t, bytes, { "b.md": bytes });
@@ -314,7 +314,7 @@ test("VM.12 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
   expectEdits(page, from, 0, got);
 });
 
-test("VM.13 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
+test("VM.13: Ctrl-O c waits as an operator, and w then changes to the end of the word and stays in Insert", { timeout: LIMIT }, async (t) => {
   const { hub, page } = await begin(t, "al‸pha\n");
   const before = await hub.show(FILE);
   const since = page.frames.length;
@@ -328,7 +328,7 @@ test("VM.13 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
   expectEdits(page, since, 1, got);
 });
 
-test("VM.14 (ticket 7vdep2z4)", { timeout: LIMIT }, async (t) => {
+test("VM.14: Ctrl-O a moves past the next character and returns to Insert, where the next letter goes", { timeout: LIMIT }, async (t) => {
   const { hub, page } = await begin(t, "al‸pha\n");
   const before = await hub.show(FILE);
   const since = page.frames.length;

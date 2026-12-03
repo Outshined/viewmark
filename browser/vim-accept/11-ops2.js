@@ -4,7 +4,7 @@ import { launchBrowser, Page, startHub } from "../harness.js";
 
 // The flag is read once, when the editor is created. A later write does not turn keys on.
 const VIM = "viewmark.vim";
-const CM = "\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nNote.\n```\n";
+const CM = "\n\n```comment c1\n:: 0\n@2026-10-05T16:00:00.000Z writer\nNote.\n```\n";
 const SEE = "See {c1}this{/c1} now.";
 
 async function setup(t, files) {
@@ -134,7 +134,7 @@ async function visualSpan(page, anchor, focus) {
   assert.equal(await vimStatus(page), "V");
 }
 
-test("VO.13 (ticket 7vdep2z4)", async (t) => {
+test("VO.13: x deletes the character under the caret as one edit, and on the line's newline writes nothing", async (t) => {
   const { hub, page } = await setup(t, {
     "mid.md": "alpha\n",
     "end.md": "one\n\ntwo\n",
@@ -161,7 +161,7 @@ test("VO.13 (ticket 7vdep2z4)", async (t) => {
   });
 });
 
-test("VO.14 (ticket 7vdep2z4)", async (t) => {
+test("VO.14: a count of x deletes that many characters in one edit, stops at the line's end, and on the newline writes nothing", async (t) => {
   const { hub, page } = await setup(t, {
     "three.md": "alpha\n",
     "five.md": "alpha\n",
@@ -196,7 +196,7 @@ test("VO.14 (ticket 7vdep2z4)", async (t) => {
   });
 });
 
-test("VO.15 (ticket 7vdep2z4)", async (t) => {
+test("VO.15: X deletes the character before the caret, a count of X stops at the line's start, and X at a line's start writes nothing", async (t) => {
   const { hub, page } = await setup(t, {
     "mid.md": "alpha\n",
     "gap.md": "one\n\ntwo\n",
@@ -242,7 +242,7 @@ test("VO.15 (ticket 7vdep2z4)", async (t) => {
   });
 });
 
-test("VO.16 (ticket 7vdep2z4)", async (t) => {
+test("VO.16: s, alone or with a count, deletes the characters under the caret in one edit and enters Insert", async (t) => {
   const { hub, page } = await setup(t, {
     "one.md": "alpha\n",
     "three.md": "alpha\n",
@@ -267,7 +267,7 @@ test("VO.16 (ticket 7vdep2z4)", async (t) => {
   });
 });
 
-test("VO.17 (ticket 7vdep2z4)", async (t) => {
+test("VO.17: cc and S empty the vim line in one edit and enter Insert, keeping the blanks around a paragraph, and in the raw view empty one source line", async (t) => {
   const mid = "one\n\ntwo\n\nthree\n";
   const para = "alpha\nbeta\n";
   const raw = "alpha\nbeta\ngamma\n";
@@ -340,7 +340,7 @@ test("VO.17 (ticket 7vdep2z4)", async (t) => {
   });
 });
 
-test("VO.18 (ticket 7vdep2z4)", async (t) => {
+test("VO.18: x at the start of a line deletes one character, dh there writes nothing, and P puts the deleted character back before the caret", async (t) => {
   const { hub, page } = await setup(t, { "a.md": "ab\n" });
   await openPlaced(page, "a.md", 0);
   await command(hub, page, "a.md", ["x"], {
@@ -369,7 +369,7 @@ test("VO.18 (ticket 7vdep2z4)", async (t) => {
   });
 });
 
-test("VO.19 (ticket 7vdep2z4)", async (t) => {
+test("VO.19: x and X beside a comment marker delete the text character next to it, and a visual d across the opening marker keeps the comment on the text that remains", async (t) => {
   const body = SEE + CM;
   const { hub, page } = await setup(t, {
     "x.md": body,
@@ -407,7 +407,7 @@ test("VO.19 (ticket 7vdep2z4)", async (t) => {
   });
 });
 
-test("VO.20 (ticket 7vdep2z4)", async (t) => {
+test("VO.20: in the raw view x, X, s, and cc edit the source bytes as raw edits", async (t) => {
   const { hub, page } = await setup(t, {
     "x.md": "alpha\n",
     "back.md": "alpha\n",
@@ -456,7 +456,7 @@ test("VO.20 (ticket 7vdep2z4)", async (t) => {
   });
 });
 
-test("VO.21 (ticket 7vdep2z4)", async (t) => {
+test("VO.21: in a CRLF file dd, o, and r then Enter write CRLF line breaks and never a lone CR or LF", async (t) => {
   const lines = "alpha\r\nbeta\r\n";
   const { hub, page } = await setup(t, {
     "dd.md": lines,

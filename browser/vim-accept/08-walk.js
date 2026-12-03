@@ -108,8 +108,8 @@ async function run(id, page, hub, file, item) {
   }
 }
 
-function cell(id, cases) {
-  test(`${id} (ticket 7vdep2z4)`, async (t) => {
+function cell(id, name, cases) {
+  test(`${id}: ${name}`, async (t) => {
     const files = {};
     for (const [name, item] of Object.entries(cases)) {
       const start = stored(item.start);
@@ -126,7 +126,7 @@ function cell(id, cases) {
   });
 }
 
-cell("VW.1", {
+cell("VW.1", "j and k move between two paragraphs over the blank between them, keeping the column", {
   "a.md": {
     start: "al‸pha\n\nbeta\n",
     steps: [
@@ -136,7 +136,7 @@ cell("VW.1", {
   },
 });
 
-cell("VW.2", {
+cell("VW.2", "in the raw view j steps onto the blank source line, then onto the next line", {
   "a.md": {
     raw: true,
     start: "al‸pha\n\nbeta\n",
@@ -147,7 +147,7 @@ cell("VW.2", {
   },
 });
 
-cell("VW.3", {
+cell("VW.3", "j from a paragraph lands on the extra empty line past the blank in the formatted view, and on the next source line in the raw view", {
   "rendered.md": {
     start: "‸one\n\n\n",
     steps: [{ span: "j", expect: "one\n\n‸\n" }],
@@ -159,7 +159,7 @@ cell("VW.3", {
   },
 });
 
-cell("VW.4", {
+cell("VW.4", "j steps over the blank under a paragraph onto each extra empty line, then onto the next paragraph", {
   "a.md": {
     start: "‸one\n\n\n\ntwo\n",
     steps: [
@@ -170,21 +170,21 @@ cell("VW.4", {
   },
 });
 
-cell("VW.5", {
+cell("VW.5", "j lands at the start of a line of only spaces", {
   "a.md": {
     start: "al‸pha\n\n   \n\nbeta\n",
     steps: [{ span: "j", expect: "alpha\n\n‸   \n\nbeta\n" }],
   },
 });
 
-cell("VW.6", {
+cell("VW.6", "j keeps the source column, which lands on the first letter after a hidden ** marker", {
   "a.md": {
     start: "al‸pha\n\n**bold** text\n",
     steps: [{ span: "j", expect: "alpha\n\n**‸bold** text\n" }],
   },
 });
 
-cell("VW.7", {
+cell("VW.7", "j stays put on a paragraph that a single newline or a hard break joins, and on a separate line stops before the hard break's trailing spaces", {
   "joined.md": {
     start: "abcdef‸\nred  \nblue\n",
     steps: [{ span: "j", expect: "abcdef‸\nred  \nblue\n" }],

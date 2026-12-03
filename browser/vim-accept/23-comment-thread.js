@@ -165,7 +165,7 @@ async function offsetOf(hub, file, word) {
   return at;
 }
 
-test("gc opens the comment under the caret for thread commands", { timeout: 180000 }, async (t) => {
+test("gc on a comment makes its thread current, r replies, R resolves and reopens and X deletes for the first note's author only, Y copies the link, i revises this session's earliest note, Escape discards, and gc off a comment does nothing", { timeout: 180000 }, async (t) => {
   const { hub, page } = await setup(t, {
     "own.md": OWN,
     "other.md": OTHER,

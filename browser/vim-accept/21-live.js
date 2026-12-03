@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
-import { launchBrowser, OTHER, Page, startHub, USER } from "../harness.js";
+import { lockSpans } from "../../src/doc.js";
+import { apiUser, launchBrowser, OTHER, Page, startHub, USER } from "../harness.js";
 
 // The flag is read once, when the editor is created. A later write does not turn keys on.
 const FILE = "a.md";
@@ -97,28 +98,56 @@ const labelOn = (page, text, name) => page.eval(`[...window.__qaRoot().querySele
 async function setup(t) {
   const hub = await startHub();
   let browser;
+  let other = null;
   t.after(async () => {
+    if (other) other.close();
     if (browser) await browser.close();
     await hub.close();
   });
   browser = await launchBrowser();
   const A = await loggedIn(browser.session, hub.port);
-  return { hub, browser, A };
+  // The second user, B, talks to the hub over its socket. A test drives one browser page.
+  const second = async () => {
+    other = await apiUser(hub.port, OTHER);
+    await other.open(FILE);
+    // The holders the file message named, until a locks message replaces them.
+    other.holders = () => other.locks();
+    return other;
+  };
+  return { hub, A, second };
 }
 
-async function loggedIn(session, port, user = USER) {
+async function loggedIn(session, port) {
   const page = new Page(session, port);
   await page.init();
   await page.session.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `localStorage.setItem(${JSON.stringify(VIM)}, "1");`,
   });
-  await page.login(user);
+  await page.login(USER);
   return page;
 }
 
-async function otherPage(browser, port) {
-  const { session } = await browser.newSession();
-  return loggedIn(session, port, OTHER);
+// Whether the hub last named `name` to B as the holder of the block that holds `words`. The hub
+// numbers blocks by lock span (lockSpans in src/doc.js).
+async function heldBy(B, name, words) {
+  const { text } = await B.latest();
+  const spans = lockSpans(text);
+  return B.holders().some((line) => line.username === name && spans[line.index] && text.slice(spans[line.index].start, spans[line.index].end).includes(words));
+}
+
+// B puts its caret at offset, which holds that block. The hub has to grant it.
+async function hold(B, offset) {
+  const answer = await B.hold(offset);
+  assert.equal(answer.type, "locks", `B's hold at ${offset}: ${JSON.stringify(answer)}`);
+}
+
+// B presses Delete at offset, as vim's x there would. Returns the hub's doc.
+async function deleteAt(B, offset) {
+  const { rev } = await B.latest();
+  B.send({ type: "edit", path: FILE, rev, anchor: offset, cursor: offset, op: "delete" });
+  const answer = await B.next((msg) => (msg.type === "doc" && msg.path === FILE && msg.rev > rev) || msg.type === "error", "the delete's answer");
+  assert.equal(answer.type, "doc", `B's delete at ${offset}: ${JSON.stringify(answer)}`);
+  return answer;
 }
 
 async function status(page) {
@@ -182,15 +211,14 @@ function got(id, seen) {
   return `${id} got ${JSON.stringify(seen.show)} bytes ${JSON.stringify(seen.bytes)}`;
 }
 
-test("VL.1 (ticket 7vdep2z4)", async (t) => {
+test("VL.1: j moves the caret onto the next block without an edit, and the hub moves this session's hold there", async (t) => {
   const body = marked("‸one\n\ntwo\n").doc;
-  const { hub, browser, A } = await setup(t);
+  const { hub, A, second } = await setup(t);
   await hub.create(FILE, body);
   await A.open(FILE);
-  const B = await otherPage(browser, hub.port);
-  await B.open(FILE);
+  const B = await second();
   await placeCaret(A, 0);
-  await sleep(300);
+  await A.until(() => heldBy(B, USER, "one"), `the hub naming ${USER} on one`, 3000);
   const rev0 = await revOf(hub);
   const since = A.frames.length;
   await tap(A, "j");
@@ -199,23 +227,22 @@ test("VL.1 (ticket 7vdep2z4)", async (t) => {
   assert.equal(await revOf(hub), rev0);
   const seen = await view(A, hub);
   assert.equal(seen.show, "one\n\n‸two\n", got("VL.1", seen));
-  await B.until(() => labelOn(B, "two", USER), "qa-bot on two", 3000);
-  assert.equal(await labelOn(B, "one", USER), false, "qa-bot still on one");
+  await A.until(() => heldBy(B, USER, "two"), `the hub naming ${USER} on two`, 3000);
+  assert.equal(await heldBy(B, USER, "one"), false, `${USER} still holds one`);
   assert.equal(leaks(A), "");
 });
 
-test("VL.2 (ticket 7vdep2z4)", async (t) => {
+test("VL.2: j onto a block another session holds leaves the caret where it was and writes nothing", async (t) => {
   const start = "‸one\n\ntwo\n";
   const body = marked(start).doc;
-  const { hub, browser, A } = await setup(t);
+  const { hub, A, second } = await setup(t);
   await hub.create(FILE, body);
   await A.open(FILE);
-  const B = await otherPage(browser, hub.port);
-  await B.open(FILE);
+  const B = await second();
   await placeCaret(A, 0);
   // t¦wo is the boundary before w.
-  await placeCaret(B, body.indexOf("two") + 1);
-  await sleep(300);
+  await hold(B, body.indexOf("two") + 1);
+  await A.until(() => labelOn(A, "two", OTHER), `${OTHER}'s name on two`, 3000);
   const rev0 = await revOf(hub);
   const since = A.frames.length;
   await tap(A, "j");
@@ -226,17 +253,16 @@ test("VL.2 (ticket 7vdep2z4)", async (t) => {
   assert.equal((await hub.show(FILE)).text, body);
 });
 
-test("VL.3 (ticket 7vdep2z4)", async (t) => {
+test("VL.3: dj into a block another session holds is refused with 409, the holder's name flashes, nothing is written or yanked, and the mode is Normal", async (t) => {
   const start = "on‸e\n\ntwo\n";
   const body = marked(start).doc;
-  const { hub, browser, A } = await setup(t);
+  const { hub, A, second } = await setup(t);
   await hub.create(FILE, body);
   await A.open(FILE);
-  const B = await otherPage(browser, hub.port);
-  await B.open(FILE);
+  const B = await second();
   await placeCaret(A, marked(start).cursor);
-  await placeCaret(B, body.indexOf("two") + 1);
-  await sleep(300);
+  await hold(B, body.indexOf("two") + 1);
+  await A.until(() => labelOn(A, "two", OTHER), `${OTHER}'s name on two`, 3000);
   const rev0 = await revOf(hub);
   const since = A.frames.length;
   await span(A, "dj");
@@ -253,16 +279,17 @@ test("VL.3 (ticket 7vdep2z4)", async (t) => {
   const seen = await view(A, hub);
   assert.equal(seen.show, start, got("VL.3", seen));
   assert.equal(mirror(A), body, `VL.3 A bytes ${JSON.stringify(mirror(A))}`);
-  assert.equal(mirror(B), body, `VL.3 B bytes ${JSON.stringify(mirror(B))}`);
+  assert.equal((await B.latest()).text, body, `VL.3 B bytes ${JSON.stringify((await B.latest()).text)}`);
   assert.equal(await revOf(hub), rev0);
   await tap(A, "p");
   const after = await view(A, hub);
   assert.equal(after.show, start, `VL.3 register got ${JSON.stringify(after.show)}`);
   assert.equal(await status(A), "N");
-  assert.equal(mirror(B), body, `VL.3 B after put ${JSON.stringify(mirror(B))}`);
+  assert.equal(await revOf(hub), rev0, "VL.3 p wrote");
+  assert.equal((await B.latest()).text, body, `VL.3 B after put ${JSON.stringify((await B.latest()).text)}`);
 });
 
-test("VL.4 (ticket 7vdep2z4)", async (t) => {
+test("VL.4: an agent's edit while d is pending clears the operator, so the w after it only moves the caret", async (t) => {
   const start = "al‸pha beta\n";
   const { doc, cursor } = marked(start);
   const { hub, A } = await setup(t);
@@ -289,15 +316,13 @@ test("VL.4 (ticket 7vdep2z4)", async (t) => {
   );
 });
 
-test("VL.5 (ticket 7vdep2z4)", async (t) => {
+test("VL.5: a yank is kept while another session edits the line, and p puts the yanked line once that session leaves", async (t) => {
   const body = marked("‸alpha\n").doc;
-  const { hub, browser, A } = await setup(t);
+  const { hub, A, second } = await setup(t);
   await hub.create(FILE, body);
-  // B holds the line first, so B's x is an edit on that line. A's yank does not take it.
-  const B = await otherPage(browser, hub.port);
-  await B.open(FILE);
-  await placeCaret(B, 0);
-  await sleep(300);
+  // B holds the line first, so B's delete is an edit on that line. A's yank does not take it.
+  const B = await second();
+  await hold(B, 0);
   await A.open(FILE);
   // Open leaves the selection unset until the editor is focused. The click is the caret the cell names.
   await placeCaret(A, 0);
@@ -305,14 +330,15 @@ test("VL.5 (ticket 7vdep2z4)", async (t) => {
   await span(A, "yy");
   assert.equal(await revOf(hub), revYank, "yy edited");
   assert.equal((await hub.show(FILE)).text, body);
-  await tap(B, "x");
-  await span(B, "yy");
-  const before = (await hub.show(FILE)).text;
+  const cut = await deleteAt(B, 0);
+  const before = cut.text;
+  assert.equal(before, "lpha\n");
   await A.until(() => mirror(A) === before, `A did not see ${JSON.stringify(before)}`);
   await A.quiet();
   // B still holds the line, so A's put is refused until B leaves a.md.
   await hub.create("z.md", "z\n");
   await B.open("z.md");
+  await A.until(async () => !(await labelOn(A, "lpha", OTHER)), `${OTHER}'s name to leave lpha`, 3000);
   const revPut = await revOf(hub);
   await tap(A, "p");
   const seen = await view(A, hub);
@@ -323,7 +349,7 @@ test("VL.5 (ticket 7vdep2z4)", async (t) => {
   assert.equal(await status(A), "N");
 });
 
-test("VL.6 (ticket 7vdep2z4)", async (t) => {
+test("VL.6: while the page holds the block after dw, an agent's edit there is refused, and u still undoes dw", async (t) => {
   const start = "al‸pha beta\n";
   const { doc, cursor } = marked(start);
   const { hub, A } = await setup(t);
@@ -351,7 +377,7 @@ test("VL.6 (ticket 7vdep2z4)", async (t) => {
   assert.equal(await status(A), "N");
 });
 
-test("VL.7 (ticket 7vdep2z4)", async (t) => {
+test("VL.7: a motion sends only the lock frames an arrow sends, x sends one edit, and no frame carries the vim mode", async (t) => {
   const body = "one\n\ntwo\n";
   const { hub, A } = await setup(t);
   await hub.create(FILE, body);
@@ -389,7 +415,7 @@ test("VL.7 (ticket 7vdep2z4)", async (t) => {
   assert.equal(leaks(A), "", leaks(A));
 });
 
-test("VX.1 (ticket 7vdep2z4)", async (t) => {
+test("VX.1: keys with no command here change nothing and keep the mode, in Normal and in Visual", async (t) => {
   const body = "alpha\n";
   const keys = [
     ["Q"],
@@ -437,7 +463,7 @@ test("VX.1 (ticket 7vdep2z4)", async (t) => {
   assert.equal(leaks(A), "");
 });
 
-test("VX.2 (ticket 7vdep2z4)", async (t) => {
+test("VX.2: q starts no recording, so the x after it deletes one character", async (t) => {
   const body = marked("‸alpha\n").doc;
   const { hub, A } = await setup(t);
   await hub.create(FILE, body);
@@ -454,7 +480,7 @@ test("VX.2 (ticket 7vdep2z4)", async (t) => {
   assert.equal(await status(A), "N");
 });
 
-test("VX.3 (ticket 7vdep2z4)", async (t) => {
+test("VX.3: gv, gi, gq, gw, zf, zo, zc, and za change nothing and stay in Normal", async (t) => {
   const body = "alpha\n";
   const { hub, A } = await setup(t);
   await hub.create(FILE, body);
@@ -470,7 +496,7 @@ test("VX.3 (ticket 7vdep2z4)", async (t) => {
   assert.equal(await revOf(hub), rev0);
 });
 
-test("VX.4 (ticket 7vdep2z4)", async (t) => {
+test("VX.4: a register prefix such as \"a changes nothing and stays in Normal", async (t) => {
   const body = marked("‸alpha\n").doc;
   const { hub, A } = await setup(t);
   await hub.create(FILE, body);
@@ -484,7 +510,7 @@ test("VX.4 (ticket 7vdep2z4)", async (t) => {
   assert.equal(await revOf(hub), rev0);
 });
 
-test("VX.5 (ticket 7vdep2z4)", async (t) => {
+test("VX.5: Ctrl-Y redoes, Ctrl-A selects the whole file in each mode, Ctrl-X cuts only a visual selection, and Ctrl-V pastes the clipboard in Normal", async (t) => {
   const body = "alpha 10\n";
   const { hub, A } = await setup(t);
   await hub.create(FILE, body);
@@ -512,6 +538,8 @@ test("VX.5 (ticket 7vdep2z4)", async (t) => {
   seen = await view(A, hub);
   assert.equal(seen.bytes, body, `VX.5 normal select-all ${got("VX.5", seen)}`);
   assert.deepEqual([seen.anchor, seen.focus].sort((a, b) => a - b), [0, body.length]);
+  // Ctrl-A selects the whole file as a line visual selection (R115).
+  assert.equal(await status(A), "VL", "VX.5 normal select-all mode");
 
   await placeCaret(A, 0);
   await tap(A, "v");
@@ -520,12 +548,15 @@ test("VX.5 (ticket 7vdep2z4)", async (t) => {
   seen = await view(A, hub);
   assert.equal(seen.bytes, body, `VX.5 visual select-all ${got("VX.5", seen)}`);
   assert.deepEqual([seen.anchor, seen.focus].sort((a, b) => a - b), [0, body.length]);
+  assert.equal(await status(A), "VL", "VX.5 visual select-all mode");
 
   await placeCaret(A, 0);
   await tap(A, "v");
   await tap(A, "x", ["Ctrl"]);
   seen = await view(A, hub);
   assert.equal(seen.bytes, "lpha 10\n", `VX.5 visual cut ${got("VX.5", seen)}`);
+  // Ctrl-X cuts the visual selection and returns to Normal (R115).
+  assert.equal(await status(A), "N", "VX.5 visual cut mode");
   await tap(A, "u");
   assert.equal((await hub.show(FILE)).text, body, "visual cut did not undo");
 
@@ -555,7 +586,7 @@ test("VX.5 (ticket 7vdep2z4)", async (t) => {
   assert.equal(leaks(A), "");
 });
 
-test("VX.6 (ticket 7vdep2z4)", async (t) => {
+test("VX.6: di with a character that is not an object and an ex command outside the list write nothing, . repeats x, and Ctrl-R in Insert is left to the browser and writes nothing", async (t) => {
   const body = "alpha beta\n";
   const outside = ["set", "sort", "start", "w", "q", "q!", "wq", "e", "g/a/d", "v/a/d", "norm x", "noh", "map", "reg", "delm a", "!ls"];
   const objects = ["(", "{", "<", "t", "*", "_"];

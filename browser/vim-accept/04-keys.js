@@ -92,7 +92,7 @@ function assertTaken(got, text, rev, label = "") {
   assert.equal(got.anchor, want.anchor, label);
 }
 
-test("VK.1 (ticket 7vdep2z4)", async (t) => {
+test("VK.1: a waiting operator does not time out: d still waits after 3 seconds, and w then deletes to the next word as one edit", async (t) => {
   const { hub, page } = await openMarked(t, "al‸pha beta\n");
   const before = await hub.show(FILE);
   const edits = sent(page, "edit");
@@ -106,7 +106,7 @@ test("VK.1 (ticket 7vdep2z4)", async (t) => {
   assert.equal(sent(page, "edit") - edits, 1);
 });
 
-test("VK.2 (ticket 7vdep2z4)", async (t) => {
+test("VK.2: g waits for its next key, shows g in the status, and writes nothing", async (t) => {
   const { hub, page } = await openMarked(t, "‸alpha\n");
   const before = await taken(hub, page, FILE);
   const edits = sent(page, "edit");
@@ -116,7 +116,7 @@ test("VK.2 (ticket 7vdep2z4)", async (t) => {
   assert.equal(await status(page), "g");
 });
 
-test("VK.3 (ticket 7vdep2z4)", async (t) => {
+test("VK.3: d then a key that is no motion drops the operator, and the next w only moves", async (t) => {
   const { hub, page } = await openMarked(t, "‸alpha beta\n");
   const before = await hub.show(FILE);
   const edits = sent(page, "edit");
@@ -127,7 +127,7 @@ test("VK.3 (ticket 7vdep2z4)", async (t) => {
   assert.equal(sent(page, "edit"), edits);
 });
 
-test("VK.4 (ticket 7vdep2z4)", async (t) => {
+test("VK.4: counts before the operator and before the motion multiply, and each counted delete is one edit", async (t) => {
   const cases = [
     ["‸a b c d e f g h\n", "3d2w", "‸g h\n"],
     ["‸a b c d e f g h\n", "2d3w", "‸g h\n"],
@@ -152,7 +152,7 @@ test("VK.4 (ticket 7vdep2z4)", async (t) => {
   }
 });
 
-test("VK.5 (ticket 7vdep2z4)", async (t) => {
+test("VK.5: 0 alone goes to the first column, and after another digit it is part of the count", async (t) => {
   const { hub, page } = await openMarked(t, "abc‸def\n");
   let before = await hub.show(FILE);
   await page.key("0");
@@ -167,7 +167,7 @@ test("VK.5 (ticket 7vdep2z4)", async (t) => {
   assertTaken(await taken(hub, page, file), "abcdefghij‸kl\n", before.rev);
 });
 
-test("VK.6 (ticket 7vdep2z4)", async (t) => {
+test("VK.6: a count stops at 10000, so 12000x deletes 10000 characters in one edit", async (t) => {
   const line = "a".repeat(12000);
   const { hub, page } = await openMarked(t, CARET + line);
   const before = await hub.show(FILE);
@@ -178,7 +178,7 @@ test("VK.6 (ticket 7vdep2z4)", async (t) => {
   assert.equal(sent(page, "edit") - edits, 1);
 });
 
-test("VK.7 (ticket 7vdep2z4)", async (t) => {
+test("VK.7: a second, different operator drops the first, and the next w only moves", async (t) => {
   const { hub, page } = await openMarked(t, "‸alpha beta\n");
   const before = await hub.show(FILE);
   const edits = sent(page, "edit");
@@ -188,7 +188,7 @@ test("VK.7 (ticket 7vdep2z4)", async (t) => {
   assert.equal(sent(page, "edit"), edits);
 });
 
-test("VK.8 (ticket 7vdep2z4)", async (t) => {
+test("VK.8: u while d waits is not an undo: it drops the operator and writes nothing", async (t) => {
   const { hub, page } = await openMarked(t, "al‸pha beta\n");
   const before = await hub.show(FILE);
   const edits = sent(page, "edit");

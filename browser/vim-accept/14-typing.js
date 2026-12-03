@@ -20,8 +20,8 @@ const WRAP_END = WRAP_LEAD.length + WRAP_PARA.length;
 // The cells each start a browser. One at a time keeps them from opening every browser at once.
 let tail = Promise.resolve();
 
-function cell(id, fn, timeout = 120000) {
-  test(`${id} (ticket 7vdep2z4)`, { timeout }, async (t) => {
+function cell(id, name, fn, timeout = 120000) {
+  test(`${id}: ${name}`, { timeout }, async (t) => {
     const gate = tail;
     let release;
     tail = new Promise((resolve) => {
@@ -74,12 +74,6 @@ async function setup(t, body, file = FILE) {
       return { browser, page };
     },
   };
-}
-
-async function closeBrowser(browsers, browser) {
-  const index = browsers.indexOf(browser);
-  if (index >= 0) browsers.splice(index, 1);
-  await browser.close();
 }
 
 function status(page) {
@@ -140,7 +134,7 @@ function rowOf(starts, offset, end) {
   return -1;
 }
 
-cell("VT.1", async (t) => {
+cell("VT.1", "h, l, j, and k move by character and by block in Normal, and arrows, Home, and End in Insert move as they do with vim keys off", async (t) => {
   const hub = await startHub();
   const browsers = [];
   t.after(async () => {
@@ -149,16 +143,15 @@ cell("VT.1", async (t) => {
   });
   await hub.create(FILE, MOVE);
   await hub.create(WRAP_FILE, WRAP);
-  const plain = await (async () => {
-    const browser = await launchBrowser();
-    browsers.push(browser);
-    const page = new Page(browser.session, hub.port);
-    await page.init();
-    await page.login();
-    await page.open(FILE);
-    assert.equal(await page.eval(`localStorage.getItem(${JSON.stringify(VIM)})`), null);
-    return { browser, page };
-  })();
+  // One browser: the flag-off half runs first, then the flag is set for the next document.
+  const browser = await launchBrowser();
+  browsers.push(browser);
+  const page = new Page(browser.session, hub.port);
+  await page.init();
+  await page.login();
+  await page.open(FILE);
+  assert.equal(await page.eval(`localStorage.getItem(${JSON.stringify(VIM)})`), null);
+  const plain = { page };
 
   async function ends(page) {
     await place(page, AT);
@@ -183,11 +176,20 @@ cell("VT.1", async (t) => {
   }
 
   const off = await ends(plain.page);
-  assert.notEqual(off.home, off.end, `flag-off Home and End both left the caret at ${off.home}`);
+  // Home and End go to the start and the end of the visual line, gamma delta (R74).
+  const lineStart = "alpha beta\n\n".length;
+  const lineEnd = "alpha beta\n\ngamma delta".length;
+  assert.equal(off.home, lineStart, `flag-off Home went to ${off.home}`);
+  assert.equal(off.end, lineEnd, `flag-off End went to ${off.end}`);
   const offUp = await plainStep(plain.page, AT, "↑");
   const offDown = await plainStep(plain.page, AT, "↓");
-  assert.notEqual(offUp, AT, "flag-off ↑ did not move");
-  assert.notEqual(offDown, AT, "flag-off ↓ did not move");
+  // ↑ and ↓ move to the visual line above or below (R73). The blank between paragraphs is
+  // padding, not a line (R7), so they land on alpha beta and on epsilon. The column follows the
+  // goal x, which depends on glyph widths, so only the line is checked.
+  const alphaEnd = "alpha beta".length;
+  const epsilonStart = "alpha beta\n\ngamma delta\n\n".length;
+  assert.ok(offUp >= 0 && offUp <= alphaEnd, `flag-off ↑ landed at ${offUp}, not on alpha beta`);
+  assert.ok(offDown >= epsilonStart && offDown <= epsilonStart + "epsilon".length, `flag-off ↓ landed at ${offDown}, not on epsilon`);
   assert.equal((await hub.show(FILE)).text, MOVE);
 
   // j and k leave this paragraph. The flag-off arrows stay on it, one drawn row each.
@@ -205,16 +207,11 @@ cell("VT.1", async (t) => {
   const wrapUp = await plainStep(plain.page, wrapDown, "↑");
   assert.equal(rowOf(starts, wrapUp, WRAP_END), 0, `flag-off ↑ from the second row landed at ${wrapUp}`);
   assert.equal((await hub.show(WRAP_FILE)).text, WRAP);
-  await closeBrowser(browsers, plain.browser);
 
-  const browser = await launchBrowser();
-  browsers.push(browser);
-  const page = new Page(browser.session, hub.port);
-  await page.init();
+  // Runs on the next document, before its scripts, so the editor is created with the flag on.
   await page.session.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `localStorage.setItem(${JSON.stringify(VIM)}, "1");`,
   });
-  await page.login();
   await page.open(FILE);
   assert.equal(await page.eval(`localStorage.getItem(${JSON.stringify(VIM)})`), "1");
 
@@ -240,10 +237,12 @@ cell("VT.1", async (t) => {
   const right = await motion("l", false);
   const up = await motion("k", false);
   const down = await motion("j", false);
-  assert.notEqual(left, AT, "h did not move");
-  assert.notEqual(right, AT, "l did not move");
-  assert.notEqual(up, AT, "k did not move");
-  assert.notEqual(down, AT, "j did not move");
+  // h and l move one character. k and j move to the block above or below and keep the column,
+  // as stock vim does, over the blank, which is not a line (R112, R118).
+  assert.equal(left, AT - 1, `h went to ${left}`);
+  assert.equal(right, AT + 1, `l went to ${right}`);
+  assert.equal(up, "al".length, `k went to ${up}`);
+  assert.equal(down, "alpha beta\n\ngamma delta\n\nep".length, `j went to ${down}`);
   assert.equal(await motion("←", true), left, "Insert left did not move as h");
   assert.equal(await motion("→", true), right, "Insert right did not move as l");
   assert.equal(await motion("↑", true), offUp, "Insert ↑ did not move one drawn row");
@@ -292,15 +291,17 @@ cell("VT.1", async (t) => {
     assert.equal((await hub.show(WRAP_FILE)).text, WRAP);
     return caret.focus;
   }
+  // A wrapped paragraph is one vim line, so j and k leave it for the next block. Its column is
+  // past the end of beta and of lead, so the caret rests on their last letter, as in stock vim.
   const jumped = await blockStep(WRAP_AT, "j");
-  assert.ok(jumped >= WRAP_END + 2 && jumped < WRAP.length, `j landed at ${jumped}, not on the next block`);
+  assert.equal(jumped, WRAP_END + "\n\nbet".length, `j landed at ${jumped}, not on the last letter of beta`);
   const climbed = await blockStep(wrapDown, "k");
-  assert.ok(climbed <= WRAP_LEAD.indexOf("\n"), `k landed at ${climbed}, not on the block above`);
+  assert.equal(climbed, "lea".length, `k landed at ${climbed}, not on the last letter of lead`);
   assert.equal(await insertStep(WRAP_AT, "↓"), wrapDown, "Insert ↓ did not move one drawn row");
   assert.equal(await insertStep(wrapDown, "↑"), wrapUp, "Insert ↑ did not move one drawn row");
 }, 180000);
 
-cell("VT.2", async (t) => {
+cell("VT.2", "Ctrl+W and Command+W in Insert delete the word before the caret and stay in Insert", async (t) => {
   const ctx = await setup(t, "alpha beta\n", "ctrl.md");
   await ctx.hub.create("meta.md", "alpha beta\n");
   const { page } = await ctx.open(true, "ctrl.md");
@@ -317,7 +318,7 @@ cell("VT.2", async (t) => {
   await word("meta.md", "Meta");
 });
 
-cell("VT.3", async (t) => {
+cell("VT.3", "Ctrl+U in Insert deletes back to the start of the source line in one edit and stays in Insert", async (t) => {
   const ctx = await setup(t, "alpha\nbeta\n");
   const { page } = await ctx.open(true);
   await place(page, "alpha\nbe".length);
@@ -333,7 +334,7 @@ cell("VT.3", async (t) => {
   assert.equal(await status(page), "I");
 });
 
-cell("VT.4", async (t) => {
+cell("VT.4", "Ctrl+R in Insert writes nothing and leaves the key to the browser", async (t) => {
   const ctx = await setup(t, "alpha\n");
   const { page } = await ctx.open(true);
   await place(page, "al".length);
@@ -363,7 +364,7 @@ cell("VT.4", async (t) => {
   assert.equal(after.rev, before.rev);
 });
 
-cell("VT.5", async (t) => {
+cell("VT.5", "Escape from Insert steps the caret back one character, writes nothing, and keeps the focus", async (t) => {
   const ctx = await setup(t, "alpha\n");
   const { page } = await ctx.open(true);
   await place(page, "al".length);
@@ -377,7 +378,7 @@ cell("VT.5", async (t) => {
   assert.equal(await status(page), "N");
 });
 
-cell("VT.6", async (t) => {
+cell("VT.6", "a pause over one second in Insert stays in the one Insert undo", async (t) => {
   const ctx = await setup(t, "alpha\n");
   const { page } = await ctx.open(true);
   await place(page, "alpha".length);
@@ -397,7 +398,7 @@ cell("VT.6", async (t) => {
   assert.equal(got.show, "alpha‸\n", `before undo ${mid.show}`);
 });
 
-cell("VT.7", async (t) => {
+cell("VT.7", "an arrow in Insert stays in Insert, and one u after Escape takes back the letters typed before and after it", async (t) => {
   const ctx = await setup(t, "alpha\n");
   const { page } = await ctx.open(true);
   await place(page, "alpha".length);
@@ -418,7 +419,7 @@ cell("VT.7", async (t) => {
   assert.equal(mid.show, "alphaxz‸y\n");
 });
 
-cell("VT.8", async (t) => {
+cell("VT.8", "Enter in Insert writes a new block, and one u after Escape takes back the letters and the Enter", async (t) => {
   const ctx = await setup(t, "alpha\n");
   const { page } = await ctx.open(true);
   await place(page, "alpha".length);
@@ -430,9 +431,9 @@ cell("VT.8", async (t) => {
   await page.key("y");
   const mid = await view(ctx.hub, page);
   assert.equal(await status(page), "I");
-  assert.notEqual(mid.text, "alpha\n");
-  assert.match(mid.text, /x/);
-  assert.match(mid.text, /y/);
+  // Insert keeps the rules above: Enter at the end of a paragraph writes a blank line, and y
+  // starts its own block under it (R24).
+  assert.equal(mid.show, "alphax\n\ny‸\n");
   await page.key("Escape");
   await page.quiet();
   assert.equal(await status(page), "N");
@@ -442,7 +443,7 @@ cell("VT.8", async (t) => {
 });
 
 // Flag off. A pause over one second still ends the typing run.
-cell("VT.9", async (t) => {
+cell("VT.9", "with vim keys off, a pause over one second ends the typing run, so Ctrl+Z takes back only the letter after it", async (t) => {
   const ctx = await setup(t, "alpha\n");
   const { page } = await ctx.open(false);
   await place(page, "alpha".length);
