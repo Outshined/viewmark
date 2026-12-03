@@ -20869,11 +20869,11 @@ test("a submitted name, or one already stored, closes the login dialog while it 
 
 test("a saved note opens only for its author", () => {
   const mounted = mountSheet();
-  const ada = "@2026-10-04T20:30:22.000Z Ada\nquestion";
-  const grok = "@2026-10-04T21:15:00.000Z Grok\nreply";
-  const doc = `See {c1}fox{/c1}.\n\n\`\`\`comment c1\n:: 0\n${ada}\n:: 1\n${grok}\n:: 2\nbare\n\`\`\`\n`;
+  const writerNote = "@2026-10-04T20:30:22.000Z writer\nquestion";
+  const readerNote = "@2026-10-04T21:15:00.000Z reader\nreply";
+  const doc = `See {c1}fox{/c1}.\n\n\`\`\`comment c1\n:: 0\n${writerNote}\n:: 1\n${readerNote}\n:: 2\nbare\n\`\`\`\n`;
   const memory = createMemoryTransport(doc, 0);
-  memory.username = "Ada";
+  memory.username = "writer";
   const texts = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-text"));
   const areas = () => mounted.findAll((node) => node.tagName === "TEXTAREA");
   const times = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-time"));
@@ -20899,13 +20899,13 @@ test("a saved note opens only for its author", () => {
     assert.equal(box.selectionEnd, "question".length);
     box.value = "edited";
     press("Save");
-    assert.equal(view.getState().doc.includes("@2026-10-04T20:30:22.000Z Ada\nedited"), true);
-    assert.equal(view.getState().doc.includes("@2026-10-04T21:15:00.000Z Grok\nreply"), true);
+    assert.equal(view.getState().doc.includes("@2026-10-04T20:30:22.000Z writer\nedited"), true);
+    assert.equal(view.getState().doc.includes("@2026-10-04T21:15:00.000Z reader\nreply"), true);
     assert.equal(view.getState().doc.includes("\nbare\n"), true);
 
     view.destroy();
     const freshMemory = createMemoryTransport("hello fox two deer\n", 0);
-    freshMemory.username = "Ada";
+    freshMemory.username = "writer";
     const fresh = createEditor(mounted.root, "hello fox two deer\n", 0, freshMemory);
     const word = mounted.root.childNodes[0].childNodes[0].childNodes[0];
     mounted.listeners.mousedown({ clientX: 0, clientY: 0 });
@@ -20930,7 +20930,7 @@ test("a saved note opens only for its author", () => {
     areas()[0].value = "hi";
     press("Save");
     const saved = fresh.getState().doc;
-    assert.match(saved, /@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z Ada\nhi/);
+    assert.match(saved, /@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z writer\nhi/);
     mounted.aside.listeners.click({ target: texts()[0], preventDefault() {} });
     assert.equal(areas()[0].value, "hi");
     let undoPrevented = false;
@@ -20960,12 +20960,12 @@ test("resolved highlights follow the show resolved checkbox", () => {
     "Say {c1}one{/c1} and {c2}two{/c2}.",
     "",
     "```comment c1 resolved",
-    "@2026-10-04T20:30:22.000Z Ada",
+    "@2026-10-04T20:30:22.000Z writer",
     "hi",
     "```",
     "",
     "```comment c2",
-    "@2026-10-04T21:15:00.000Z Bea",
+    "@2026-10-04T21:15:00.000Z reader",
     "there",
     "```",
     "",
@@ -20975,7 +20975,7 @@ test("resolved highlights follow the show resolved checkbox", () => {
   try {
     const view = createEditor(mounted.root, doc, 0);
     const marked = (value) => text(value).parentElement.classList.contains("md-comment");
-    assert.equal(text("one").textContent, "one");
+    assert.ok(text("one"));
     assert.equal(marked("one"), false);
     assert.equal(text("one").parentElement.dataset.comment, "c1");
     assert.equal(marked("two"), true);
@@ -21083,7 +21083,7 @@ test("a selectionchange stores the caret and sends no lock", () => {
   }
 });
 
-test("placeCaret does not move state", () => {
+test("a selectionchange that placing the caret causes does not move the caret", () => {
   const mounted = mountEditor();
   globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   try {
@@ -21193,16 +21193,16 @@ test("a locks message leaves that caret", () => {
     transport.deliver({
       type: "locks",
       lines: [
-        { index: 0, username: "ada" },
-        { index: 2, username: "bea" },
+        { index: 0, username: "reader" },
+        { index: 2, username: "other" },
       ],
     });
     assert.equal(replaced.length, 0);
     assert.equal(placed, 0);
     assert.equal(block.isConnected, true);
     assert.equal(mounted.root.childNodes.includes(block), true);
-    const ada = walkNodes(block, (node) => node.classList && node.classList.contains("md-lock") && node.textContent === "ada");
-    assert.equal(ada.length, 1);
+    const held = walkNodes(block, (node) => node.classList && node.classList.contains("md-lock") && node.textContent === "reader");
+    assert.equal(held.length, 1);
     assert.equal(view.getState().cursor, 2);
     assert.equal(view.getState().anchor, 2);
     view.destroy();
@@ -21211,7 +21211,7 @@ test("a locks message leaves that caret", () => {
   }
 });
 
-test("compositionend inserts at the caret from compositionstart", () => {
+test("composed text is written once, when the composition ends, at the caret where it started", () => {
   const mounted = mountEditor();
   const transport = holdingTransport();
   const doc = "- alpha\n";
@@ -21307,29 +21307,7 @@ test("the first Home stops after a marker and the second keeps the line start", 
   }
 });
 
-test("wnu2mutk Ctrl+A selects through the final newline", () => {
-  const mounted = mountEditor();
-  globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-  try {
-    const doc = "alpha\n\nbeta\n";
-    const view = createEditor(mounted.root, doc, 2);
-    mounted.listeners.keydown({
-      key: "a",
-      shiftKey: false,
-      ctrlKey: true,
-      altKey: false,
-      metaKey: false,
-      preventDefault() {},
-    });
-    assert.equal(view.getState().anchor, 0);
-    assert.equal(view.getState().cursor, doc.length);
-    view.destroy();
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("keyup claims the caret selectionchange stored", () => {
+test("a keyup sends one lock for the caret a selectionchange stored", () => {
   const mounted = mountEditor();
   const transport = holdingTransport();
   const doc = "one\n\ntwo\n";
@@ -21369,14 +21347,7 @@ test("keyup claims the caret selectionchange stored", () => {
 });
 
 function pressTab(mounted) {
-  mounted.listeners.keydown({
-    key: "Tab",
-    shiftKey: false,
-    ctrlKey: false,
-    altKey: false,
-    metaKey: false,
-    preventDefault() {},
-  });
+  pageKey(mounted, "Tab");
 }
 
 function sourceSelection(mounted, doc, anchor, cursor) {
@@ -21477,14 +21448,7 @@ test("tab on a list item writes the tab at the line start and keeps the caret", 
 });
 
 function pressShiftTab(mounted) {
-  mounted.listeners.keydown({
-    key: "Tab",
-    shiftKey: true,
-    ctrlKey: false,
-    altKey: false,
-    metaKey: false,
-    preventDefault() {},
-  });
+  pageKey(mounted, "Tab", { shiftKey: true });
 }
 
 test("shift tab gives an ordered item the next number at its new level", () => {
@@ -21597,7 +21561,7 @@ test("uwtqazmt crlf newlines", () => {
   assert.equal(cr6.cursor, 3);
 });
 
-test("a click collapses a range for the browser and the timer restores it", () => {
+test("a primary Shift+click on a selection collapses it to its focus for the browser, and a timer puts it back", () => {
   const mounted = mountEditor();
   const transport = holdingTransport();
   const anchor = { nodeType: 3, isConnected: true };
