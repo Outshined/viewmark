@@ -12334,11 +12334,7 @@ test("an insert renders only from the doc message", () => {
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
     assert.equal(mounted.root.textContent, "ab");
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "X",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "X");
     assert.equal(mounted.root.textContent, "ab");
     assert.equal(view.getState().doc, "ab");
     assert.equal(transport.sent.some((message) => message.type === "edit" && message.op === "insert" && message.text === "X" && message.path === "" && message.rev === 0), true);
@@ -12358,14 +12354,7 @@ test("an insert renders only from the doc message", () => {
     assert.equal(mounted.root.textContent, "aXb");
 
     transport.sent.length = 0;
-    mounted.listeners.keydown({
-      key: "z",
-      ctrlKey: true,
-      metaKey: false,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "z", { ctrlKey: true });
     assert.equal(mounted.root.textContent, "aXb");
     assert.equal(transport.sent.some((message) => message.type === "undo" && message.path === "" && message.rev === 1), true);
     transport.deliver({
@@ -12382,14 +12371,7 @@ test("an insert renders only from the doc message", () => {
     assert.equal(mounted.root.textContent, "ab");
 
     transport.sent.length = 0;
-    mounted.listeners.keydown({
-      key: "y",
-      ctrlKey: false,
-      metaKey: true,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "y", { metaKey: true });
     assert.equal(mounted.root.textContent, "ab");
     assert.equal(transport.sent.some((message) => message.type === "redo" && message.path === "" && message.rev === 2), true);
     transport.deliver({ type: "error", status: 409 });
@@ -12429,8 +12411,8 @@ test("a second insert waits until this actor's doc", () => {
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
     const edits = transport.sent.filter((message) => message.type === "edit");
     assert.equal(edits.length, 1);
     assert.equal(edits[0].text, "X");
@@ -12457,13 +12439,13 @@ test("a 409 on an edit drops held keystrokes", () => {
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
     transport.deliver({ type: "error", status: 409 });
     assert.equal(transport.sent.some((message) => message.type === "edit" && message.text === "Y"), false);
     assert.equal(view.getState().cursor, 1);
     assert.equal(view.getState().anchor, 1);
-    insertText(mounted, "Z");
+    input(mounted, "insertText", "Z");
     const edits = transport.sent.filter((message) => message.type === "edit");
     assert.equal(edits.length, 2);
     assert.equal(edits[1].text, "Z");
@@ -12474,7 +12456,7 @@ test("a 409 on an edit drops held keystrokes", () => {
   }
 });
 
-test("a 409 naming qa-two flashes that lock, drops the queued edit, and keeps the granted caret", (t) => {
+test("R97: a 409 that names the holder flashes that name for a second, drops the queued edit, and keeps the caret", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const mounted = mountEditor();
   const transport = holdingTransport();
@@ -12484,7 +12466,7 @@ test("a 409 naming qa-two flashes that lock, drops the queued edit, and keeps th
     type: "locks",
     lines: [
       { index: 0, username: "qa-two" },
-      { index: 2, username: "ada" },
+      { index: 2, username: "reader" },
     ],
   };
   const lineHolding = (text) => {
@@ -12507,9 +12489,9 @@ test("a 409 naming qa-two flashes that lock, drops the queued edit, and keeps th
     const holder = lockNamed("qa-two");
     assert.equal(holder.className, "md-lock");
     assert.equal(holder.closest(".md-line").textContent.includes("one"), true);
-    assert.equal(lockNamed("ada").closest(".md-line").textContent.includes("two"), true);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
+    assert.equal(lockNamed("reader").closest(".md-line").textContent.includes("two"), true);
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
     transport.deliver({ type: "error", status: 409, heldBy: "qa-two" });
     const flashed = lockNamed("qa-two");
     assert.equal(flashed.classList.contains("md-lock"), true);
@@ -12517,19 +12499,19 @@ test("a 409 naming qa-two flashes that lock, drops the queued edit, and keeps th
     assert.notEqual(flashed.className, "md-lock");
     assert.equal(flashed.closest(".md-line").textContent.includes("one"), true);
     assert.equal(flashed.closest(".md-line").textContent.includes("qa-two"), true);
-    assert.equal(lockNamed("ada").className, "md-lock");
+    assert.equal(lockNamed("reader").className, "md-lock");
     assert.equal(lineHolding("two").classList.contains("md-flash"), false);
     assert.equal(transport.sent.some((message) => message.type === "edit" && message.text === "Y"), false);
     assert.equal(view.getState().doc, doc);
     assert.equal(view.getState().cursor, granted);
     assert.equal(view.getState().anchor, granted);
-    insertText(mounted, "Z");
+    input(mounted, "insertText", "Z");
     assert.equal(transport.sent.filter((message) => message.type === "edit").at(-1).text, "Z");
     t.mock.timers.tick(999);
     transport.deliver(locks);
     assert.equal(lockNamed("qa-two").classList.contains("md-flash"), true);
     assert.notEqual(lockNamed("qa-two").className, "md-lock");
-    assert.equal(lockNamed("ada").className, "md-lock");
+    assert.equal(lockNamed("reader").className, "md-lock");
     t.mock.timers.tick(1);
     assert.equal(lockNamed("qa-two").className, "md-lock");
     transport.deliver(locks);
@@ -12542,7 +12524,7 @@ test("a 409 naming qa-two flashes that lock, drops the queued edit, and keeps th
   }
 });
 
-test("a 409 with no holder marks the caret's line", (t) => {
+test("R97: a 409 with no holder flashes the caret's line for a second", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const mounted = mountEditor();
   const transport = holdingTransport();
@@ -12552,7 +12534,7 @@ test("a 409 with no holder marks the caret's line", (t) => {
     type: "locks",
     lines: [
       { index: 0, username: "qa-two" },
-      { index: 2, username: "ada" },
+      { index: 2, username: "reader" },
     ],
   };
   const lineHolding = (text) => {
@@ -12572,16 +12554,15 @@ test("a 409 with no holder marks the caret's line", (t) => {
     const granted = view.getState().cursor;
     assert.equal(granted, 6);
     transport.deliver(locks);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
     transport.deliver({ type: "error", status: 409 });
     const caretLine = lineHolding("two");
-    assert.equal(caretLine.classList.contains("md-line"), true);
     assert.equal(caretLine.classList.contains("md-flash"), true);
     assert.equal(caretLine.textContent.includes("two"), true);
     assert.equal(lineHolding("one").classList.contains("md-flash"), false);
     assert.equal(lockNamed("qa-two").className, "md-lock");
-    assert.equal(lockNamed("ada").className, "md-lock");
+    assert.equal(lockNamed("reader").className, "md-lock");
     assert.equal(transport.sent.some((message) => message.type === "edit" && message.text === "Y"), false);
     assert.equal(view.getState().doc, doc);
     assert.equal(view.getState().cursor, granted);
@@ -12590,7 +12571,7 @@ test("a 409 with no holder marks the caret's line", (t) => {
     transport.deliver(locks);
     assert.equal(lineHolding("two").classList.contains("md-flash"), true);
     assert.equal(lineHolding("one").classList.contains("md-flash"), false);
-    assert.equal(lockNamed("ada").className, "md-lock");
+    assert.equal(lockNamed("reader").className, "md-lock");
     t.mock.timers.tick(1);
     assert.equal(lineHolding("two").classList.contains("md-flash"), false);
     transport.deliver(locks);
@@ -12602,7 +12583,7 @@ test("a 409 with no holder marks the caret's line", (t) => {
   }
 });
 
-test("a collapsed boundary delete is not sent", () => {
+test("Backspace at offset 0 and Delete at the end of the text are not sent, and a selection delete is", () => {
   const mounted = mountEditor();
   const rejecting = {
     username: "",
@@ -12616,12 +12597,7 @@ test("a collapsed boundary delete is not sent", () => {
       if (message.type === "lock" && this.listener) this.listener({ type: "error", status: 409 });
     },
   };
-  const press = (inputType) => {
-    mounted.listeners.beforeinput({
-      inputType,
-      preventDefault() {},
-    });
-  };
+  const press = (inputType) => input(mounted, inputType);
   const caret = (node, anchor, focus) => {
     globalThis.window.getSelection = () => ({
       rangeCount: 1,
@@ -12671,8 +12647,8 @@ test("a noop sends the queued insert at the same rev", () => {
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
     assert.equal(transport.sent.filter((message) => message.type === "edit").length, 1);
     transport.deliver({ type: "noop", path: "other.md", rev: 0 });
     transport.deliver({ type: "noop", path: "", rev: 1 });
@@ -12702,9 +12678,9 @@ test("silence reopens and the file sends the queued insert at its caret", (t) =>
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
-    insertText(mounted, "Z");
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
+    input(mounted, "insertText", "Z");
     assert.equal(transport.sent.filter((message) => message.type === "edit").length, 1);
     t.mock.timers.tick(1999);
     assert.equal(transport.sent.some((message) => message.type === "open"), false);
@@ -12743,7 +12719,7 @@ test("silence reopens and the file sends the queued insert at its caret", (t) =>
     assert.equal(view.getState().doc, "ab");
     assert.equal(view.getState().cursor, 0);
     assert.equal(view.getState().anchor, 0);
-    insertText(mounted, "W");
+    input(mounted, "insertText", "W");
     edits = transport.sent.filter((message) => message.type === "edit");
     assert.equal(edits.at(-1).text, "W");
     assert.equal(edits.at(-1).rev, 4);
@@ -12760,15 +12736,8 @@ test("undo waits until the in-flight edit's doc", () => {
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
-    insertText(mounted, "X");
-    mounted.listeners.keydown({
-      key: "z",
-      ctrlKey: true,
-      metaKey: false,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "X");
+    pageKey(mounted, "z", { ctrlKey: true });
     assert.equal(transport.sent.some((message) => message.type === "undo"), false);
     const at = transport.sent.length;
     transport.deliver(docMessage(1, "aXb", 2, "X"));
@@ -12786,15 +12755,8 @@ test("redo waits until the in-flight edit's doc", () => {
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
-    insertText(mounted, "X");
-    mounted.listeners.keydown({
-      key: "y",
-      ctrlKey: false,
-      metaKey: true,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "X");
+    pageKey(mounted, "y", { metaKey: true });
     assert.equal(transport.sent.some((message) => message.type === "redo"), false);
     const at = transport.sent.length;
     transport.deliver(docMessage(1, "aXb", 2, "X"));
@@ -12812,9 +12774,9 @@ test("only the oldest held edit is sent and a skipped rev drops the rest", () =>
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
-    insertText(mounted, "Z");
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
+    input(mounted, "insertText", "Z");
     assert.equal(transport.sent.filter((message) => message.type === "edit").length, 1);
     transport.deliver({ type: "ping" });
     assert.equal(transport.sent.some((message) => message.type === "pong"), true);
@@ -12835,8 +12797,8 @@ test("only the oldest held edit is sent and a skipped rev drops the rest", () =>
 
     const skipped = holdingTransport();
     const again = createEditor(mounted.root, "ab", 1, skipped);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
     skipped.deliver({
       type: "doc",
       rev: 5,
@@ -12851,7 +12813,7 @@ test("only the oldest held edit is sent and a skipped rev drops the rest", () =>
     assert.equal(again.getState().doc, "ab");
     assert.equal(skipped.sent.some((message) => message.type === "open" && message.rev === 0), true);
     assert.equal(skipped.sent.some((message) => message.type === "edit" && message.text === "Y"), false);
-    insertText(mounted, "Z");
+    input(mounted, "insertText", "Z");
     edits = skipped.sent.filter((message) => message.type === "edit");
     assert.equal(edits.length, 2);
     assert.equal(edits[1].text, "Z");
@@ -12919,7 +12881,7 @@ test("a skipped doc rev sends open and waits for file", () => {
   }
 });
 
-test("another user's doc shifts a caret at or after to", () => {
+test("R94: another user's edit before the caret moves it with its text, and an edit at or after the caret leaves it", () => {
   const mounted = mountEditor();
   const transport = holdingTransport();
   transport.username = "me";
@@ -12974,9 +12936,9 @@ test("another user's doc shifts a caret at or after to", () => {
       cursor: added.cursor,
       anchor: added.cursor,
     });
-    const markDelta = added.changes[0].inserted.length - (added.changes[0].to - added.changes[0].from);
-    assert.equal(shifted.getState().cursor, caret + markDelta);
-    assert.equal(shifted.getState().anchor, caret + markDelta);
+    // {c1} and {/c1} land before the caret, 9 characters, so the caret goes from 13 to 22.
+    assert.equal(shifted.getState().cursor, 22);
+    assert.equal(shifted.getState().anchor, 22);
     assert.equal(shifted.getState().doc[shifted.getState().cursor], "p");
     assert.ok(shifted.getState().cursor < added.doc.indexOf("```"));
     shifted.destroy();
@@ -13204,7 +13166,7 @@ test("local undo snapshots omit change lists", () => {
   const mounted = mountEditor();
   try {
     const view = createEditor(mounted.root, "ab", 1);
-    mounted.listeners.beforeinput({ inputType: "insertText", data: "X", preventDefault() {} });
+    input(mounted, "insertText", "X");
     const state = view.getState();
     assert.equal(state.doc, "aXb");
     assert.equal(Object.hasOwn(state, "changes"), false);
@@ -13448,8 +13410,8 @@ test("a same-username doc with another token does not release a queued edit", ()
   transport.token = "tab-a";
   try {
     const view = createEditor(mounted.root, "ab", 1, transport);
-    insertText(mounted, "X");
-    insertText(mounted, "Y");
+    input(mounted, "insertText", "X");
+    input(mounted, "insertText", "Y");
     assert.equal(transport.sent.filter((message) => message.type === "edit").length, 1);
     transport.deliver({
       type: "doc",
@@ -13779,14 +13741,14 @@ test("username opens, closes, and reopens the socket", () => {
     assert.equal(sockets.length, 0);
     const dialog = loginDialog();
     assert.equal(dialog.open, true);
-    const input = loginInput(dialog);
+    const nameField = loginInput(dialog);
     const form = walkNodes(dialog, (node) => node.tagName === "FORM")[0];
     let blurred = 0;
-    input.blur = () => {
+    nameField.blur = () => {
       blurred += 1;
     };
     function submit(value) {
-      input.value = value;
+      nameField.value = value;
       let prevented = false;
       form.listeners.submit({
         preventDefault() {
@@ -13859,11 +13821,7 @@ test("username opens, closes, and reopens the socket", () => {
     assert.equal(labeled("a.md").length, 1);
     sockets[0].emit("message", { data: JSON.stringify({ type: "file", rev: 4, text: "ab", cursor: 1, anchor: 1, path: "b.md" }) });
     assert.equal(mounted.root.textContent, "ab");
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "Q",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "Q");
     assert.equal(mounted.root.textContent, "ab");
     const edit = JSON.parse(sockets[0].sent.at(-1));
     assert.equal(edit.type, "edit");
