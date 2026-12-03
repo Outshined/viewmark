@@ -27895,6 +27895,10 @@ test("a copy control writes the clipboard and shows a status note at the button 
   let view = null;
   try {
     view = createEditor(mounted.root, "", 0, transport, store);
+    const deleteFile = labeled(mounted.nav, "Delete file")[0];
+    assert.ok(deleteFile);
+    press(deleteFile);
+    assert.equal(mounted.findAll((node) => node.tagName === "DIALOG").length, 0);
     assert.equal(flyouts().length, 0);
 
     const alpha = ticketFixture("aaaaaaaa", "Alpha", "new", T0, "", ["bbbbbbbb"], "me");
