@@ -25,6 +25,7 @@ import {
   commentDragPreview,
   commentStorageReason,
 } from "../src/doc.js";
+import { vimKey } from "../src/vim.js";
 
 const HELPER_AT = "@2026-10-05T04:14:24.392Z Helper";
 const REPLY_AT = "2026-10-05T13:37:43.066Z";
@@ -924,6 +925,77 @@ test("a page edit does not change a comment fence or the blank between fences", 
   const opener = doc.indexOf("```comment c7");
   const broken = editBytes(doc, opener, opener, "x");
   assert.equal(commentStorageReason(doc, broken.changes), "changes a comment fence");
+});
+
+function visualDelete(doc, anchor, cursor) {
+  return vimKey({
+    key: { key: "d", ctrl: false, meta: false, alt: false, shift: false },
+    vim: {
+      mode: "visual",
+      input: { prefixRepeat: "", operator: null, motionRepeat: "", motion: null, keyBuffer: "" },
+      register: { text: "OLD", linewise: false },
+      search: null,
+      find: null,
+      column: null,
+      once: false,
+    },
+    doc,
+    anchor,
+    cursor,
+    raw: false,
+    layout: null,
+  });
+}
+
+const NOTE_AT = "@2026-11-25T08:30:00.000Z qa";
+const noteFence = (id, text) => `\`\`\`comment ${id}\n:: 0\n${NOTE_AT}\n${text}\n\`\`\`\n`;
+const TABLE = "| Bot | Uses |\n| --- | --- |\n| one | two |\n";
+const FENCED = [
+  "# Notes\n\nKept {c1}here{/c1}.\n\n",
+  noteFence("c1", "Kept."),
+  "\n## Table\n\n",
+  TABLE,
+  "\n",
+  noteFence("c2", "Middle."),
+  "\n## Last\n\nGone.\n\n",
+  noteFence("c3", "Note."),
+  "\n",
+  noteFence("c4", "Note."),
+].join("");
+
+// README, Vim keys: a deletion that holds each fence or table it meets is one edit, and a change
+// that starts or ends inside a fence or a table writes nothing.
+test("a visual delete that stops at a comment fence's opener leaves every fence", () => {
+  const last = FENCED.indexOf("## Last");
+  const end = FENCED.indexOf("```comment c3");
+  const result = visualDelete(FENCED, last, end);
+  assert.equal(result.vim.mode, "normal");
+  assert.deepEqual(result.effect && { type: result.effect.type, from: result.effect.from, to: result.effect.to, text: result.effect.text }, { type: "splice", from: last, to: end, text: "" });
+  const next = FENCED.slice(0, last) + FENCED.slice(end);
+  assert.deepEqual(commentThreads(next).map((thread) => thread.id), ["c1", "c2", "c3", "c4"]);
+  const stored = insert(createState(FENCED, end, last), "", false, false, true);
+  assert.equal(stored.doc, next);
+  assert.equal(commentStorageReason(FENCED, stored.changes), null);
+});
+
+test("a visual delete that holds a table and whole comment fences is one edit, and one that starts inside the table writes nothing", () => {
+  const from = FENCED.indexOf("## Table");
+  const result = visualDelete(FENCED, from, FENCED.length);
+  assert.equal(result.vim.mode, "normal");
+  assert.deepEqual(result.effect && { type: result.effect.type, from: result.effect.from, to: result.effect.to, text: result.effect.text }, { type: "splice", from, to: FENCED.length, text: "" });
+  const next = FENCED.slice(0, from);
+  assert.deepEqual(commentThreads(next).map((thread) => thread.id), ["c1"]);
+  assert.equal(next.includes("Kept {c1}here{/c1}."), true);
+  const stored = insert(createState(FENCED, FENCED.length, from), "", false, false, true);
+  assert.equal(stored.refused, undefined);
+  assert.equal(stored.doc, next);
+  assert.equal(commentStorageReason(FENCED, stored.changes), null);
+
+  const inside = FENCED.indexOf(TABLE) + 2;
+  const refused = visualDelete(FENCED, inside, FENCED.length);
+  assert.equal(refused.effect, null);
+  assert.equal(refused.vim.mode, "visual");
+  assert.equal(refused.vim.register.text, "OLD");
 });
 
 function roundTrip(before, after) {
