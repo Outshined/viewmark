@@ -1057,11 +1057,15 @@ test("VN.20", () => {
   assert.equal(run(further.show, [","], { vim: further.vim }).show, "a-‸b-c-d\n");
 });
 
-test("VN.21", () => {
+// Stock vim: % starts from the bracket under the block, or else the next
+// bracket on the line, and jumps to its match.
+test("VN.21: % jumps from the bracket under the caret, or the next one, to its match", () => {
   assert.equal(run("‸((a) b)\n", ["%"]).show, "((a) b‸)\n");
   assert.equal(run("(a)‸", ["%"]).show, "‸(a)");
   assert.equal(run("‸x (a) y\n", ["%"]).show, "x (a‸) y\n");
-  assert.equal(run("(‸a) b\n", ["%"]).show, "(a‸) b\n");
+  assert.equal(run("(‸a) b\n", ["%"]).show, "‸(a) b\n");
+  assert.equal(run("(a)‸ (b)\n", ["%"]).show, "(a) (b‸)\n");
+  assert.equal(run("(a‸) b\n", ["v", "%"]).show, "‸(a)« b\n");
   assert.equal(run("‸alpha\n", ["%"]).show, "‸alpha\n");
   assert.equal(run("‸(a\n", ["%"]).show, "‸(a\n");
 });

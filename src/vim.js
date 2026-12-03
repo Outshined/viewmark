@@ -953,12 +953,15 @@ function findChar(doc, cursor, ch, forward, till, count, repeat) {
   return land;
 }
 
+// % starts from the glyph the block covers, then the first bracket after it.
+// A caret on a line break or at the end covers the glyph before it.
 function matchBracket(doc, cursor) {
   const open = { "(": ")", "[": "]", "{": "}" };
   const close = { ")": "(", "]": "[", "}": "{" };
   let pos = null;
-  if (cursor > 0 && (open[doc[cursor - 1]] || close[doc[cursor - 1]])) pos = cursor - 1;
-  else if (cursor < doc.length && (open[doc[cursor]] || close[doc[cursor]])) pos = cursor;
+  const covered = cursor < doc.length && doc[cursor] !== "\n" && doc[cursor] !== "\r";
+  if (cursor < doc.length && (open[doc[cursor]] || close[doc[cursor]])) pos = cursor;
+  else if (!covered && cursor > 0 && (open[doc[cursor - 1]] || close[doc[cursor - 1]])) pos = cursor - 1;
   else {
     for (let i = cursor; i < doc.length; i += 1) {
       if (open[doc[i]] || close[doc[i]]) {
@@ -1152,7 +1155,7 @@ function runMotion(id, spec) {
     return { kind: "caret", cursor: at, column: null, linewise: false, inclusive: true, past: false, word: true };
   }
   if (id === "%" ) {
-    const found = matchBracket(doc, cursor);
+    const found = matchBracket(doc, visualMode(spec.vim) ? visualBlockOffset(doc, anchor, cursor, spec.vim.mode) : cursor);
     if (!found) return { kind: "caret", cursor, column: null, linewise: false, inclusive: true, past: false, word: false, moved: false };
     let at = found.offset;
     if (markerChar(doc, at)) at = hiddenEdge(doc, at, found.forward ? 1 : -1, raw);
