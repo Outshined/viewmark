@@ -28568,7 +28568,7 @@ function gateTransport(doc, cursor) {
   };
 }
 
-test("u after dot restores only that repeat (ticket py7xfb9e)", () => {
+test("vim u after . undoes only that repeat", () => {
   return withVimFlag(true, (mounted) => {
     const opened = recordingTransport("abxcd\n", 3);
     const view = createEditor(mounted.root, "abxcd\n", 3, opened.transport);
@@ -28576,9 +28576,7 @@ test("u after dot restores only that repeat (ticket py7xfb9e)", () => {
     assert.equal(view.getState().doc, "abxd\n");
     vimType(mounted, "0");
     vimType(mounted, ".");
-    const after = view.getState().doc;
-    assert.notEqual(after, "abxd\n");
-    assert.equal(after.includes("c"), false);
+    assert.equal(view.getState().doc, "bxd\n");
     vimType(mounted, "u");
     assert.equal(view.getState().doc, "abxd\n");
     vimType(mounted, "u");
@@ -28587,7 +28585,7 @@ test("u after dot restores only that repeat (ticket py7xfb9e)", () => {
   });
 });
 
-test("a counted insert and a repeated cw are each one undo (ticket py7xfb9e)", () => {
+test("vim: a counted insert and a repeated cw are each one undo", () => {
   return withVimFlag(true, (mounted) => {
     const opened = recordingTransport("x\n", 0);
     const view = createEditor(mounted.root, "x\n", 0, opened.transport);
@@ -28612,8 +28610,7 @@ test("a counted insert and a repeated cw are each one undo (ticket py7xfb9e)", (
     vimType(mounted, "X");
     vimType(mounted, "Escape");
     const cut = word.getState().doc;
-    assert.equal(cut.startsWith("XX"), true);
-    assert.equal(cut.includes("one"), false);
+    assert.equal(cut, "XX three four\n");
     assert.equal(changed.edits[0].group, undefined);
     assert.equal(changed.edits.slice(1).every((edit) => edit.group === true), true);
     const beforeDot = changed.edits.length;
@@ -28631,7 +28628,7 @@ test("a counted insert and a repeated cw are each one undo (ticket py7xfb9e)", (
   });
 });
 
-test("a refused span flashes the holder and keeps the remembered change (ticket py7xfb9e)", (t) => {
+test("vim: a refused span flashes the holder, and . still repeats the change it remembered", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   return withVimFlag(true, (mounted) => {
     const transport = gateTransport("abcd\n\nzz\n", 0);
@@ -28660,15 +28657,14 @@ test("a refused span flashes the holder and keeps the remembered change (ticket 
     assert.equal(flash(), true);
     transport.setRefuse(false);
     vimType(mounted, ".");
-    assert.equal(view.getState().doc.includes("a"), false);
-    assert.notEqual(view.getState().doc, "bcd\n\nzz\n");
+    assert.equal(view.getState().doc, "cd\n\nzz\n");
     vimType(mounted, "u");
     assert.equal(view.getState().doc, "bcd\n\nzz\n");
     view.destroy();
   });
 });
 
-test("vim keys off types a period, and turning them off and on clears the change (ticket py7xfb9e)", () => {
+test("with vim keys off . types a period, and turning vim keys off and on forgets the change . repeats", () => {
   return withVimFlag(false, (mounted) => {
     const view = createEditor(mounted.root, "ab\n", 0);
     vimType(mounted, ".");
@@ -28690,7 +28686,7 @@ test("vim keys off types a period, and turning them off and on clears the change
   }));
 });
 
-test("a file switch and a remote edit keep the remembered change (ticket py7xfb9e)", () => {
+test("vim: another file and another session's edit keep the change . repeats", () => {
   return withVimFlag(true, (mounted) => {
     const transport = holdingTransport();
     transport.username = "me";
@@ -28742,17 +28738,12 @@ test("a file switch and a remote edit keep the remembered change (ticket py7xfb9
     const again = transport.sent.slice(before).filter((message) => message.type === "edit");
     assert.equal(again.length, 1);
     const edit = again[0];
-    if (edit.op === "delete") assert.equal(edit.anchor, edit.cursor);
-    else {
-      assert.equal(edit.op, "insert");
-      assert.equal(edit.text, "");
-      assert.equal(edit.cursor - edit.anchor, 1);
-    }
+    assert.deepEqual({ op: edit.op, anchor: edit.anchor, cursor: edit.cursor, text: edit.text }, { op: "insert", anchor: 0, cursor: 1, text: "" });
     view.destroy();
   });
 });
 
-test("dot repeats r, including a count and a digit (ticket 5tgzpnk3)", () => {
+test("vim . repeats r, including a count and a digit", () => {
   return withVimFlag(true, (mounted) => {
     const counted = createEditor(mounted.root, "abcdefghijKLMNOPQRST\n", 0);
     for (const key of ["1", "0", "r", "x", "."]) vimType(mounted, key);
