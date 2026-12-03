@@ -25993,7 +25993,7 @@ function ownDoc(rev, text, cursor) {
   };
 }
 
-test("3qbtw8kg: a click keeps its caret when the selection jumps back within 200 ms, and a later move is not undone", (t) => {
+test("a selectionchange within 200 ms of a click leaves the caret the click placed, and a caret an edit moved stays", (t) => {
   const mounted = mountEditor();
   const restoreLocal = hideLocalStorage();
   retainTimers(t, true);
@@ -26041,7 +26041,7 @@ test("3qbtw8kg: a click keeps its caret when the selection jumps back within 200
 for (const vimOn of [false, true]) {
   const flag = vimOn ? "on" : "off";
 
-  test(`3qbtw8kg: vim keys ${flag}, a card delete does not put the caret back`, (t) => {
+  test(`vim keys ${flag}: a comment card delete after a click keeps its caret when the selection jumps back to the click`, (t) => {
     const mounted = mountEditor();
     const restoreLocal = hideLocalStorage();
     retainTimers(t, false);
@@ -26078,7 +26078,7 @@ for (const vimOn of [false, true]) {
     }
   });
 
-  test(`3qbtw8kg: vim keys ${flag}, a composition's caret is not put back`, (t) => {
+  test(`vim keys ${flag}: a composition after a click keeps its caret when the selection jumps back to the click`, (t) => {
     const mounted = mountEditor();
     const restoreLocal = hideLocalStorage();
     retainTimers(t, false);
@@ -26117,7 +26117,7 @@ for (const vimOn of [false, true]) {
     }
   });
 
-  test(`3qbtw8kg: vim keys ${flag}, a paste's caret is not put back`, (t) => {
+  test(`vim keys ${flag}: a paste after a click keeps its caret when the selection jumps back to the click`, (t) => {
     const mounted = mountEditor();
     const restoreLocal = hideLocalStorage();
     retainTimers(t, false);
@@ -26153,7 +26153,7 @@ for (const vimOn of [false, true]) {
     }
   });
 
-  test(`3qbtw8kg: vim keys ${flag}, a remote edit's caret is not put back`, (t) => {
+  test(`vim keys ${flag}: another session's edit after a click keeps the shifted caret when the selection jumps back to the click`, (t) => {
     const mounted = mountEditor();
     const restoreLocal = hideLocalStorage();
     retainTimers(t, false);
@@ -26190,7 +26190,7 @@ for (const vimOn of [false, true]) {
     }
   });
 
-  test(`3qbtw8kg: vim keys ${flag}, a refused click does not put the caret into the held block`, (t) => {
+  test(`vim keys ${flag}: a click refused for a held block leaves the caret where it was when the selection jumps back to the click`, (t) => {
     const mounted = mountEditor();
     const restoreLocal = hideLocalStorage();
     retainTimers(t, false);
@@ -26221,10 +26221,10 @@ for (const vimOn of [false, true]) {
   });
 }
 
-// Ticket d6a4htkt. A bare Ctrl-click opens the address. A click without Ctrl
+// A bare Ctrl-click opens the address. A click without Ctrl
 // still opens only a document, ticket, or comment hash, in this page.
 for (const vimOn of [false, true]) {
-  test(`d6a4htkt: Ctrl-click opens a rendered link in a new tab, vim keys ${vimOn ? "on" : "off"}`, () => {
+  test(`vim keys ${vimOn ? "on" : "off"}: Ctrl-click opens a rendered link in a new tab, and a plain click opens only a document, ticket, or comment link in this page`, () => {
     const probe = "http://127.0.0.1/ctrl-click-probe";
     const plain = "http://127.0.0.1/plain-address";
     const docHash = "#viewmark/doc/other.md";
@@ -26357,7 +26357,6 @@ for (const vimOn of [false, true]) {
       assert.equal(press("click", anchor(noteHash)), true);
       assert.equal(opens().at(-1), "notes.md");
       assert.equal(globalThis.location.hash, noteHash);
-      const sent = transport.sent.length;
       const tabs = opened.length;
       assert.equal(press("click", anchor(probe)), true);
       assert.equal(press("click", anchor(plain)), true);
@@ -26365,7 +26364,6 @@ for (const vimOn of [false, true]) {
       assert.equal(opens().at(-1), "notes.md");
       assert.equal(globalThis.location.hash, noteHash);
       assert.equal(view.getState().doc, doc);
-      assert.equal(transport.sent.length >= sent, true);
       view.destroy();
     } finally {
       if (previousHistory === undefined) delete globalThis.history;
