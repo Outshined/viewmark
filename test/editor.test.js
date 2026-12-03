@@ -25718,9 +25718,9 @@ function trailingFence(id) {
   return `\`\`\`comment ${id}\n:: 0\n@2026-10-05T16:00:00.000Z Ada\nA note.\n\`\`\`\n`;
 }
 
-// Ticket 2q8vxkb8. The blank before a comment fence at the end of the file is a
-// paragraph gap of height 0. Ctrl+End was landing on that blank.
-test("2q8vxkb8 Ctrl+End before a trailing comment fence lands on the last drawn line", () => {
+// The blank before a comment fence at the end of the file is a paragraph gap of
+// height 0, and the fence is not drawn. Ctrl+End is the last boundary drawn (R74).
+test("Ctrl+End before a trailing comment fence goes to the end of the last drawn line", () => {
   const doc = [
     "Para {c1}one{/c1}.",
     "",
@@ -25728,16 +25728,13 @@ test("2q8vxkb8 Ctrl+End before a trailing comment fence lands on the last drawn 
     "",
     "```comment c1",
     ":: 0",
-    "@2026-10-05T16:00:00.000Z Ada",
+    "@2026-10-05T16:00:00.000Z writer",
     "A note.",
     "```",
     "",
   ].join("\n");
   const itemEnd = doc.indexOf("- item") + "- item".length;
   const gap = itemEnd + 1;
-  assert.equal(doc[itemEnd], "\n");
-  assert.equal(doc[gap], "\n");
-  assert.equal(doc.slice(gap + 1, gap + 12), "```comment ");
   assert.equal(endBeforeTrailingCommentFence(doc, 1), itemEnd);
   assert.equal(endBeforeTrailingCommentFence(doc, itemEnd), itemEnd);
   // The caret is already on the blank, so that line has height and stays the browser's.
@@ -25819,19 +25816,7 @@ test("2q8vxkb8 Ctrl+End before a trailing comment fence lands on the last drawn 
     }
     return null;
   };
-  const pressEnd = (extra) => {
-    let prevented = false;
-    mounted.listeners.keydown({
-      key: "End",
-      shiftKey: false,
-      ctrlKey: false,
-      altKey: false,
-      metaKey: false,
-      preventDefault() { prevented = true; },
-      ...extra,
-    });
-    return prevented;
-  };
+  const pressEnd = (extra) => keyDown(mounted, "End", extra).defaultPrevented;
   try {
     const view = createEditor(mounted.root, doc, 1);
     assert.equal(pressEnd({ ctrlKey: true }), true);
@@ -25839,8 +25824,7 @@ test("2q8vxkb8 Ctrl+End before a trailing comment fence lands on the last drawn 
     assert.equal(view.getState().anchor, itemEnd);
     const caretLine = lineOf(placed.node);
     assert.ok(caretLine, "Ctrl+End did not place a caret");
-    assert.equal(caretLine.classList.contains("md-paragraph-gap"), false);
-    assert.equal(caretLine.classList.contains("md-li"), true);
+    assert.ok(caretLine.textContent.includes("item"), caretLine.textContent);
     assert.equal(mapOffset(placed.node, placed.offset), itemEnd);
     const gapLine = mounted.findAll((node) => node.classList && node.classList.contains("md-paragraph-gap") && Number(node.dataset.start) === gap)[0];
     assert.ok(gapLine);
@@ -25852,7 +25836,7 @@ test("2q8vxkb8 Ctrl+End before a trailing comment fence lands on the last drawn 
     assert.equal(shifted.getState().anchor, 1);
     assert.equal(shifted.getState().cursor, itemEnd);
     assert.equal(mapOffset(placed.node, placed.offset), itemEnd);
-    assert.equal(lineOf(placed.node).classList.contains("md-paragraph-gap"), false);
+    assert.ok(lineOf(placed.node).textContent.includes("item"), lineOf(placed.node).textContent);
     shifted.destroy();
 
     const meta = createEditor(mounted.root, doc, 1);
