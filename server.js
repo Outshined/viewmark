@@ -64,7 +64,7 @@ export async function start(port, stateDir) {
   });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(port, "0.0.0.0", () => resolve());
+    server.listen(port, "127.0.0.1", () => resolve());
   });
   return server;
 }

@@ -11,7 +11,7 @@ Viewmark is a live markdown editor for a shared set of files. A single Node proc
 * `src/ws.js` holds the RFC 6455 accept key, frame encoder, and frame parser. `src/ticket.js` is the ticket record, with no I/O. `server.js` listens on `node:http`, serves the page and raw files, and hands the WebSocket upgrade to the hub, which answers it. `cli.js` is a client that exits when its command finishes. `viewmark serve` starts the hub from that same program.
 
 ## The process
-`start(port, stateDir)` listens on `0.0.0.0`. `viewmark serve` and `node server.js` default the port to 8765. The state directory contains `repos.json`. Viewmark does not treat that directory as a document root. If `repos.json` is missing, the registry is empty. When `start` is called with no state directory, it creates a temporary one and removes it on close.
+`start(port, stateDir)` listens on `127.0.0.1`. `viewmark serve` and `node server.js` default the port to 8765. The state directory contains `repos.json`. Viewmark does not treat that directory as a document root. If `repos.json` is missing, the registry is empty. When `start` is called with no state directory, it creates a temporary one and removes it on close.
 
 `GET /` returns the page, with a `viewmark-build` meta added. Other `GET` paths serve files from the program directory, and a method other than `GET` or `HEAD` is 405. An ordinary `GET` of `/api/ws` is 400. The session is the WebSocket upgrade of that path. Client frames are masked. A message larger than 2 MiB closes the socket with 1009. The build hash includes `vendor/`, so when the hub restarts with a different build, an open page reloads itself.
 

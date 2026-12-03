@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import http from "node:http";
+import net from "node:net";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -44,11 +45,11 @@ function getRaw(port, requestPath) {
   });
 }
 
-function get(port, requestPath, hostname = "127.0.0.1") {
+function get(port, requestPath) {
   return new Promise((resolve, reject) => {
     const req = http.request(
       {
-        hostname,
+        hostname: "127.0.0.1",
         port,
         path: requestPath,
         method: "GET",
@@ -69,16 +70,6 @@ function get(port, requestPath, hostname = "127.0.0.1") {
     req.on("error", reject);
     req.end();
   });
-}
-
-function otherIPv4() {
-  const groups = os.networkInterfaces();
-  for (const name of Object.keys(groups)) {
-    for (const item of groups[name] || []) {
-      if (item.family === "IPv4" && item.internal === false) return item.address;
-    }
-  }
-  return null;
 }
 
 function close(server) {
@@ -255,18 +246,35 @@ function closed(target) {
   });
 }
 
-test("hub listens on every IPv4 interface", async () => {
+// One of this machine's IPv4 addresses that is not loopback, or null when it has none.
+function otherIPv4() {
+  for (const items of Object.values(os.networkInterfaces())) {
+    for (const item of items || []) {
+      if (item.family === "IPv4" && item.internal === false) return item.address;
+    }
+  }
+  return null;
+}
+
+function connectError(host, port) {
+  return new Promise((resolve) => {
+    const socket = net.connect(port, host);
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(null);
+    });
+    socket.once("error", (err) => resolve(err.code));
+  });
+}
+
+test("the hub listens on loopback only", async () => {
   const server = await start(0);
   try {
     const bound = server.address();
-    assert.equal(bound.address, "0.0.0.0");
-    const local = await get(bound.port, "/");
-    assert.equal(local.status, 200);
-    const remote = otherIPv4();
-    if (remote) {
-      const page = await get(bound.port, "/", remote);
-      assert.equal(page.status, 200, remote);
-    }
+    assert.equal(bound.address, "127.0.0.1");
+    assert.equal((await get(bound.port, "/")).status, 200);
+    const other = otherIPv4();
+    if (other) assert.equal(await connectError(other, bound.port), "ECONNREFUSED", other);
   } finally {
     await close(server);
   }

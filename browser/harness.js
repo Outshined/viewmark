@@ -94,7 +94,7 @@ export async function startHub() {
     let out = "";
     child.stdout.on("data", (chunk) => {
       out += chunk;
-      const bound = /^0\.0\.0\.0:(\d+)\t/m.exec(out);
+      const bound = /^127\.0\.0\.1:(\d+)\t/m.exec(out);
       if (bound) resolve(Number(bound[1]));
     });
     child.once("exit", (code) => reject(new Error(`serve exited with ${code}`)));

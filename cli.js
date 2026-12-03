@@ -50,7 +50,7 @@ Usage:
 Missing, empty, NUL, CR, LF, <, or > is rejected. There is no default name.
 --json is global. --help, help, or no args exits 0.
 --repo is required on list, show, create, edit, attach, delete, move, rename, rev, comment, ticket, directory, and search.
-serve keeps running and listens on 0.0.0.0. The default directory is \`state\` beside the program, and --user is not required.
+serve keeps running. The default directory is \`state\` beside the program, and --user is not required.
 
 stdout and stderr:
   list: one path per line on stdout
@@ -1623,8 +1623,8 @@ async function runServe(args, rest) {
     writeSync(2, errorText(err));
     process.exit(1);
   }
-  const bound = server.address();
-  process.stdout.write(`${bound.address}:${bound.port}\t${server.stateDir}\n`);
+  const bound = server.address().port;
+  process.stdout.write(`127.0.0.1:${bound}\t${server.stateDir}\n`);
 }
 
 async function withHub(port, username, fn, repo) {

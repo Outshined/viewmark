@@ -2745,7 +2745,7 @@ test("T-cli-serve", async () => {
   const proc = openCli(["serve", temp, "--port", "0"]);
   try {
     const line = await readServeLine(proc);
-    const match = /^0\.0\.0\.0:(\d+)\t(.+)\n$/.exec(line);
+    const match = /^127\.0\.0\.1:(\d+)\t(.+)\n$/.exec(line);
     assert.ok(match, JSON.stringify(line));
     const bound = Number(match[1]);
     assert.equal(match[2], await fs.realpath(temp));
@@ -2768,7 +2768,7 @@ test("T-cli-serve", async () => {
   );
   try {
     const line = await readServeLine(ignoreProc);
-    const match = /^0\.0\.0\.0:(\d+)\t(.+)\n$/.exec(line);
+    const match = /^127\.0\.0\.1:(\d+)\t(.+)\n$/.exec(line);
     assert.ok(match, JSON.stringify(line));
     assert.notEqual(Number(match[1]), 1);
     assert.equal(match[2], await fs.realpath(ignored));
@@ -2785,7 +2785,7 @@ test("T-cli-serve", async () => {
   const envProc = openCli(["serve", fromEnv], { VIEWMARK_PORT: "0" });
   try {
     const line = await readServeLine(envProc);
-    assert.match(line, /^0\.0\.0\.0:\d+\t.+\n$/);
+    assert.match(line, /^127\.0\.0\.1:\d+\t.+\n$/);
     assert.equal(line.slice(line.indexOf("\t") + 1, -1), await fs.realpath(fromEnv));
   } finally {
     await stopCli(envProc);
@@ -2811,7 +2811,7 @@ test("T-cli-serve", async () => {
     assert.equal(relDir, await fs.realpath(relative));
 
     const line = await readServeLine(defaultProc);
-    const match = /^0\.0\.0\.0:(\d+)\t(.+)\n$/.exec(line);
+    const match = /^127\.0\.0\.1:(\d+)\t(.+)\n$/.exec(line);
     assert.ok(match, JSON.stringify(line));
     assert.equal(match[2], await fs.realpath(defaultState));
     assert.notEqual(match[2], await fs.realpath(scratch));
