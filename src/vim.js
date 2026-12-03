@@ -2847,8 +2847,9 @@ function cutPlainGlyph(vim, prior, doc, cursor) {
 
 function runAction(vim, doc, anchor, cursor, raw, layout, id) {
   if (id === "D" || id === "C") {
+    // Stock vim: in either visual mode, D and C act on the highlighted lines.
     if (vim.mode === "visual" || vim.mode === "visual-line") {
-      return operateVisual(vim, doc, anchor, cursor, raw, id === "C" ? "c" : "d");
+      return operateVisual({ ...vim, mode: "visual-line" }, doc, anchor, cursor, raw, id === "C" ? "c" : "d");
     }
     const motion = runMotion("$", {
       doc,

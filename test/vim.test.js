@@ -4905,13 +4905,15 @@ test("h after v includes the starting glyph and the letter on its left", () => {
   assert.equal(spanOf(held), "a");
 });
 
-test("visual ~ r D C and J use the highlight", () => {
+// Stock vim: in visual, ~ is g~ on the highlight, r replaces each character,
+// and D and C act on the highlighted lines, as d and c do in visual line.
+test("visual ~ and r use the highlight, D and C take its lines, and J joins its lines", () => {
   const marks = ["«abCd Ef‸", "«abCd\nEfGh‸"];
   for (const mode of ["visual", "visual-line"]) {
     for (const start of marks) {
       const toggled = run(start, ["~"], { mode });
       const swung = run(start, ["g", "~"], { mode });
-      assert.equal(toggled.doc, swung.doc, `${mode} ~ ${start}`);
+      assert.equal(toggled.doc, start.includes("\n") ? "ABcD\neFgH" : "ABcD eF", `${mode} ~ ${start}`);
       assert.equal(toggled.show, swung.show, `${mode} ~ ${start}`);
       assert.equal(toggled.vim.mode, "normal", `${mode} ~ ${start}`);
       const replaced = run(start, ["r", "Z"], { mode });
@@ -4922,16 +4924,17 @@ test("visual ~ r D C and J use the highlight", () => {
       const broken = run(start, ["r", "Enter"], { mode });
       assert.equal(broken.doc, "\n", `${mode} r Enter ${start}`);
       assert.equal(broken.vim.mode, "normal");
+      const text = start.slice(1, -1);
       const deleted = run(start, ["D"], { mode });
-      const dee = run(start, ["d"], { mode });
-      assert.equal(deleted.doc, dee.doc, `${mode} D ${start}`);
-      assert.equal(deleted.vim.mode, dee.vim.mode, `${mode} D ${start}`);
-      assert.equal(deleted.vim.register.text, dee.vim.register.text, `${mode} D ${start}`);
+      assert.equal(deleted.doc, "", `${mode} D ${start}`);
+      assert.equal(deleted.vim.mode, "normal", `${mode} D ${start}`);
+      assert.equal(deleted.vim.register.text, `${text}\n`, `${mode} D ${start}`);
+      assert.equal(deleted.vim.register.linewise, true, `${mode} D ${start}`);
       const changed = run(start, ["C"], { mode });
-      const cee = run(start, ["c"], { mode });
-      assert.equal(changed.doc, cee.doc, `${mode} C ${start}`);
-      assert.equal(changed.vim.mode, cee.vim.mode, `${mode} C ${start}`);
-      assert.equal(changed.vim.register.text, cee.vim.register.text, `${mode} C ${start}`);
+      assert.equal(changed.doc, "\n", `${mode} C ${start}`);
+      assert.equal(changed.vim.mode, "insert", `${mode} C ${start}`);
+      assert.equal(changed.vim.register.text, `${text}\n`, `${mode} C ${start}`);
+      assert.equal(changed.vim.register.linewise, true, `${mode} C ${start}`);
     }
   }
   assert.equal(run("«abCd Ef‸", ["~"], { mode: "visual" }).doc, "ABcD eF");
@@ -4963,6 +4966,9 @@ test("visual ~ r D C and J use the highlight", () => {
   const lineNext = run("«abCd Ef‸\nZz\n", ["J"], { mode: "visual-line" });
   assert.equal(lineNext.doc, "abCd Ef Zz\n");
   assert.equal(lineNext.vim.mode, "normal");
+  const part = run("ab«Cd ‸Ef\n\nxy\n", ["D"], { mode: "visual" });
+  assert.equal(part.show, "‸xy\n");
+  assert.equal(part.vim.register.text, "abCd Ef\n\n");
   const plain = run("al‸pha\nbeta\n", ["J"]);
   assert.equal(plain.doc, "alpha beta\n");
   assert.equal(plain.vim.mode, "normal");
