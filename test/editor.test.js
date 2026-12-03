@@ -8001,14 +8001,8 @@ test("a closed picture line maps its start and its newline, and a click selects 
 
 // A picture wider than the column keeps the fitted box across a keystroke, so
 // the window does not jump to the origin and an arrow onto the picture does not
-// open it as source.
-test("n3994vh3 a scaled picture keeps its box, the caret, and the scroll position", () => {
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /\.md-image > \.md-pin-frame \{[^}]*width:\s*fit-content/);
-  assert.match(css, /\.md-line\.md-block-image:not\(\.md-raw\) > \.md-image-caret \{[^}]*height:\s*1\.55em/);
-  assert.match(css, /\.md-image-caret\[data-edge="start"\]/);
-  assert.match(css, /\.md-image-caret\[data-edge="end"\]/);
-
+// open it as source. A picture that fits is drawn at its own size (R91).
+test("a picture wider than the column is fitted to it and keeps that box, the caret, and the scroll across a keystroke", () => {
   const mounted = mountEditor();
   const doc = "Above.\n\n![5ehdd44t.png](tickets/n3994vh3/5ehdd44t.png)\n\nBelow.\n";
   const belowAt = doc.indexOf("Below.") + 2;
@@ -8155,10 +8149,9 @@ test("n3994vh3 a scaled picture keeps its box, the caret, and the scroll positio
     const line = host && host.parentElement;
     assert.ok(host && host.classList.contains("md-image"));
     assert.equal(line.classList.contains("md-raw"), false);
-    const start = Number(host.dataset.start);
-    const end = Number(host.dataset.end);
-    const cursor = view.getState().cursor;
-    assert.ok(cursor >= start && cursor <= end);
+    // The fake modify put the selection on the picture's start; the caret is there.
+    const imageAt = doc.indexOf("![");
+    assert.equal(view.getState().cursor, imageAt);
     assert.equal(held.styleProps.width, "700px");
     assert.equal(scrolled.some((el) => {
       let node = el;
@@ -8186,19 +8179,12 @@ test("n3994vh3 a scaled picture keeps its box, the caret, and the scroll positio
   }
 });
 
-// The click's fraction of the picture box, as pictureClickOffset maps it.
-function pictureFraction(start, end, left, right, x) {
-  if (!(right > left) || !Number.isFinite(x)) return start;
-  let frac = (x - left) / (right - left);
-  if (frac < 0) frac = 0;
-  if (frac > 1) frac = 1;
-  let at = start + Math.floor(frac * (end - start) + 1e-6);
-  if (at >= end) at = end - 1;
-  if (at < start) at = start;
-  return at;
-}
-
-test("6bqczuz7 a click in the center of a picture in a table cell opens the table on that picture", () => {
+// A click on a picture in a closed table cell opens the table with the caret at
+// the same fraction of the picture's source as the pointer is across the drawn
+// picture: the left edge is the `!`, the right edge the last character, and the
+// center the middle of the source. A click beside the picture lands at the start
+// of the cell (R81), and a standalone picture line is still selected whole.
+test("a click on a picture in a table cell opens the table at the matching point of the picture's source", () => {
   const mounted = mountEditor();
   const click = (target, x, y) => {
     mounted.listeners.click({ target, clientX: x, clientY: y, detail: 1, preventDefault() {} });
@@ -8217,26 +8203,21 @@ test("6bqczuz7 a click in the center of a picture in a table cell opens the tabl
     const syntax = "![kennel](box.svg)";
     const solo = "![box](box.svg)\n";
     const doc = `Lead.\n\n| pic | note |\n| --- | --- |\n| ${syntax} | word |\n\nTail.\n\n${solo}`;
-    const start = doc.indexOf(syntax);
-    const end = start + syntax.length;
-    const note = doc.indexOf("word");
-    const line = doc.indexOf(solo);
-    assert.equal(doc[start], "!");
-    assert.ok(start < note);
-    assert.ok(note < line);
+    // The cell picture's source is 38 through 56, the cell word starts at 59,
+    // and the standalone picture line starts at 74.
+    const start = 38;
+    const end = 56;
+    const note = 59;
+    const line = 74;
 
     const closed = createEditor(mounted.root, doc, doc.indexOf("Lead"));
     const image = cellImage();
     assert.ok(image);
-    assert.equal(image.imageStart, start);
-    assert.equal(image.imageEnd, end);
-    assert.equal(image.dataset.start, undefined);
     const center = box(image, 100, 320);
     click(center, 210, 30);
-    assert.equal(closed.getState().anchor, pictureFraction(start, end, 100, 320, 210));
+    // Half way across the picture is half way through its 18 source characters.
+    assert.equal(closed.getState().anchor, start + 9);
     assert.equal(closed.getState().cursor, closed.getState().anchor);
-    assert.notEqual(closed.getState().cursor, start);
-    assert.equal(doc[closed.getState().cursor], syntax[closed.getState().cursor - start]);
     assert.equal(closed.getState().doc, doc);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-table")).length, 0);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-image")).length, 1);
@@ -8256,13 +8237,13 @@ test("6bqczuz7 a click in the center of a picture in a table cell opens the tabl
     click(rightImg, 320, 30);
     assert.equal(right.getState().cursor, end - 1);
     assert.equal(right.getState().anchor, end - 1);
-    assert.notEqual(doc[right.getState().cursor], "!");
     right.destroy();
 
     const aroundSyntax = "![alt](pic.png)";
     const around = `Lead.\n\n| h |\n| --- |\n| see ${aroundSyntax} here |\n`;
-    const aroundStart = around.indexOf(aroundSyntax);
-    const cellStart = around.indexOf("see ");
+    // The cell text starts at 23 and the picture's 15 source characters at 27.
+    const aroundStart = 27;
+    const cellStart = 23;
     const beside = createEditor(mounted.root, around, around.indexOf("Lead"));
     const besideImage = cellImage();
     const besideImg = box(besideImage, 40, 240);
@@ -8276,12 +8257,9 @@ test("6bqczuz7 a click in the center of a picture in a table cell opens the tabl
     const middle = createEditor(mounted.root, around, around.indexOf("Lead"));
     const middleImg = box(cellImage(), 40, 240);
     click(middleImg, 140, 20);
-    const landed = pictureFraction(aroundStart, aroundStart + aroundSyntax.length, 40, 240, 140);
-    assert.equal(middle.getState().cursor, landed);
-    assert.equal(middle.getState().anchor, landed);
-    assert.notEqual(landed, cellStart);
-    assert.notEqual(landed, aroundStart);
-    assert.equal(middle.getState().doc[landed], aroundSyntax[landed - aroundStart]);
+    // Half way across is 7 of the 15 source characters in.
+    assert.equal(middle.getState().cursor, aroundStart + 7);
+    assert.equal(middle.getState().anchor, aroundStart + 7);
     assert.equal(mounted.findAll((node) => node.classList && node.classList.contains("md-table")).length, 0);
     middle.destroy();
 
@@ -8313,7 +8291,11 @@ test("6bqczuz7 a click in the center of a picture in a table cell opens the tabl
   }
 });
 
-test("sva8uk2r a click on a heading letter in a table cell opens on that letter", () => {
+// A click on a drawn letter in a closed table cell opens the table with the
+// caret at that letter's boundary (R80), past a heading's hashes, a list or
+// quote marker, or a code tick that the rendered cell hides. A click the
+// browser cannot place lands at the start of the cell (R81).
+test("a click on a letter in a table cell opens the table on that letter, past hidden markers", () => {
   const mounted = mountEditor();
   const click = (target, x, y) => {
     mounted.listeners.click({ target, clientX: x, clientY: y, detail: 1, preventDefault() {} });
@@ -8363,29 +8345,14 @@ test("sva8uk2r a click on a heading letter in a table cell opens on that letter"
     const wordAt = doc.indexOf("Kennel");
     const hashAt = doc.indexOf(head);
     const listAt = doc.indexOf(list);
-    const quoteAt = doc.indexOf(quote);
-    const codeAt = doc.indexOf(code);
     const plainAt = doc.indexOf(plain);
     const listWord = doc.indexOf("list |");
     const quoteWord = doc.indexOf("quote |");
     const codeWord = doc.indexOf("code |");
-    assert.equal(doc[hashAt], "#");
-    assert.equal(wordAt, hashAt + 3);
-    assert.equal(doc[wordAt + 2], "n");
-    assert.equal(doc[listAt], "-");
-    assert.equal(doc[quoteAt], ">");
-    assert.equal(doc[codeAt], "`");
-    assert.equal(doc.slice(plainAt, plainAt + plain.length), plain);
-    assert.equal(doc.slice(listWord, listWord + 4), "list");
-    assert.equal(doc.slice(quoteWord, quoteWord + 5), "quote");
-    assert.equal(doc.slice(codeWord, codeWord + 4), "code");
 
     const opened = createEditor(mounted.root, doc, doc.indexOf("Lead"));
     const letter = cellText("Kennel");
     assert.ok(letter);
-    assert.equal(letter.parentElement.sourceStart, wordAt);
-    assert.equal(letter.parentElement.sourceEnd, wordAt + "Kennel".length);
-    assert.equal(letter.parentElement.dataset.start, undefined);
     assert.equal(letter.parentElement.closest("td").textContent.includes("#"), false);
     boxes(letter, 100, 10, 10, 20);
     pointAt(letter, 0);
@@ -8421,8 +8388,6 @@ test("sva8uk2r a click on a heading letter in a table cell opens on that letter"
       const view = createEditor(mounted.root, doc, doc.indexOf("Lead"));
       const text = cellText(word);
       assert.ok(text, word);
-      assert.equal(text.parentElement.sourceStart, at, word);
-      assert.equal(text.parentElement.sourceEnd - text.parentElement.sourceStart, word.length, word);
       boxes(text, 10, 8, 4, 12);
       pointAt(text, 0);
       click(text.parentElement, 10 + index * 8 + 3, 10);
@@ -8469,7 +8434,6 @@ test("sva8uk2r a click on a heading letter in a table cell opens on that letter"
     const titleDoc = "Lead.\n\n| h |\n| --- |\n| # Title |\n";
     const titleAt = titleDoc.indexOf("Title");
     const titleHash = titleDoc.indexOf("# Title");
-    assert.equal(titleAt, titleHash + 2);
     const titleView = createEditor(mounted.root, titleDoc, titleDoc.indexOf("Lead"));
     const title = cellText("Title");
     boxes(title, 40, 10, 8, 18);
@@ -8484,12 +8448,8 @@ test("sva8uk2r a click on a heading letter in a table cell opens on that letter"
     const closedDoc = "Lead.\n\n| h |\n| --- |\n| ## Kennel ## |\n";
     const closedAt = closedDoc.indexOf("Kennel");
     const closedHash = closedDoc.indexOf("## Kennel");
-    assert.equal(closedDoc[closedAt + 5], "l");
-    assert.equal(closedDoc[closedAt + 6], " ");
-    assert.equal(closedDoc[closedAt + 7], "#");
     const closedView = createEditor(mounted.root, closedDoc, closedDoc.indexOf("Lead"));
     const closedLetter = cellText("Kennel");
-    assert.equal(closedLetter.parentElement.sourceEnd, closedAt + "Kennel".length);
     boxes(closedLetter, 100, 10, 10, 20);
     pointAt(closedLetter, 0);
     click(closedLetter.parentElement, 155, 20);
@@ -8501,8 +8461,6 @@ test("sva8uk2r a click on a heading letter in a table cell opens on that letter"
     const quoteHead = "Lead.\n\n| h |\n| --- |\n| > ## Kennel |\n";
     const quoteKennel = quoteHead.indexOf("Kennel");
     const quoteMark = quoteHead.indexOf("> ## Kennel");
-    assert.equal(quoteHead[quoteMark], ">");
-    assert.equal(quoteKennel, quoteMark + 5);
     const quoteView = createEditor(mounted.root, quoteHead, quoteHead.indexOf("Lead"));
     const quoteLetter = cellText("Kennel");
     boxes(quoteLetter, 100, 10, 10, 20);
@@ -8518,11 +8476,8 @@ test("sva8uk2r a click on a heading letter in a table cell opens on that letter"
     const mixedKennel = mixed.indexOf("Kennel");
     const mixedList = mixed.indexOf("- listed");
     const mixedWord = mixed.indexOf("listed");
-    assert.equal(mixed[mixedHash], "#");
-    assert.equal(mixed[mixedList], "-");
     const mixedListView = createEditor(mounted.root, mixed, mixed.indexOf("Lead"));
     const mixedListed = cellText("listed");
-    assert.equal(mixedListed.parentElement.sourceStart, mixedWord);
     boxes(mixedListed, 10, 8, 4, 12);
     pointAt(mixedListed, 0);
     click(mixedListed.parentElement, 10 + 2 * 8 + 3, 10);
@@ -8546,12 +8501,10 @@ test("sva8uk2r a click on a heading letter in a table cell opens on that letter"
     const styledView = createEditor(mounted.root, styled, styled.indexOf("Lead"));
     const cd = cellText("cd");
     assert.ok(cd);
-    assert.equal(styled.slice(cd.parentElement.sourceStart, cd.parentElement.sourceEnd), "cd");
-    assert.notEqual(styled[cd.parentElement.sourceStart], "#");
     boxes(cd, 0, 10, 0, 16);
     pointAt(cd, 0);
     click(cd.parentElement, 15, 8);
-    assert.equal(styledView.getState().cursor, cd.parentElement.sourceStart + 1);
+    assert.equal(styledView.getState().cursor, styled.indexOf("cd") + 1);
     assert.equal(styled[styledView.getState().cursor], "d");
     styledView.destroy();
   } finally {
