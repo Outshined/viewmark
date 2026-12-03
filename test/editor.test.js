@@ -28816,11 +28816,7 @@ test("an insert keeps a later block and shifts its offsets", () => {
     const line = beta.parentElement.parentElement;
     assert.equal(line.classList.contains("md-line"), true);
     const before = Number(beta.parentElement.dataset.start);
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "QQ",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "QQ");
     assert.equal(view.getState().doc, "QQAlpha\n\nBeta\n");
     assert.equal(view.getState().cursor, 2);
     assert.equal(beta.textContent, "Beta");
@@ -28978,11 +28974,7 @@ test("a kept block with no offset change is not walked", () => {
     armChildReads(alpha.line, counter);
     armChildReads(blank, counter);
     counter.count = 0;
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "Z",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "Z");
     assert.equal(view.getState().doc, "Alpha\n\nZTail\n");
     assert.equal(removes.length, 0);
     assert.equal(counter.count, 0);
@@ -29012,11 +29004,7 @@ test("a shifted block drops a class only when it is present", () => {
     run.classList.add("md-flash");
     const removes = [];
     armClassRemoves(beta.line, removes);
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data: "QQ",
-      preventDefault() {},
-    });
+    input(mounted, "insertText", "QQ");
     assert.equal(view.getState().doc, "QQAlpha\n\nBeta cat\n");
     assert.ok(removes.length > 0);
     assert.equal(removes.every((call) => call.present === true), true);
@@ -29090,13 +29078,7 @@ test("a later pass does not stack marks on a block left in place", () => {
     "Tail",
     "",
   ].join("\n");
-  const type = (data) => {
-    mounted.listeners.beforeinput({
-      inputType: "insertText",
-      data,
-      preventDefault() {},
-    });
-  };
+  const type = (data) => input(mounted, "insertText", data);
   const openFileSearch = (query) => {
     const fileBlock = byClass(mounted.nav, "file-block")[0];
     const head = byClass(fileBlock, "md-pane-head")[0];
