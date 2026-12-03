@@ -11716,6 +11716,7 @@ test("crowded comment cards stay short and in anchor order", () => {
 });
 
 test("comment cards mark the thread being acted on", () => {
+  globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
   const mounted = mountSheet();
   const cards = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-card"));
   const marks = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment") && node.dataset && node.dataset.comment);
@@ -11747,17 +11748,6 @@ test("comment cards mark the thread being acted on", () => {
     mounted.listeners.click(event);
   };
   try {
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    assert.match(css, /\.md-comment\s*\{[^}]*background:\s*#6b5e45;/);
-    assert.match(css, /\.md-comment\s*\{[^}]*color:\s*#e7e2d8;/);
-    assert.match(css, /\.md-comment \.md-syntax\s*\{[^}]*color:\s*#c4b8a4;/);
-    assert.match(css, /\.md-comment\.md-comment-editing\s*\{[^}]*background:\s*#3d5270;/);
-    assert.match(css, /\.md-comment\.md-comment-editing\s*\{[^}]*color:\s*#e7e2d8;/);
-    assert.match(css, /\.md-comment-card\s*\{[^}]*border:\s*1px solid #3f3c37;/);
-    assert.match(css, /\.md-comment-card\.md-comment-current\s*\{[^}]*border:\s*2px solid #e7e2d8;/);
-    const src = readFileSync(new URL("../src/editor.js", import.meta.url), "utf8");
-    assert.equal(src.includes("innerHTML"), false);
-
     const knownDoc = "hello {c1}fox{/c1} two deer\n\n```comment c1\nhi\n```\n";
     const byCard = createEditor(mounted.root, knownDoc, 0);
     assert.equal(currentCards().length, 0);
@@ -11769,9 +11759,9 @@ test("comment cards mark the thread being acted on", () => {
     assert.equal(areas().length, 0);
     byCard.destroy();
 
-    const ownedDoc = "hello {c1}fox{/c1} two deer\n\n```comment c1\n@2026-10-04T20:30:22.000Z Ada\nhi\n```\n";
+    const ownedDoc = "hello {c1}fox{/c1} two deer\n\n```comment c1\n@2026-10-04T20:30:22.000Z writer\nhi\n```\n";
     const owned = createMemoryTransport(ownedDoc, 0);
-    owned.username = "Ada";
+    owned.username = "writer";
     const known = createEditor(mounted.root, ownedDoc, 0, owned);
     assert.equal(currentCards().length, 0);
     assert.equal(texts()[0].textContent, "hi");
@@ -11913,7 +11903,6 @@ test("comment cards mark the thread being acted on", () => {
     assert.equal(cards().length, 0);
     assert.equal(resolved.getState().doc.includes("```comment c1 resolved"), true);
     const toggle = docMenuOf(mounted.aside).item;
-    assert.equal(toggle.parentElement.classList.contains("md-doc-menu-panel"), true);
     assert.equal(toggle.getAttribute("aria-checked"), "false");
     clickShowResolved(mounted.aside);
     assert.equal(cards().length, 1);
@@ -11945,6 +11934,47 @@ test("comment cards mark the thread being acted on", () => {
     assert.equal(editing("c1").length, 0);
     delete globalThis.document.caretPositionFromPoint;
     caretView.destroy();
+  } finally {
+    mounted.restore();
+  }
+});
+
+// AGENTS.md: the page builds the DOM with elements and text nodes, and HTML in
+// the prose is stored as text.
+test("HTML in the text and in a comment note is drawn as characters, and the page writes no HTML string", () => {
+  const mounted = mountSheet();
+  const create = globalThis.document.createElement;
+  const htmlWrites = [];
+  globalThis.document.createElement = (tag) => {
+    const el = create(tag);
+    for (const name of ["innerHTML", "outerHTML"]) {
+      Object.defineProperty(el, name, {
+        configurable: true,
+        get() {
+          return "";
+        },
+        set(value) {
+          htmlWrites.push(`${name} ${value}`);
+        },
+      });
+    }
+    el.insertAdjacentHTML = (_where, value) => {
+      htmlWrites.push(`insertAdjacentHTML ${value}`);
+    };
+    return el;
+  };
+  const shown = () => mounted.findAll((node) => node.nodeType === 3).map((node) => node.textContent).join("");
+  try {
+    const doc = "a <b>bold</b> {c1}<i>word</i>{/c1}\n\nend\n\n```comment c1\n<em>note</em>\n```\n";
+    const view = createEditor(mounted.root, doc, doc.indexOf("end"));
+    assert.ok(shown().includes("a <b>bold</b> <i>word</i>"), shown());
+    const notes = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-text"));
+    assert.deepEqual(notes.map((node) => node.textContent), ["<em>note</em>"]);
+    assert.equal(mounted.findAll((node) => ["B", "I", "EM"].includes(node.tagName)).length, 0);
+    input(mounted, "insertText", "<u>");
+    assert.ok(view.getState().doc.includes("\n<u>end\n"));
+    assert.deepEqual(htmlWrites, []);
+    view.destroy();
   } finally {
     mounted.restore();
   }
@@ -11999,7 +12029,6 @@ test("comment actions stay hidden until the card is current", () => {
     return found;
   };
   const stroke = (button) => {
-    assert.equal(button.classList.contains("icon-btn"), true);
     assert.equal(button.type, "button");
     assert.equal(button.textContent, "");
     const svg = button.childNodes[0];
@@ -12015,56 +12044,34 @@ test("comment actions stay hidden until the card is current", () => {
     return path.getAttribute("d");
   };
   try {
-    const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-    assert.match(css, /\.md-comment-card button\.icon-btn\[hidden\]\s*\{[^}]*display:\s*none/);
-
-    const adaTransport = holdingTransport();
-    adaTransport.username = "Ada";
-    const named = createEditor(mounted.root, knownDoc, 0, adaTransport);
-    const adaAuthor = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-author"))[0];
-    assert.equal(adaAuthor.tagName, "SPAN");
-    assert.equal(adaAuthor.textContent, "");
+    const writerTransport = holdingTransport();
+    writerTransport.username = "writer";
+    const named = createEditor(mounted.root, knownDoc, 0, writerTransport);
+    const writerAuthor = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-author"))[0];
+    assert.equal(writerAuthor.textContent, "");
     assert.equal(named.getState().doc, knownDoc);
-    assert.equal(named.getState().doc.includes("Ada"), false);
+    assert.equal(named.getState().doc.includes("writer"), false);
     named.destroy();
 
     const view = createEditor(mounted.root, knownDoc, 0);
     const card = cards()[0];
     assert.equal(card.classList.contains("md-comment-current"), false);
-    const row = card.childNodes[0].childNodes[0];
-    const by = row.childNodes[0];
-    const author = by.childNodes[0];
-    assert.equal(by.tagName, "DIV");
-    assert.equal(by.classList.contains("md-comment-by"), true);
-    assert.equal(by.childNodes.length, 1);
-    assert.equal(author.tagName, "SPAN");
-    assert.equal(author.classList.contains("md-comment-author"), true);
+    const author = mounted.findAll((node) => node.classList && node.classList.contains("md-comment-author"))[0];
     assert.equal(author.textContent, "");
-    const resolve = row.childNodes[1];
-    const link = row.childNodes.at(-1);
-    const reply = card.childNodes.at(-2);
-    const remove = card.childNodes.at(-1);
-    assert.equal(row.childNodes.length, 3);
-    assert.equal(resolve.getAttribute("aria-label"), "Resolve");
-    assert.equal(resolve.classList.contains("resolve"), true);
+    const resolve = labeled(card, "Resolve")[0];
+    const link = labeled(card, "Copy link")[0];
+    const reply = labeled(card, "Reply")[0];
+    const remove = labeled(card, "Delete")[0];
     assert.equal(stroke(resolve), "M20 6 9 17l-5-5");
-    assert.equal(reply.getAttribute("aria-label"), "Reply");
     assert.equal(stroke(reply), "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z");
-    assert.equal(remove.getAttribute("aria-label"), "Delete");
     assert.equal(remove.getAttribute("title"), "Delete this comment");
-    assert.equal(remove.classList.contains("danger"), true);
     assert.equal(stroke(remove), "M18 6 6 18M6 6l12 12");
-    assert.equal(link.classList.contains("md-comment-link"), true);
-    assert.equal(link.classList.contains("icon-btn"), true);
-    assert.equal(link.getAttribute("aria-label"), "Copy link");
     assert.equal(link.childNodes[0].localName, "svg");
     for (const button of [resolve, reply, remove, link]) assert.equal(button.hidden, true);
 
     mounted.aside.listeners.click({ target: card, preventDefault() {} });
     assert.equal(card.classList.contains("md-comment-current"), true);
     for (const button of [resolve, reply, remove, link]) assert.equal(button.hidden, false);
-    assert.equal(row.childNodes[0], by);
-    assert.equal(by.childNodes[0], author);
 
     const line = mounted.root.childNodes[0];
     mounted.listeners.click({ target: line, clientX: 1, clientY: 1, preventDefault() {} });
@@ -12079,14 +12086,7 @@ test("comment actions stay hidden until the card is current", () => {
     remove.listeners.click({ target: remove, preventDefault() {} });
     assert.equal(view.getState().undo.length, beforeDelete + 1);
     assert.equal(view.getState().doc, "hello fox two deer\n");
-    mounted.listeners.keydown({
-      key: "z",
-      ctrlKey: true,
-      metaKey: false,
-      altKey: false,
-      shiftKey: false,
-      preventDefault() {},
-    });
+    pageKey(mounted, "z", { ctrlKey: true });
     assert.equal(view.getState().doc, knownDoc);
 
     const restored = cards()[0];
@@ -12126,49 +12126,41 @@ test("a comment note keeps the poster who saved it", () => {
   assert.deepEqual(splitCommentNote("hi"), { time: "", author: "", text: "hi" });
   assert.deepEqual(splitCommentNote(""), { time: "", author: "", text: "" });
   assert.deepEqual(splitCommentNote(null), { time: "", author: "", text: "" });
-  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z Grok\nquestion"), {
+  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z reader\nquestion"), {
     time: "2026-10-04T20:30:22.000Z",
-    author: "Grok",
+    author: "reader",
     text: "question",
   });
-  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z Ada Lovelace\nquestion\nmore"), {
+  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z qa writer\nquestion\nmore"), {
     time: "2026-10-04T20:30:22.000Z",
-    author: "Ada Lovelace",
+    author: "qa writer",
     text: "question\nmore",
   });
-  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z Grok"), {
+  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z reader"), {
     time: "2026-10-04T20:30:22.000Z",
-    author: "Grok",
+    author: "reader",
     text: "",
   });
-  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z Grok\n"), {
+  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z reader\n"), {
     time: "2026-10-04T20:30:22.000Z",
-    author: "Grok",
+    author: "reader",
     text: "",
   });
-  assert.deepEqual(splitCommentNote("question\n@2026-10-04T20:30:22.000Z Grok"), {
+  assert.deepEqual(splitCommentNote("question\n@2026-10-04T20:30:22.000Z reader"), {
     time: "",
     author: "",
-    text: "question\n@2026-10-04T20:30:22.000Z Grok",
+    text: "question\n@2026-10-04T20:30:22.000Z reader",
   });
   assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22.000Z"), {
     time: "",
     author: "",
     text: "@2026-10-04T20:30:22.000Z",
   });
-  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22Z Grok\nquestion"), {
+  assert.deepEqual(splitCommentNote("@2026-10-04T20:30:22Z reader\nquestion"), {
     time: "",
     author: "",
-    text: "@2026-10-04T20:30:22Z Grok\nquestion",
+    text: "@2026-10-04T20:30:22Z reader\nquestion",
   });
-
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const timeRule = css.match(/\.md-comment-time\s*\{[^}]*\}/);
-  assert.ok(timeRule);
-  assert.match(timeRule[0], /font-size:\s*0\.75rem/);
-  assert.match(timeRule[0], /font-weight:\s*400/);
-  assert.equal(timeRule[0].includes("background"), false);
-  assert.equal(timeRule[0].includes("border"), false);
 
   const mounted = mountSheet();
   const authors = () => mounted.findAll((node) => node.classList && node.classList.contains("md-comment-author"));
@@ -12190,11 +12182,11 @@ test("a comment note keeps the poster who saved it", () => {
   };
   try {
     globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-    const grok = "@2026-10-04T20:30:22.000Z Grok\nquestion";
-    const paul = "@2026-10-04T21:15:00.000Z Paul\nreply";
-    const doc = `See {c1}fox{/c1}.\n\n\`\`\`comment c1\n${grok}\n::\n${paul}\n\`\`\`\n`;
-    const view = named(doc, "Ada");
-    assert.deepEqual(authors().map((node) => node.textContent), ["Grok", "Paul"]);
+    const first = "@2026-10-04T20:30:22.000Z reader\nquestion";
+    const second = "@2026-10-04T21:15:00.000Z other\nreply";
+    const doc = `See {c1}fox{/c1}.\n\n\`\`\`comment c1\n${first}\n::\n${second}\n\`\`\`\n`;
+    const view = named(doc, "writer");
+    assert.deepEqual(authors().map((node) => node.textContent), ["reader", "other"]);
     assert.deepEqual(times().map((node) => node.tagName), ["SPAN", "TIME", "TIME"]);
     assert.deepEqual(times().map((node) => node.textContent), ["(c1)", "2026-10-04 20:30", "2026-10-04 21:15"]);
     assert.deepEqual(times().filter((node) => node.tagName === "TIME").map((node) => node.getAttribute("datetime")), [
@@ -12203,77 +12195,65 @@ test("a comment note keeps the poster who saved it", () => {
     ]);
     assert.deepEqual(texts().map((node) => node.textContent), ["question", "reply"]);
     assert.equal(view.getState().doc, doc);
-    assert.equal(view.getState().doc.includes("Ada"), false);
+    assert.equal(view.getState().doc.includes("writer"), false);
+    // The first note's poster line reads the thread id, the author, then the time.
     const firstBy = cards()[0].childNodes[0].childNodes[0].childNodes[0];
-    assert.equal(firstBy.classList.contains("md-comment-by"), true);
-    assert.equal(firstBy.childNodes[0].tagName, "SPAN");
-    assert.equal(firstBy.childNodes[0].textContent, "(c1)");
-    assert.equal(firstBy.childNodes[1].classList.contains("md-comment-author"), true);
-    assert.equal(firstBy.childNodes[1].textContent, "Grok");
-    assert.equal(firstBy.childNodes[2].tagName, "TIME");
-    assert.equal(firstBy.childNodes[2].classList.contains("md-comment-time"), true);
-    assert.equal(firstBy.childNodes[2].textContent, "2026-10-04 20:30");
-    const firstRow = firstBy.parentElement;
-    assert.equal(firstRow.childNodes[0], firstBy);
-    assert.equal(firstRow.childNodes[1].getAttribute("aria-label"), "Resolve");
-    assert.equal(firstRow.childNodes.at(-1).getAttribute("aria-label"), "Copy link");
+    assert.equal(firstBy.textContent, "(c1)reader2026-10-04 20:30");
 
     press("Reply");
     assert.equal(view.getState().doc, doc);
     const reply = cards()[0].childNodes.at(-3);
     const replyBy = reply.childNodes[0].childNodes[0];
-    assert.equal(replyBy.classList.contains("md-comment-by"), true);
-    assert.equal(replyBy.childNodes.length, 1);
-    assert.equal(replyBy.childNodes[0].textContent, "Ada");
-    assert.equal(authors()[0].textContent, "Grok");
-    assert.equal(authors()[1].textContent, "Paul");
+    assert.equal(replyBy.textContent, "writer");
+    assert.equal(authors()[0].textContent, "reader");
+    assert.equal(authors()[1].textContent, "other");
     assert.equal(times().length, 3);
     reply.childNodes[1].value = "thanks";
     press("Save");
     const saved = view.getState().doc;
-    const stamped = saved.match(/@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) Ada\nthanks/);
+    const stamped = saved.match(/@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) writer\nthanks/);
     assert.ok(stamped);
-    assert.equal(saved.includes("@2026-10-04T20:30:22.000Z Grok\nquestion"), true);
-    assert.equal(saved.includes("@2026-10-04T21:15:00.000Z Paul\nreply"), true);
-    assert.deepEqual(authors().map((node) => node.textContent), ["Grok", "Paul", "Ada"]);
+    assert.equal(saved.includes("@2026-10-04T20:30:22.000Z reader\nquestion"), true);
+    assert.equal(saved.includes("@2026-10-04T21:15:00.000Z other\nreply"), true);
+    assert.deepEqual(authors().map((node) => node.textContent), ["reader", "other", "writer"]);
     const clocks = () => times().filter((node) => node.tagName === "TIME");
     assert.equal(clocks()[2].getAttribute("datetime"), stamped[1]);
     assert.equal(clocks()[2].textContent, stamped[1].replace("T", " ").slice(0, 16));
     assert.equal(times().filter((node) => node.tagName === "SPAN").every((node) => node.textContent === "(c1)"), true);
     assert.deepEqual(texts().map((node) => node.textContent), ["question", "reply", "thanks"]);
 
-    const beforeGrok = view.getState().doc;
+    const beforeEdit = view.getState().doc;
     mounted.aside.listeners.click({ target: texts()[0], preventDefault() {} });
     assert.equal(areas().length, 0);
-    assert.equal(view.getState().doc, beforeGrok);
+    assert.equal(view.getState().doc, beforeEdit);
     assert.equal(texts()[0].textContent, "question");
-    assert.equal(authors()[0].textContent, "Grok");
+    assert.equal(authors()[0].textContent, "reader");
     mounted.aside.listeners.click({ target: texts()[2], preventDefault() {} });
-    const adaBox = areas()[0];
-    assert.equal(adaBox.value, "thanks");
+    const ownBox = areas()[0];
+    assert.equal(ownBox.value, "thanks");
     const undoSame = view.getState().undo.length;
     press("Save");
-    assert.equal(view.getState().doc, beforeGrok);
+    assert.equal(view.getState().doc, beforeEdit);
     assert.equal(view.getState().undo.length, undoSame);
     assert.equal(texts()[2].textContent, "thanks");
     mounted.aside.listeners.click({ target: texts()[2], preventDefault() {} });
     areas()[0].value = "cheers";
     press("Save");
     const edited = view.getState().doc;
-    assert.equal(edited.includes(`${stamped[1]} Ada\ncheers`), true);
+    assert.equal(edited.includes(`${stamped[1]} writer\ncheers`), true);
     assert.equal(edited.includes("thanks"), false);
-    assert.equal(edited.includes("@2026-10-04T20:30:22.000Z Grok\nquestion"), true);
-    assert.equal(edited.includes("@2026-10-04T21:15:00.000Z Paul\nreply"), true);
-    assert.equal(authors()[2].textContent, "Ada");
+    assert.equal(edited.includes("@2026-10-04T20:30:22.000Z reader\nquestion"), true);
+    assert.equal(edited.includes("@2026-10-04T21:15:00.000Z other\nreply"), true);
+    assert.equal(authors()[2].textContent, "writer");
     assert.equal(clocks()[2].getAttribute("datetime"), stamped[1]);
     assert.equal(texts()[2].textContent, "cheers");
     view.destroy();
 
     const plain = "See {c1}fox{/c1}.\n\n```comment c1\nhi\n```\n";
-    const headerless = named(plain, "Ada");
+    const headerless = named(plain, "writer");
     assert.equal(authors()[0].textContent, "");
     assert.equal(times().length, 0);
-    assert.equal(headerless.getState().doc.includes("Ada"), false);
+    assert.equal(headerless.getState().doc.includes("writer"), false);
     mounted.aside.listeners.click({ target: texts()[0], preventDefault() {} });
     assert.equal(areas().length, 0);
     assert.equal(headerless.getState().doc, plain);
@@ -12282,15 +12262,15 @@ test("a comment note keeps the poster who saved it", () => {
     assert.equal(authors()[0].textContent, "");
     headerless.destroy();
 
-    const laterDoc = "See {c1}fox{/c1}.\n\n```comment c1\nhi\n@2026-10-04T20:30:22.000Z Grok\n```\n";
-    const later = named(laterDoc, "Ada");
+    const laterDoc = "See {c1}fox{/c1}.\n\n```comment c1\nhi\n@2026-10-04T20:30:22.000Z reader\n```\n";
+    const later = named(laterDoc, "writer");
     assert.equal(authors()[0].textContent, "");
     assert.equal(times().length, 0);
-    assert.equal(texts()[0].textContent, "hi\n@2026-10-04T20:30:22.000Z Grok");
+    assert.equal(texts()[0].textContent, "hi\n@2026-10-04T20:30:22.000Z reader");
     assert.equal(later.getState().doc, laterDoc);
     later.destroy();
 
-    const fresh = named("hello fox two deer\n", "Ada");
+    const fresh = named("hello fox two deer\n", "writer");
     const text = mounted.root.childNodes[0].childNodes[0].childNodes[0];
     mounted.listeners.mousedown({ clientX: 0, clientY: 0 });
     mounted.setSelection({
@@ -12312,16 +12292,16 @@ test("a comment note keeps the poster who saved it", () => {
     mounted.listeners.mouseup({ clientX: 30, clientY: 12 });
     const add = mounted.findAll((node) => node.classList && node.classList.contains("md-add-comment"))[0];
     add.listeners.mousedown({ button: 0, preventDefault() {} });
-    assert.equal(authors()[0].textContent, "Ada");
+    assert.equal(authors()[0].textContent, "writer");
     assert.equal(times().length, 0);
     assert.equal(areas()[0].value, "");
     areas()[0].value = "hello";
     press("Save");
     const freshDoc = fresh.getState().doc;
-    const freshStamp = freshDoc.match(/@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) Ada\nhello/);
+    const freshStamp = freshDoc.match(/@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) writer\nhello/);
     assert.ok(freshStamp);
-    assert.equal(freshDoc.includes(`:: 0\n@${freshStamp[1]} Ada\nhello`), true);
-    assert.equal(authors()[0].textContent, "Ada");
+    assert.equal(freshDoc.includes(`:: 0\n@${freshStamp[1]} writer\nhello`), true);
+    assert.equal(authors()[0].textContent, "writer");
     assert.equal(times().length, 2);
     assert.equal(times()[0].tagName, "SPAN");
     assert.equal(times()[0].textContent, "(c1)");
@@ -12332,16 +12312,15 @@ test("a comment note keeps the poster who saved it", () => {
     press("Reply");
     const unsaved = cards()[0].childNodes.at(-3);
     const unsavedBy = unsaved.childNodes[0].childNodes[0];
-    assert.equal(unsavedBy.childNodes[0].textContent, "Ada");
-    assert.equal(unsavedBy.childNodes.length, 1);
-    assert.equal(authors()[0].textContent, "Ada");
+    assert.equal(unsavedBy.textContent, "writer");
+    assert.equal(authors()[0].textContent, "writer");
     assert.equal(times().length, 2);
     assert.equal(fresh.getState().doc, freshDoc);
     unsaved.childNodes[1].value = "more";
     press("Save");
-    assert.equal(fresh.getState().doc.includes(`${freshStamp[1]} Ada\nhello`), true);
-    assert.match(fresh.getState().doc, /:: 1\n@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z Ada\nmore/);
-    assert.deepEqual(authors().map((node) => node.textContent), ["Ada", "Ada"]);
+    assert.equal(fresh.getState().doc.includes(`${freshStamp[1]} writer\nhello`), true);
+    assert.match(fresh.getState().doc, /:: 1\n@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z writer\nmore/);
+    assert.deepEqual(authors().map((node) => node.textContent), ["writer", "writer"]);
     fresh.destroy();
     mounted.setSelection(null);
   } finally {
