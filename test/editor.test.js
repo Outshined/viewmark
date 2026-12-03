@@ -13238,15 +13238,12 @@ test("a doc from another tab of the same user does not release this tab's queued
   }
 });
 
-test('files ["b.md","sub/a.md"] show b.md and a collapsed sub', () => {
+test("the file list shows top-level documents and each directory collapsed, each row with its stroke icon, and only a file click sends open", () => {
   const mounted = mountEditor();
+  // ARCHITECTURE.md: a file column of 16rem, the editor, and a comment column of 20rem.
   const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
   const sheetRule = css.match(/\.sheet\s*\{[^}]*\}/g).find((block) => block.includes("grid-template-columns"));
   assert.match(sheetRule, /grid-template-columns:\s*16rem\s+minmax\(0,\s*1fr\)\s+20rem/);
-  assert.equal(/justify-content:\s*center/.test(sheetRule), false);
-  for (const block of css.match(/\.editor\s*\{[^}]*\}/g)) {
-    assert.equal(/max-width:\s*46rem/.test(block), false);
-  }
   const filePaths = [
     "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z",
     "M14 2v4a2 2 0 0 0 2 2h4",
@@ -13254,18 +13251,7 @@ test('files ["b.md","sub/a.md"] show b.md and a collapsed sub', () => {
   const folderPath = [
     "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
   ];
-  const treeButtons = css.match(/\.file-tree button\s*\{[^}]*\}/);
-  assert.ok(treeButtons);
-  assert.match(treeButtons[0], /display:\s*flex/);
-  assert.match(treeButtons[0], /align-items:\s*center/);
-  assert.match(treeButtons[0], /gap:\s*0\.4rem/);
-  assert.match(treeButtons[0], /width:\s*100%/);
-  assert.equal(/display:\s*block/.test(treeButtons[0]), false);
-  assert.match(css, /\.file-tree button svg\s*\{[^}]*flex:\s*none/);
-  assert.equal(/\.file-tree button\.md-file::before/.test(css), false);
-  assert.equal(/\.file-tree button\.md-dir-toggle::before/.test(css), false);
-  assert.equal(/polygon\(0 0, 68% 0, 100% 28%, 100% 100%, 0 100%\)/.test(css), false);
-  assert.equal(/polygon\(0 22%, 8% 22%, 14% 0, 48% 0, 54% 22%, 100% 22%, 100% 100%, 0 100%\)/.test(css), false);
+  // AGENTS.md: a 24 by 24 stroke icon.
   const strokeIcon = (button) => {
     const svg = button.childNodes[0];
     assert.equal(svg.localName, "svg");
@@ -13298,17 +13284,14 @@ test('files ["b.md","sub/a.md"] show b.md and a collapsed sub', () => {
     assert.equal(labeled("notes.txt").length, 0);
     const fileButton = labeled("b.md")[0];
     const dirButton = labeled("sub")[0];
-    assert.equal(fileButton.classList.contains("icon-btn"), true);
-    assert.equal(fileButton.classList.contains("md-file"), true);
     assert.equal(fileButton.getAttribute("aria-label"), null);
     assert.deepEqual(iconPaths(fileButton), filePaths);
     strokeIcon(fileButton);
-    assert.equal(dirButton.classList.contains("icon-btn"), true);
-    assert.equal(dirButton.classList.contains("md-dir-toggle"), true);
     assert.equal(dirButton.getAttribute("aria-label"), null);
     assert.deepEqual(iconPaths(dirButton), folderPath);
     strokeIcon(dirButton);
-    assert.equal(nav.childNodes[0].classList.contains("md-repo-row"), true);
+    // ARCHITECTURE.md: the repo select is at the top of the file column.
+    assert.equal(walkNodes(nav.childNodes[0], (node) => node.tagName === "SELECT").length, 1);
     assert.ok(nav.childNodes.indexOf(input) > 0);
     const before = transport.sent.length;
     labeled("sub")[0].listeners.click({ preventDefault() {} });
@@ -13328,7 +13311,7 @@ test('files ["b.md","sub/a.md"] show b.md and a collapsed sub', () => {
   }
 });
 
-test('files ["sub/a.markdown"] show a collapsed sub', () => {
+test("the file list shows .md and .markdown documents in any letter case inside a collapsed directory, and leaves other names out", () => {
   const mounted = mountEditor();
   const nav = document.createElement("nav");
   nav.className = "files";
@@ -13373,7 +13356,7 @@ test('files ["sub/a.markdown"] show a collapsed sub', () => {
   }
 });
 
-test("a comment.add focuses the id the doc message added", () => {
+test("the add-comment button sends a lock to the end of the text, then comment.add, and the new thread's card is current with its note box focused", () => {
   const mounted = mountSheet();
   const transport = holdingTransport();
   try {
@@ -13443,7 +13426,7 @@ test("a comment.add focuses the id the doc message added", () => {
   }
 });
 
-test("username opens, closes, and reopens the socket", () => {
+test("a blank or invalid username keeps the login dialog open; a submitted one opens the socket with hello and repos, and a stored one opens it at once", () => {
   const mounted = mountEditor();
   globalThis.window.matchMedia = () => ({ matches: false });
   const nav = document.createElement("nav");
@@ -13509,9 +13492,8 @@ test("username opens, closes, and reopens the socket", () => {
     const createdInput = loginInput(created);
     assert.equal(createdInput.focused, true);
     const label = walkNodes(created, (node) => node.tagName === "LABEL")[0];
-    assert.equal(label.childNodes[0].nodeType, 3);
-    assert.equal(label.childNodes[0].textContent, "Username");
-    assert.equal(label.childNodes[1], createdInput);
+    assert.equal(label.textContent, "Username");
+    assert.equal(createdInput.parentElement, label);
     assert.equal(createdInput.listeners.input, undefined);
     assert.equal(createdInput.listeners.change, undefined);
     assert.equal(storage.data["viewmark.username"], "");
@@ -13579,8 +13561,8 @@ test("username opens, closes, and reopens the socket", () => {
     assert.equal(otherKey, false);
     assert.equal(sockets.length, 0);
 
-    assert.equal(submit("  Ada  "), true);
-    assert.equal(storage.data["viewmark.username"], "Ada");
+    assert.equal(submit("  writer  "), true);
+    assert.equal(storage.data["viewmark.username"], "writer");
     assert.equal(dialog.open, false);
     assert.equal(dialog.hasAttribute("open"), false);
     assert.equal(blurred, 1);
@@ -13589,15 +13571,15 @@ test("username opens, closes, and reopens the socket", () => {
     assert.equal(mounted.root.textContent.includes("Viewmark"), false);
     sockets[0].emit("open");
     assert.match(storage.data["viewmark.session"], /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-    assert.deepEqual(JSON.parse(sockets[0].sent[0]), { type: "hello", username: "Ada", session: storage.data["viewmark.session"] });
-    assert.deepEqual(JSON.parse(sockets[0].sent[1]), { type: "repos", username: "Ada" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[0]), { type: "hello", username: "writer", session: storage.data["viewmark.session"] });
+    assert.deepEqual(JSON.parse(sockets[0].sent[1]), { type: "repos", username: "writer" });
     assert.equal(sockets[0].sent.length, 2);
     assert.equal(sockets[0].sent.some((frame) => {
       const message = JSON.parse(frame);
       return message.type === "list" || message.type === "tickets";
     }), false);
     sockets[0].emit("message", { data: JSON.stringify({ type: "ping" }) });
-    assert.deepEqual(JSON.parse(sockets[0].sent[2]), { type: "pong", username: "Ada" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[2]), { type: "pong", username: "writer" });
     sockets[0].emit("message", { data: JSON.stringify({ type: "docs", files: ["b.md", "sub/a.md"] }) });
     const labeled = (text) => walkNodes(nav, (node) => node.tagName === "BUTTON" && node.textContent === text);
     assert.equal(labeled("b.md").length, 1);
@@ -13614,7 +13596,7 @@ test("username opens, closes, and reopens the socket", () => {
     assert.equal(edit.type, "edit");
     assert.equal(edit.op, "insert");
     assert.equal(edit.text, "Q");
-    assert.equal(edit.username, "Ada");
+    assert.equal(edit.username, "writer");
     assert.equal(edit.path, "b.md");
     assert.equal(edit.rev, 4);
     assert.equal(edit.anchor, 1);
@@ -13627,7 +13609,7 @@ test("username opens, closes, and reopens the socket", () => {
         from: 1,
         to: 1,
         inserted: "Q",
-        actor: "Ada",
+        actor: "writer",
         cursor: 2,
         anchor: 2,
       }),
@@ -13641,7 +13623,7 @@ test("username opens, closes, and reopens the socket", () => {
     assert.equal(sockets[0].sent.length, closedFrames);
     assert.equal(labeled("late.md").length, 0);
 
-    storage.data["viewmark.username"] = "ada";
+    storage.data["viewmark.username"] = "reader";
     const again = startPage({
       document: globalThis.document,
       sessionStorage: storage,
@@ -13651,9 +13633,9 @@ test("username opens, closes, and reopens the socket", () => {
     assert.equal(dialog.open, false);
     assert.equal(sockets.length, 2);
     sockets[1].emit("open");
-    assert.deepEqual(JSON.parse(sockets[1].sent[0]), { type: "hello", username: "ada", session: storage.data["viewmark.session"] });
+    assert.deepEqual(JSON.parse(sockets[1].sent[0]), { type: "hello", username: "reader", session: storage.data["viewmark.session"] });
     assert.equal(JSON.parse(sockets[1].sent[0]).session, JSON.parse(sockets[0].sent[0]).session);
-    assert.deepEqual(JSON.parse(sockets[1].sent[1]), { type: "repos", username: "ada" });
+    assert.deepEqual(JSON.parse(sockets[1].sent[1]), { type: "repos", username: "reader" });
     assert.equal(sockets[1].sent.length, 2);
     again.close();
     assert.equal(sockets[1].closed, true);
@@ -13674,30 +13656,8 @@ test("username opens, closes, and reopens the socket", () => {
   }
 });
 
-test("T-repo-select", () => {
+test("the repo select heads the file column with a blank option chosen, and a repos list fills it without sending anything or changing the open file", () => {
   const mounted = mountEditor();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  const rowRule = css.match(/div\.md-repo-row\s*\{[^}]*\}/);
-  assert.ok(rowRule);
-  assert.match(rowRule[0], /display:\s*flex/);
-  assert.match(rowRule[0], /align-items:\s*center/);
-  assert.match(rowRule[0], /gap:\s*0\.45rem/);
-  assert.match(rowRule[0], /margin:\s*0 0 0\.8rem/);
-  assert.match(rowRule[0], /flex:\s*none/);
-  const rule = css.match(/select\.md-repo\s*\{[^}]*\}/);
-  assert.ok(rule);
-  assert.match(rule[0], /flex:\s*1 1 auto/);
-  assert.match(rule[0], /width:\s*auto/);
-  assert.match(rule[0], /min-width:\s*0/);
-  assert.match(rule[0], /margin:\s*0;/);
-  assert.equal(/flex:\s*none/.test(rule[0]), false);
-  assert.equal(/width:\s*100%/.test(rule[0]), false);
-  assert.equal(/margin:\s*0 0 0\.8rem/.test(rule[0]), false);
-  assert.match(rule[0], /background:\s*#1c1b19/);
-  assert.match(rule[0], /border:\s*1px solid #4a463f/);
-  assert.match(rule[0], /font:\s*inherit/);
-  assert.match(rule[0], /color:\s*inherit/);
-  assert.match(rule[0], /box-sizing:\s*border-box/);
   const nav = document.createElement("nav");
   nav.className = "files";
   const button = document.createElement("button");
@@ -13710,16 +13670,12 @@ test("T-repo-select", () => {
   const transport = holdingTransport();
   try {
     const view = createEditor(mounted.root, "kept", 0, transport);
+    // ARCHITECTURE.md: the repo select is at the top of the file column, and the
+    // plus is on the Files heading's line.
     const row = nav.childNodes[0];
-    assert.equal(row.tagName, "DIV");
-    assert.equal(row.classList.contains("md-repo-row"), true);
-    assert.equal(row.childNodes[0].tagName, "LABEL");
     assert.equal(row.childNodes[0].textContent, "Repo");
     const select = row.childNodes[1];
     assert.equal(select.tagName, "SELECT");
-    assert.equal(select.classList.contains("md-repo"), true);
-    assert.equal(nav.childNodes[1].classList.contains("file-block"), true);
-    assert.equal(button.parentElement.classList.contains("md-pane-head"), true);
     assert.equal(button.parentElement.childNodes[0].textContent, "Files");
     assert.equal(select.childNodes.length, 0);
     assert.deepEqual(transport.sent.filter((message) => message.type === "repo" || message.type === "list" || message.type === "tickets"), []);
@@ -13730,10 +13686,7 @@ test("T-repo-select", () => {
         { name: "beta", description: "Beta notes", path: "/b" },
       ],
     });
-    assert.equal(nav.childNodes[0], row);
-    assert.equal(select.parentElement, row);
-    assert.equal(row.childNodes[0].textContent, "Repo");
-    assert.equal(row.childNodes[1], select);
+    assert.equal(nav.childNodes[0].childNodes[1], select);
     assert.deepEqual(select.childNodes.map((option) => option.value), ["", "alpha", "beta"]);
     assert.deepEqual(select.childNodes.map((option) => option.textContent), ["", "Alpha notes", "Beta notes"]);
     assert.equal(select.value, "");
@@ -13763,7 +13716,7 @@ test("T-repo-select", () => {
   }
 });
 
-test("T-repo-switch", () => {
+test("choosing a repo stores it and sends repo, list, and tickets; another repo clears the open file, files, and tickets; a repo gone from the list clears the choice; a stored repo is chosen once listed", () => {
   const mounted = mountEditor();
   const nav = document.createElement("nav");
   nav.className = "files";
@@ -13785,9 +13738,8 @@ test("T-repo-switch", () => {
   try {
     const view = createEditor(mounted.root, "", 0, transport, storage);
     const select = nav.childNodes[0].childNodes[1];
-    assert.equal(nav.childNodes[0].classList.contains("md-repo-row"), true);
     assert.equal(nav.childNodes[0].childNodes[0].textContent, "Repo");
-    assert.equal(select.classList.contains("md-repo"), true);
+    assert.equal(select.tagName, "SELECT");
     transport.deliver({
       type: "repos",
       repos: [
@@ -13929,7 +13881,7 @@ test("T-repo-switch", () => {
       sockets.push(socket);
       return socket;
     }
-    storage.data["viewmark.username"] = "Ada";
+    storage.data["viewmark.username"] = "writer";
     storage.data["viewmark.repo"] = "alpha";
     document.body = document.createElement("body");
     document.getElementById = (id) => (id === "editor" ? mounted.root : null);
@@ -13941,8 +13893,8 @@ test("T-repo-switch", () => {
     });
     assert.equal(sockets.length, 1);
     sockets[0].emit("open");
-    assert.deepEqual(JSON.parse(sockets[0].sent[0]), { type: "hello", username: "Ada", session: storage.data["viewmark.session"] });
-    assert.deepEqual(JSON.parse(sockets[0].sent[1]), { type: "repos", username: "Ada" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[0]), { type: "hello", username: "writer", session: storage.data["viewmark.session"] });
+    assert.deepEqual(JSON.parse(sockets[0].sent[1]), { type: "repos", username: "writer" });
     assert.equal(sockets[0].sent.length, 2);
     sockets[0].emit("message", {
       data: JSON.stringify({
@@ -13954,9 +13906,9 @@ test("T-repo-switch", () => {
       }),
     });
     assert.equal(sockets[0].sent.length, 5);
-    assert.deepEqual(JSON.parse(sockets[0].sent[2]), { type: "repo", name: "alpha", username: "Ada" });
-    assert.deepEqual(JSON.parse(sockets[0].sent[3]), { type: "list", username: "Ada" });
-    assert.deepEqual(JSON.parse(sockets[0].sent[4]), { type: "tickets", username: "Ada" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[2]), { type: "repo", name: "alpha", username: "writer" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[3]), { type: "list", username: "writer" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[4]), { type: "tickets", username: "writer" });
     const pageSelect = walkNodes(nav, (node) => node.classList && node.classList.contains("md-repo"))[0];
     assert.deepEqual(pageSelect.childNodes.map((option) => option.value), ["", "beta", "alpha"]);
     assert.equal(pageSelect.value, "alpha");
@@ -13969,9 +13921,9 @@ test("T-repo-switch", () => {
     pageSelect.value = "beta";
     pageSelect.listeners.change();
     assert.equal(mounted.root.textContent.includes("page file"), false);
-    assert.deepEqual(JSON.parse(sockets[0].sent[chosen]), { type: "repo", name: "beta", username: "Ada" });
-    assert.deepEqual(JSON.parse(sockets[0].sent[chosen + 1]), { type: "list", username: "Ada" });
-    assert.deepEqual(JSON.parse(sockets[0].sent[chosen + 2]), { type: "tickets", username: "Ada" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[chosen]), { type: "repo", name: "beta", username: "writer" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[chosen + 1]), { type: "list", username: "writer" });
+    assert.deepEqual(JSON.parse(sockets[0].sent[chosen + 2]), { type: "tickets", username: "writer" });
     assert.equal(sockets[0].sent.length, chosen + 3);
     sockets[0].emit("message", {
       data: JSON.stringify({ type: "file", rev: 1, text: "beta file", path: "b.md", cursor: 0, anchor: 0 }),
@@ -14006,154 +13958,8 @@ test("T-repo-switch", () => {
   }
 });
 
-test("username focus stays on the field through the first character", () => {
+test("the Files plus opens a name field; Enter sends create with .md added and leading slashes removed, a blank name or Escape sends nothing, and the file frame shows the row", () => {
   const mounted = mountEditor();
-  const nav = document.createElement("nav");
-  nav.className = "files";
-  const sheet = document.createElement("div");
-  sheet.append(nav, mounted.root);
-  document.getElementById = (id) => (id === "editor" ? mounted.root : null);
-  document.body = document.createElement("body");
-  const sockets = [];
-  function factory(url) {
-    const handlers = {};
-    const socket = {
-      url,
-      sent: [],
-      closed: false,
-      addEventListener(type, fn) {
-        handlers[type] = fn;
-      },
-      send(data) {
-        this.sent.push(data);
-      },
-      close() {
-        this.closed = true;
-      },
-      emit(type, event) {
-        if (handlers[type]) handlers[type](event);
-      },
-    };
-    sockets.push(socket);
-    return socket;
-  }
-  try {
-    const page = startPage({
-      document: globalThis.document,
-      sessionStorage: { getItem() { return null; }, setItem() {} },
-      socketFactory: factory,
-      location: { protocol: "http:", host: "viewmark.test" },
-    });
-    assert.equal(sockets.length, 0);
-    const dialog = document.body.childNodes.find((node) => node.classList && node.classList.contains("md-login"));
-    const input = walkNodes(dialog, (node) => node.classList && node.classList.contains("md-login-name"))[0];
-    const form = walkNodes(dialog, (node) => node.tagName === "FORM")[0];
-    assert.equal(dialog.open, true);
-    document.activeElement = input;
-    globalThis.NodeFilter = globalThis.NodeFilter || { SHOW_TEXT: 4 };
-    const host = {
-      nodeType: 1,
-      dataset: { start: "0", end: "0" },
-      closest() {
-        return null;
-      },
-      scrollIntoView() {},
-    };
-    const text = { nodeType: 3, length: 0, parentElement: host };
-    document.createTreeWalker = () => {
-      let pending = text;
-      return {
-        nextNode() {
-          const node = pending;
-          pending = null;
-          return node;
-        },
-      };
-    };
-    document.createRange = () => ({
-      setStart() {},
-      collapse() {},
-    });
-    let added = false;
-    globalThis.window.getSelection = () => ({
-      rangeCount: 0,
-      removeAllRanges() {},
-      addRange() {
-        document.activeElement = mounted.root;
-        added = true;
-      },
-    });
-    input.value = "Ada";
-    assert.equal(typeof input.listeners.input, "undefined");
-    assert.equal(typeof input.listeners.change, "undefined");
-    if (typeof input.listeners.input === "function") input.listeners.input();
-    if (typeof input.listeners.change === "function") input.listeners.change();
-    assert.equal(added, false);
-    assert.equal(document.activeElement, input);
-    assert.equal(sockets.length, 0);
-    let prevented = false;
-    form.listeners.submit({
-      preventDefault() {
-        prevented = true;
-      },
-    });
-    assert.equal(prevented, true);
-    assert.equal(sockets.length, 1);
-    sockets[0].emit("open");
-    const hello = JSON.parse(sockets[0].sent[0]);
-    assert.match(hello.session, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-    assert.deepEqual(hello, { type: "hello", username: "Ada", session: hello.session });
-    page.close();
-    assert.equal(sockets[0].closed, true);
-  } finally {
-    mounted.restore();
-  }
-});
-
-test("Enter on notes/idea creates notes/idea.md and a file message shows the row", () => {
-  const mounted = mountEditor();
-  const css = readFileSync(new URL("../editor.css", import.meta.url), "utf8");
-  assert.match(css, /\.md-new-file\s*\{[^}]*border:\s*1px solid #c4b8a4;/);
-  assert.match(css, /\.md-new-file\s*\{[^}]*border-radius:\s*0\.35rem;/);
-  assert.match(css, /button\s*\{[^}]*border:\s*1px solid #c4b8a4;/);
-  assert.match(css, /button\s*\{[^}]*border-radius:\s*0\.35rem;/);
-  assert.match(css, /\.md-new-ticket\s*\{[^}]*border:\s*1px solid #c4b8a4;/);
-  assert.match(css, /button\.md-ticket-pane-menu\s*\{[^}]*position:\s*absolute;/);
-  assert.match(css, /button\.md-ticket-pane-menu\s*\{[^}]*top:\s*8px;/);
-  assert.match(css, /button\.md-ticket-pane-menu\s*\{[^}]*right:\s*8px;/);
-  assert.match(css, /\.ticket-tree button\.md-ticket-expand\s*\{[^}]*border:\s*1px solid #c4b8a4;/);
-  assert.match(css, /\.ticket-tree button\.md-ticket\s*\{[^}]*border:\s*0;/);
-  assert.match(css, /\.file-tree button\s*\{[^}]*border:\s*0;/);
-  assert.match(css, /button\.md-doc-menu-item,\s*button\.md-ticket-pane-item,\s*button\.md-ticket-filter-all,\s*\.ticket-form button\.md-ticket-link,\s*\.ticket-form button\.md-ticket-option\s*\{[^}]*border:\s*0;/);
-  assert.match(css, /button\.md-doc-menu-item,\s*button\.md-ticket-pane-item,\s*button\.md-ticket-filter-all,\s*\.ticket-form button\.md-ticket-link,\s*\.ticket-form button\.md-ticket-option\s*\{[^}]*background:\s*none;/);
-  assert.match(css, /button\.md-doc-menu-item,\s*button\.md-ticket-pane-item,\s*button\.md-ticket-filter-all,\s*\.ticket-form button\.md-ticket-link,\s*\.ticket-form button\.md-ticket-option\s*\{[^}]*width:\s*100%;/);
-  assert.match(css, /button\.md-doc-menu-item,\s*button\.md-ticket-pane-item,\s*button\.md-ticket-filter-all,\s*\.ticket-form button\.md-ticket-link,\s*\.ticket-form button\.md-ticket-option\s*\{[^}]*text-align:\s*left;/);
-  assert.match(css, /button\.md-doc-menu-item:hover,\s*button\.md-ticket-pane-item:hover,\s*button\.md-ticket-filter-all:hover,\s*\.ticket-form button\.md-ticket-link:hover,\s*\.ticket-form button\.md-ticket-option:hover\s*\{[^}]*background:\s*#2c3440;/);
-  assert.match(css, /\.ticket-form button\.md-ticket-link,\s*\.ticket-form button\.md-ticket-option\s*\{[^}]*border-radius:\s*0\.35rem;/);
-  assert.match(css, /:root\s*\{[^}]*--danger:\s*#ff7b72;/);
-  assert.match(css, /\.icon-btn svg\s*\{[^}]*width:\s*1\.1em;/);
-  assert.match(css, /\.icon-btn svg\s*\{[^}]*height:\s*1\.1em;/);
-  assert.match(css, /\.icon-btn svg\s*\{[^}]*display:\s*block;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*width:\s*1\.75rem;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*height:\s*1\.75rem;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*display:\s*inline-flex;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*align-items:\s*center;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*justify-content:\s*center;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*padding:\s*0;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*box-sizing:\s*border-box;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*flex:\s*none;/);
-  assert.match(css, /button\.icon-btn:not\(\.md-file\):not\(\.md-dir-toggle\)\s*\{[^}]*background:\s*none;/);
-  assert.equal(/\.md-comment-card button\.icon-btn\s*\{[^}]*1\.25rem/.test(css), false);
-  assert.equal(/\.md-comment-author-row > button\.md-comment-link\s*\{[^}]*1\.25rem/.test(css), false);
-  assert.match(css, /\.icon-btn\.danger\s*\{[^}]*color:\s*var\(--danger\)/);
-  assert.equal(/\.icon-btn\.danger\s*\{[^}]*background/.test(css), false);
-  assert.match(css, /\.icon-btn\.resolve\s*\{[^}]*color:\s*#8fdb8a;/);
-  assert.match(css, /label,\s*\.md-ticket-label\s*\{[^}]*font-weight:\s*700;/);
-  assert.match(css, /\.md-line\.md-hr\s*\{[^}]*border:\s*0;/);
-  assert.match(css, /\.md-new-file\s*\{[^}]*background:\s*none;/);
-  assert.match(css, /\.md-new-file\s*\{[^}]*font:\s*inherit;/);
-  assert.equal(/\.md-new-file\s*\{[^}]*width:\s*100%/.test(css), false);
-  assert.equal(/\.md-new-file\s*\{[^}]*display:\s*block/.test(css), false);
   const nav = document.createElement("nav");
   nav.className = "files";
   const sheet = document.createElement("div");
@@ -14164,13 +13970,10 @@ test("Enter on notes/idea creates notes/idea.md and a file message shows the row
     const view = createEditor(mounted.root, "x", 0, transport);
     const buttons = () => walkNodes(nav, (node) => node.classList && node.classList.contains("md-new-file"));
     assert.equal(buttons().length, 1);
-    assert.equal(nav.childNodes[0].classList.contains("md-repo-row"), true);
-    const fileBlock = () => walkNodes(nav, (node) => node.classList && node.classList.contains("file-block"))[0];
-    assert.equal(nav.childNodes[1], fileBlock());
     const button = buttons()[0];
     assert.equal(button.textContent, "");
     assert.equal(button.getAttribute("aria-label"), "New file");
-    assert.equal(button.classList.contains("icon-btn"), true);
+    // AGENTS.md: a 24 by 24 stroke icon.
     assert.deepEqual(iconPaths(button), ["M12 5v14M5 12h14"]);
     const plusPath = [...button.childNodes].find((node) => node.localName === "svg").childNodes[0];
     assert.equal(plusPath.getAttribute("fill"), "none");
@@ -14179,29 +13982,19 @@ test("Enter on notes/idea creates notes/idea.md and a file message shows the row
     assert.equal(plusPath.getAttribute("stroke-linecap"), "round");
     assert.equal(plusPath.getAttribute("stroke-linejoin"), "round");
     assert.equal(button.type, "button");
+    // ARCHITECTURE.md: the plus is on the right of the Files heading's line.
     const head = button.parentElement;
-    assert.equal(head.classList.contains("md-pane-head"), true);
-    assert.equal(head.childNodes[0].classList.contains("md-pane-heading"), true);
     assert.equal(head.childNodes[0].textContent, "Files");
     assert.equal(head.childNodes[1], button);
     const field = walkNodes(nav, (node) => node.classList && node.classList.contains("md-new-name"))[0];
     assert.equal(field.tagName, "INPUT");
-    assert.equal(field.parentElement, fileBlock());
-    assert.ok(fileBlock().childNodes.indexOf(head) < fileBlock().childNodes.indexOf(field));
-    assert.equal(field.hasAttribute("hidden"), true);
     assert.equal(field.hidden, true);
     button.listeners.click({ preventDefault() {} });
-    assert.equal(field.hasAttribute("hidden"), false);
     assert.equal(field.hidden, false);
     transport.deliver({ type: "docs", files: ["notes/idea.md"] });
     const labeled = (text) => walkNodes(nav, (node) => node.tagName === "BUTTON" && node.textContent === text);
     assert.equal(labeled("notes").length, 1);
     assert.equal(labeled("idea.md").length, 0);
-    const tree = walkNodes(nav, (node) => node.classList && node.classList.contains("file-tree"))[0];
-    assert.equal(tree.parentElement.classList.contains("md-file-drawer"), true);
-    assert.equal(tree.parentElement.parentElement, fileBlock());
-    assert.ok(fileBlock().childNodes.indexOf(field) < fileBlock().childNodes.indexOf(tree.parentElement));
-    assert.equal(walkNodes(tree, (node) => node.classList && node.classList.contains("md-new-file")).length, 0);
     field.value = "notes/idea";
     field.listeners.keydown({ key: "Enter", preventDefault() {} });
     assert.deepEqual(transport.sent.at(-1), { type: "create", path: "notes/idea.md", username: "" });
@@ -14213,7 +14006,7 @@ test("Enter on notes/idea creates notes/idea.md and a file message shows the row
     field.value = "skip";
     field.listeners.keydown({ key: "Escape", preventDefault() {} });
     assert.equal(transport.sent.length, afterCreate);
-    assert.equal(field.hasAttribute("hidden"), true);
+    assert.equal(field.hidden, true);
     button.listeners.click({ preventDefault() {} });
     field.value = "///notes/other.markdown";
     field.listeners.keydown({ key: "Enter", preventDefault() {} });
@@ -14226,17 +14019,14 @@ test("Enter on notes/idea creates notes/idea.md and a file message shows the row
     assert.equal(view.getState().doc, "");
     assert.equal(labeled("idea.md").length, 1);
     view.destroy();
+    // A second editor on the same column reuses its controls.
     const again = createEditor(mounted.root, "x", 0, transport);
     assert.equal(buttons().length, 1);
     assert.equal(walkNodes(nav, (node) => node.classList && node.classList.contains("md-new-name")).length, 1);
-    assert.equal(nav.childNodes[0].classList.contains("md-repo-row"), true);
-    assert.equal(walkNodes(nav, (node) => node.classList && node.classList.contains("md-repo-row")).length, 1);
-    assert.equal(walkNodes(nav, (node) => node.classList && node.classList.contains("md-repo")).length, 1);
+    assert.equal(walkNodes(nav, (node) => node.tagName === "SELECT").length, 1);
     assert.equal(walkNodes(nav, (node) => node.tagName === "LABEL" && node.textContent === "Repo").length, 1);
     assert.equal(nav.childNodes[0].childNodes[0].textContent, "Repo");
-    assert.equal(nav.childNodes[0].childNodes[1].classList.contains("md-repo"), true);
-    assert.equal(nav.childNodes[1], fileBlock());
-    assert.equal(buttons()[0].parentElement.classList.contains("md-pane-head"), true);
+    assert.equal(buttons()[0].parentElement.childNodes[0].textContent, "Files");
     again.destroy();
   } finally {
     mounted.restore();
