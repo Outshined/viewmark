@@ -13798,16 +13798,13 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
   }
 
   // The pulled break is a block, so a press on the open part of the line hits
-  // the newline. A spaces-or-tab line's click belongs at its start. The newline
-  // stays only for a press on the break's caret, the column a letter uses.
-  // That press is the one placed a pixel into the break.
+  // the newline. A spaces-or-tab line has one caret position, at its start
+  // (D16), so every press on it lands there, the break's caret included.
   function blankLinePress(event, offset) {
     const start = whitespaceLineStart(state.doc, offset);
     if (start == null || start === offset) return offset;
     const left = breakCaretLeft(offset);
     if (left == null || !event || !Number.isFinite(event.clientX)) return offset;
-    const dx = event.clientX - left;
-    if (dx >= 0 && dx <= 2) return offset;
     return start;
   }
 

@@ -2782,7 +2782,8 @@ test("a tab on a blank line shares that line with its break", () => {
   }
 });
 
-test("a press at the start of a line of only a tab or a space rests at the line start, and a press past its break rests before the newline", () => {
+// D16: a line of only a tab or spaces has one caret position, at its start, and a click lands there.
+test("a press anywhere on a line of only a tab or a space, its break's caret included, rests at the line start", () => {
   const mounted = mountEditor();
   const create = document.createElement;
   document.createElement = (tag) => {
@@ -2818,7 +2819,8 @@ test("a press at the start of a line of only a tab or a space rests at the line 
     const tabBreak = mounted.findAll((node) => node.classList && node.classList.contains("md-break") && node.dataset && node.dataset.start === "6")[0];
     assert.ok(tabBreak);
     assert.equal(press(tab, tabBreak, 4).cursor, 5);
-    assert.equal(press(tab, tabBreak, 31).cursor, 6);
+    assert.equal(press(tab, tabBreak, 31).cursor, 5);
+    assert.equal(press(tab, tabBreak, 60).cursor, 5);
     tab.destroy();
 
     const space = createEditor(mounted.root, "one\n\n \n\ntwo\n", 0);
@@ -2826,7 +2828,8 @@ test("a press at the start of a line of only a tab or a space rests at the line 
     assert.ok(spaceBreak);
     assert.equal(press(space, spaceBreak, 4).cursor, 5);
     assert.equal(press(space, spaceBreak, 4).anchor, 5);
-    assert.equal(press(space, spaceBreak, 31).cursor, 6);
+    assert.equal(press(space, spaceBreak, 31).cursor, 5);
+    assert.equal(press(space, spaceBreak, 60).cursor, 5);
     space.destroy();
   } finally {
     mounted.restore();
