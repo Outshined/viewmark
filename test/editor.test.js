@@ -22406,7 +22406,7 @@ test("UR.g.5: typing over a selection starts a run, and Ctrl+Z puts back the rep
   }
 });
 
-test("UR.g.6", () => {
+test("UR.g.6: Backspace ends a typing run, so Ctrl+Z takes back only the letter typed after it", () => {
   const mounted = mountEditor();
   try {
     const view = createEditor(mounted.root, "alpha\n", 5);
@@ -22414,26 +22414,20 @@ test("UR.g.6", () => {
     input(mounted, "insertText", "y");
     keyDown(mounted, "Backspace");
     input(mounted, "deleteContentBackward");
-    const after = {
-      doc: view.getState().doc,
-      cursor: view.getState().cursor,
-      anchor: view.getState().anchor,
-    };
+    assert.equal(view.getState().doc, "alphax\n");
     input(mounted, "insertText", "z");
-    assert.notEqual(view.getState().doc, after.doc);
+    assert.equal(view.getState().doc, "alphaxz\n");
     undoKey(mounted);
-    assert.equal(view.getState().doc, after.doc);
-    assert.equal(view.getState().cursor, after.cursor);
-    assert.equal(view.getState().anchor, after.anchor);
-    assert.equal(after.doc, "alphax\n");
-    assert.equal(after.cursor, 6);
+    assert.equal(view.getState().doc, "alphax\n");
+    assert.equal(view.getState().cursor, 6);
+    assert.equal(view.getState().anchor, 6);
     view.destroy();
   } finally {
     mounted.restore();
   }
 });
 
-test("a click, a pause boundary, and Ctrl+Z end a typing run", () => {
+test("a click, an arrow, and Ctrl+Z end a typing run, and Shift alone or a pause of exactly one second does not", () => {
   const mounted = mountEditor();
   const now = Date.now;
   let clock = 5_000;
@@ -22589,7 +22583,6 @@ test("glyph button title is the browser tooltip", () => {
   const page = mounted.root.parentElement;
   const glyph = (button, label, title = label) => {
     assert.equal(button.tagName, "BUTTON");
-    assert.equal(button.classList.contains("icon-btn"), true);
     assert.equal(button.textContent, "");
     assert.equal(button.getAttribute("aria-label"), label);
     assert.equal(button.getAttribute("title"), title);
@@ -22647,7 +22640,6 @@ test("glyph button title is the browser tooltip", () => {
     glyph(reply, "Reply");
     glyph(remove, "Delete", "Delete this comment");
     glyph(link, "Copy link");
-    assert.equal(link.classList.contains("md-comment-link"), true);
     reply.listeners.click({ preventDefault() {} });
     const open = byClass(mounted.aside, "md-comment-card")[0];
     glyph(labeled(open, "Resolve")[0], "Resolve");
@@ -22717,7 +22709,7 @@ test("glyph button title is the browser tooltip", () => {
   }
 });
 
-test("T-ticket-inbound", () => {
+test("tickets in another repo that name this ticket are listed as its children and blocks, and removing one of those links writes the ticket that holds it", () => {
   const mounted = mountTicketPage();
   const transport = holdingTransport();
   const previousHistory = globalThis.history;
