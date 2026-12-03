@@ -7,8 +7,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { start } from "../server.js";
 
-// Ticket xwcxqsrk: show and ticket show, plain and --json, write the whole document to a pipe
-// whose reader starts late, or exit non-zero when they cannot.
+// show and ticket show, plain and --json, write the whole document to a pipe whose reader starts
+// late, or exit non-zero when they cannot.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cli = path.join(root, "cli.js");
 const LINE = "The quick brown fox jumps over the lazy dog, again and again.\n";
@@ -74,7 +74,7 @@ async function withHub(fn) {
   }
 }
 
-test("show and ticket show write the whole document to a pipe whose reader starts late (ticket xwcxqsrk)", async () => {
+test("show and ticket show write the whole document to a pipe whose reader starts late", async () => {
   await withHub(async ({ port, id }) => {
     const shown = await runSlow(port, ["--repo", "docs", "show", "big.md"]);
     assert.equal(shown.code, 0);
@@ -91,7 +91,7 @@ test("show and ticket show write the whole document to a pipe whose reader start
   });
 });
 
-test("show exits non-zero when its reader closes the pipe before the document is written (ticket xwcxqsrk)", async () => {
+test("show exits non-zero when its reader closes the pipe before the document is written", async () => {
   await withHub(async ({ port }) => {
     const shown = await runSlow(port, ["--repo", "docs", "show", "big.md"], { closeAfter: true });
     assert.notEqual(shown.code, null, "show was still running 10 s after its reader closed the pipe");
