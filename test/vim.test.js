@@ -274,13 +274,18 @@ test("skipHidden steps over a paragraph gap, a comment marker, and a hard-break 
   assert.equal(skipHidden("alpha\r\nbeta\r\n", 6, "backward", { gap: false }), 5);
 });
 
-test("vimKey leaves the state it was given unchanged", () => {
+// AGENTS.md: vim keys are matched by src/vim.js and the page applies the effect.
+// So the matcher reads the model from doc.js and nothing from the page.
+test("src/vim.js imports the model from doc.js and nothing from the page", () => {
   const src = readFileSync(new URL("../src/vim.js", import.meta.url), "utf8");
   assert.match(src, /from "\.\/doc\.js"/);
   assert.doesNotMatch(src, /editor\.js|codemirror|CodeMirror/);
   assert.doesNotMatch(src, /\bdocument\b|\bwindow\b/);
   const editor = readFileSync(new URL("../src/editor.js", import.meta.url), "utf8");
   assert.equal(editor.includes("vimKey"), true);
+});
+
+test("vimKey leaves the state it was given unchanged", () => {
   const vim = {
     mode: "normal",
     input: { prefixRepeat: "2", operator: "d", motionRepeat: "", motion: null, keyBuffer: "" },
@@ -585,8 +590,10 @@ test("VN.7: w, e, b, and ge stop at punctuation", () => {
 test("VN.8: W, E, and gE run to whitespace, so punctuation stays on the word", () => {
   assert.equal(run("‸alpha,beta gamma\n", ["W"]).show, "alpha,beta ‸gamma\n");
   assert.equal(run("‸alpha,beta gamma\n", ["w"]).show, "alpha‸,beta gamma\n");
-  assert.equal(run("alpha,beta gam‸ma\n", ["E"]).show, run("alpha,beta gam‸ma\n", ["e"]).show);
-  assert.equal(run("alpha,beta gam‸ma\n", ["g", "E"]).show, run("alpha,beta gam‸ma\n", ["g", "e"]).show);
+  assert.equal(run("‸alpha,beta gamma\n", ["E"]).show, "alpha,bet‸a gamma\n");
+  assert.equal(run("‸alpha,beta gamma\n", ["e"]).show, "alph‸a,beta gamma\n");
+  assert.equal(run("one alpha,be‸ta\n", ["g", "E"]).show, "on‸e alpha,beta\n");
+  assert.equal(run("one alpha,be‸ta\n", ["g", "e"]).show, "one alpha‸,beta\n");
 });
 
 test("VN.9: w leaves the line for the next word", () => {
@@ -2443,7 +2450,7 @@ test("VO.17: cc and S leave one empty line and enter insert", () => {
   assert.equal(raw.vim.mode, "insert");
   assert.equal(oneSplice(raw).text, "\n");
   const midS = run("one\n\nt‸wo\n\nthree\n", ["S"]);
-  assert.equal(midS.show, mid.show);
+  assert.equal(midS.show, "one\n\n‸\n\nthree\n");
   assert.equal(midS.vim.mode, "insert");
   assert.equal(oneSplice(midS).text, "\n");
   const paraS = run("al‸pha\nbeta\n", ["S"]);
@@ -2674,8 +2681,8 @@ test("VB.7: the bracket objects act on a link label, and the closing bracket nam
   assert.equal(around.show, "see ‸(https://x.test/p) now\n");
   assert.equal(oneSplice(around).text, "");
   const close = run(doc, ["d", "i", "]"]);
-  assert.equal(close.show, inner.show);
-  assert.equal(close.doc, inner.doc);
+  assert.equal(close.show, "see [‸](https://x.test/p) now\n");
+  assert.equal(close.doc, "see [](https://x.test/p) now\n");
   const bare = run("see [te‸xt] now\n", ["d", "i", "["]);
   assert.equal(bare.show, "see [te‸xt] now\n");
   assert.equal(bare.doc, "see [text] now\n");
@@ -2915,8 +2922,8 @@ test("VI.10: o and O open below or above the whole rendered block", () => {
   assert.equal(effect.from, "alpha\nbeta\n".length);
   assert.equal(effect.to, effect.from);
   const inside = run("alpha\nbe‸ta\n", ["o"]);
-  assert.equal(inside.show, below.show);
-  assert.equal(inside.doc, below.doc);
+  assert.equal(inside.show, "alpha\nbeta\n\n‸\n");
+  assert.equal(inside.doc, "alpha\nbeta\n\n\n");
   const above = run("al‸pha\nbeta\n", ["O"]);
   assert.equal(above.show, "‸\n\nalpha\nbeta\n");
   assert.equal(above.doc, "\n\nalpha\nbeta\n");
@@ -2924,8 +2931,8 @@ test("VI.10: o and O open below or above the whole rendered block", () => {
   assert.equal(oneSplice(above).text, "\n\n");
   assert.equal(oneSplice(above).from, 0);
   const aboveInside = run("alpha\nbe‸ta\n", ["O"]);
-  assert.equal(aboveInside.show, above.show);
-  assert.equal(aboveInside.doc, above.doc);
+  assert.equal(aboveInside.show, "‸\n\nalpha\nbeta\n");
+  assert.equal(aboveInside.doc, "\n\nalpha\nbeta\n");
 });
 
 test("VJ.1: raw J joins the next line with a space", () => {
@@ -4270,11 +4277,10 @@ test("VD.5: Ctrl-T and Ctrl-D in insert add or remove one leading tab, and Ctrl-
   assert.equal(view.doc, "alpha\n");
 });
 
-test("Y yanks the line", () => {
+test("Y yanks the line, as yy does", () => {
   const line = run("‸alpha\n\nbeta\n", ["Y", "p"]);
-  const doubled = run("‸alpha\n\nbeta\n", ["y", "y", "p"]);
-  assert.equal(line.show, doubled.show);
-  assert.equal(line.doc, doubled.doc);
+  assert.equal(line.show, "alpha\n\n‸alpha\n\nbeta\n");
+  assert.equal(line.doc, "alpha\n\nalpha\n\nbeta\n");
   assert.equal(line.vim.register.text, "alpha\n");
   assert.equal(line.vim.register.linewise, true);
 });
