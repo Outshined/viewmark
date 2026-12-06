@@ -2282,7 +2282,7 @@ export async function createHub(stateDir, sourceRoot) {
         body = parsed.body;
         created = parsed.created;
       }
-      if (!searchHit(title, query) && !searchHit(body, query)) continue;
+      if (!searchHit(id, query) && !searchHit(title, query) && !searchHit(body, query)) continue;
       found.push({ rel, id, created });
     }
     found.sort((a, b) => {

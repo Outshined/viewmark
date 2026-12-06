@@ -401,4 +401,18 @@ test("the Files and Tickets search fields list only the documents or tickets tha
   assert.equal(restored.hidden, true);
   assert.equal(restored.hits, 0);
   assert.ok((await ticketIds(page)).includes(missId));
+
+  // A ticket's ID finds that ticket, and the ID on its row shows the match.
+  await clickSelector(page, ".ticket-block button.md-ticket-search");
+  await page.until(
+    () => page.eval(`document.activeElement === document.querySelector(".ticket-block .md-search-input")`),
+    "ticket search field for an ID",
+  );
+  await page.type(missId);
+  await page.until(() => searchFrames(page, "in", "tickets", missId).length > 0, "ticket ID answer");
+  await page.quiet();
+  assert.deepEqual(searchFrames(page, "in", "tickets", missId).at(-1).data.paths, [`tickets/${missId}.md`]);
+  assert.deepEqual(await ticketIds(page), [missId]);
+  const idHits = await page.eval(`[...document.querySelectorAll(".ticket-block .md-ticket-node[data-id='${missId}'] .md-ticket-id .md-search-hit")].map((node) => node.textContent)`);
+  assert.deepEqual(idHits, [missId]);
 });

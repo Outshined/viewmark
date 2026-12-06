@@ -307,6 +307,10 @@ test("search lists docs and tickets from the open repo", async () => {
     assert.equal(title.stdout, "tickets/wxyz2345.md\n");
     const body = await run([...args, "--tickets", "body needle"]);
     assert.equal(body.stdout, "tickets/abcd2345.md\n");
+    // The ID is searched with the title and the body. A symlink is not a ticket.
+    assert.equal((await run([...args, "--tickets", "abcd2345"])).stdout, "tickets/abcd2345.md\n");
+    assert.equal((await run([...args, "--tickets", "2345"])).stdout, "tickets/wxyz2345.md\ntickets/abcd2345.md\n");
+    assert.equal((await run([...args, "--tickets", "^efgh"])).stdout, "tickets/efgh6789.md\n");
     assert.equal((await run([...args, "--tickets", "zzuniqueassignee"])).stdout, "");
     assert.equal((await run([...args, "--tickets", "2099-01-02T03:04:05.006Z"])).stdout, "");
     assert.equal((await run([...args, "--tickets", "blocked"])).stdout, "");
