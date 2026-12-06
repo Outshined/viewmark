@@ -14653,11 +14653,12 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     const path = `tickets/${ticket.id}.md`;
     open.dataset.path = path;
     const fields = TICKET_COLUMNS.map((column) => [column.className, ticketColumnValue(ticket, column.key)]);
-    const titleQuery = ticketSearch && typeof ticketSearch.query === "string" ? ticketSearch.query : "";
+    // The search matches the ID, the title, and the body. The row shows the ID and the title.
+    const query = ticketSearch && typeof ticketSearch.query === "string" ? ticketSearch.query : "";
     for (const [className, text] of fields) {
       const span = document.createElement("span");
       span.className = className;
-      if (className === "md-ticket-title" && titleQuery) fillMatchText(span, text, titleQuery);
+      if ((className === "md-ticket-id" || className === "md-ticket-title") && query) fillMatchText(span, text, query);
       else span.textContent = text;
       open.appendChild(span);
     }
