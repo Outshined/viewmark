@@ -3652,7 +3652,7 @@ test("comment add wraps the --start and --end range when --expect matches and st
     );
     assert.equal(pair.code, 0);
     assert.equal(pair.stdout, "c1\n");
-    assert.equal((await fs.readFile(pairFull, "utf8")).startsWith("{c1}one\n{/c1}two\n"), true);
+    assert.equal((await fs.readFile(pairFull, "utf8")).startsWith("{c1}one{/c1}\ntwo\n"), true);
 
     const shortFull = path.join(dir, "notes/short.md");
     await fs.writeFile(shortFull, fox);
@@ -3744,6 +3744,42 @@ test("comment add wraps the --start and --end range when --expect matches and st
     assert.equal(split.stdout, "");
     assert.equal(split.stderr, "error 409\nsplits a comment\n");
     assert.equal(await fs.readFile(splitFull, "utf8"), marked);
+
+    // Ticket ytbrpsuq: a range that ends at the next item's start keeps its tags in its own item.
+    const items = "- a\n- b\n- c\n";
+    const itemsFull = path.join(dir, "notes/items.md");
+    await fs.writeFile(itemsFull, items);
+    const item = await run(
+      commentArgs(port, "Ada", ["add", "notes/items.md", "--start", "2:2", "--end", "3:0", "--expect", "b\n"]),
+      {},
+      question,
+    );
+    assert.equal(item.code, 0);
+    assert.equal((await fs.readFile(itemsFull, "utf8")).startsWith("- a\n- {c1}b{/c1}\n- c\n"), true);
+
+    const image = "![a](b.png)\nx\n";
+    const imageFull = path.join(dir, "notes/image.md");
+    await fs.writeFile(imageFull, image);
+    const pictured = await run(
+      commentArgs(port, "Ada", ["add", "notes/image.md", "--start", "1:0", "--end", "2:1", "--expect", "![a](b.png)\nx"]),
+      {},
+      question,
+    );
+    assert.equal(pictured.code, 0);
+    assert.equal((await fs.readFile(imageFull, "utf8")).startsWith("![a](b.png)\n{c1}x{/c1}\n"), true);
+
+    const stray = "|---|---|\n---\n";
+    const strayFull = path.join(dir, "notes/stray.md");
+    await fs.writeFile(strayFull, stray);
+    const drawn = await run(
+      commentArgs(port, "Ada", ["add", "notes/stray.md", "--start", "1:0", "--end", "1:1", "--expect", "|"]),
+      {},
+      question,
+    );
+    assert.equal(drawn.code, shellStatus(409));
+    assert.equal(drawn.stdout, "");
+    assert.equal(drawn.stderr, "error 409\nchanges how a block is drawn\n");
+    assert.equal(await fs.readFile(strayFull, "utf8"), stray);
 
     const holdFull = path.join(dir, "notes/hold.md");
     await fs.writeFile(holdFull, fox);

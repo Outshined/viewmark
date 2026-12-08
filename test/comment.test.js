@@ -411,25 +411,25 @@ test("a comment that meets a block prefix stays outside that prefix", () => {
   const dash = follow.indexOf("- beta");
   assert.equal(follow.slice(dash, dash + 2), "- ");
   const ended = addComment(follow, 0, dash + 2);
-  assert.equal(ended.doc, withThread("{c1}alpha\n{/c1}- beta\n"));
+  assert.equal(ended.doc, withThread("{c1}alpha{/c1}\n- beta\n"));
   assert.deepEqual(ended.changes[0], {
     from: 0,
-    to: dash,
-    inserted: "{c1}alpha\n{/c1}",
-    removed: "alpha\n",
+    to: dash - 1,
+    inserted: "{c1}alpha{/c1}",
+    removed: "alpha",
   });
 
   const items = "- one\n- two\n";
   const next = items.indexOf("\n- ") + 1;
   const across = addComment(items, 0, next + 2);
-  assert.equal(across.doc, withThread("- {c1}one\n{/c1}- two\n"));
+  assert.equal(across.doc, withThread("- {c1}one{/c1}\n- two\n"));
   assert.equal(across.changes[0].from, 2);
-  assert.equal(across.changes[0].to, next);
+  assert.equal(across.changes[0].to, next - 1);
 
   const heading = "# Title\n- next\n";
   const mark = heading.indexOf("- next");
   const both = addComment(heading, 0, mark + 2);
-  assert.equal(both.doc, withThread("# {c1}Title\n{/c1}- next\n"));
+  assert.equal(both.doc, withThread("# {c1}Title{/c1}\n- next\n"));
 
   const past = addComment(follow, 0, dash + 3);
   assert.equal(past.changes[0].from, 0);

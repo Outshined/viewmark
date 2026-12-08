@@ -3614,7 +3614,7 @@ test("comment.add wraps the range and stores note 0 with its author and time, an
         });
         const msg = await liner.next((item) => item.type === "comment" || item.type === "error");
         assert.equal(msg.type, "comment");
-        assert.equal((await readDoc(dir, pair)).startsWith("{c1}one\n{/c1}two\n"), true);
+        assert.equal((await readDoc(dir, pair)).startsWith("{c1}one{/c1}\ntwo\n"), true);
       } finally {
         liner.ws.close();
       }

@@ -1511,11 +1511,14 @@ function clampRange(text, anchor, cursor) {
   return { from, to };
 }
 
-// An empty range is a bare refusal. These three are the named ones.
+// An empty range is a bare refusal, and so is one that is empty once its tags
+// leave the places that change a line. The rest are named.
 export function commentRangeReason(doc, anchor, cursor) {
   const text = typeof doc === "string" ? doc : "";
-  const { from, to } = clampRange(text, anchor, cursor);
-  if (!(from < to)) return null;
+  return commentMarkRange(text, anchor, cursor).reason || null;
+}
+
+function rangeReason(text, from, to) {
   for (const fence of fenceContentRanges(text)) {
     if (rangesOverlap(from, to, fence.start, fence.contentEnd)) return "overlaps a fence";
   }
@@ -1534,18 +1537,97 @@ export function commentRangeReason(doc, anchor, cursor) {
   return null;
 }
 
-// A comment mark inside a block prefix stops that line classifying as the block.
-function prefixBounds(text, from, to) {
-  let start = from;
-  let end = to;
-  for (const line of lineSpans(text)) {
-    const marker = classify(line.text).marker || 0;
-    if (marker <= 0) continue;
-    const prefix = line.start + marker;
-    if (line.start <= start && start < prefix) start = prefix;
-    if (line.start < end && end <= prefix) end = line.start;
+// The part of a line a comment tag can sit in and leave the line drawn as it
+// was: after a list, task, heading, or quote marker and the spaces after it, and
+// before trailing spaces or a heading's closing hashes. A blank line, a line
+// that is only a marker, a thematic break, a setext underline, a line, list item, or
+// heading that is only a picture, and an alert's [!NOTE] line have none.
+function tagBounds(line) {
+  const text = line.text;
+  const kind = classify(text);
+  if (kind.kind === "hr" || setextUnderline(text.slice(kind.quote || 0))) return null;
+  const peeled = peelCellQuotes(text);
+  if (imageLine(peeled.rest) || (peeled.depth > 0 && alertKindOf(peeled.rest))) return null;
+  let first = kind.marker || 0;
+  if (kind.task) first += kind.task.skip;
+  let last = kind.kind === "h" && typeof kind.contentEnd === "number" ? kind.contentEnd : text.length;
+  while (first < last && (text[first] === " " || text[first] === "\t")) first += 1;
+  while (last > first && (text[last - 1] === " " || text[last - 1] === "\t")) last -= 1;
+  if (first >= last) return null;
+  if (imageLine(text.slice(first, last))) return null;
+  return { first: line.start + first, last: line.start + last };
+}
+
+function lineIndexOf(lines, at) {
+  for (let i = 0; i < lines.length; i += 1) {
+    if (at >= lines[i].start && at <= lines[i].end) return i;
   }
+  return lines.length - 1;
+}
+
+// An opening tag moves forward to the first place it can sit. An opening tag at
+// the end of a line's text highlights nothing there, so it moves on too.
+function openTagSpot(lines, at) {
+  let spot = at;
+  for (let i = lineIndexOf(lines, at); i < lines.length; i += 1) {
+    if (spot < lines[i].start) spot = lines[i].start;
+    const bounds = tagBounds(lines[i]);
+    if (bounds && spot < bounds.last) return Math.max(spot, bounds.first);
+  }
+  return null;
+}
+
+// A closing tag moves back to the last place it can sit. A closing tag at the
+// start of a line's text highlights nothing there, so it moves back too.
+function closeTagSpot(lines, at) {
+  let spot = at;
+  for (let i = lineIndexOf(lines, at); i >= 0; i -= 1) {
+    if (spot > lines[i].end) spot = lines[i].end;
+    const bounds = tagBounds(lines[i]);
+    if (bounds && spot > bounds.first) return Math.min(spot, bounds.last);
+  }
+  return null;
+}
+
+// A comment only highlights text, so its range shrinks inward until neither tag
+// changes a line. Null means nothing is left.
+function shrinkCommentRange(text, from, to) {
+  const lines = lineSpans(text);
+  const start = openTagSpot(lines, from);
+  const end = closeTagSpot(lines, to);
+  if (start == null || end == null || !(start < end)) return null;
   return { from: start, to: end };
+}
+
+// The kind and classes of every block plan draws. A few recent documents are
+// kept, since the Add comment button and a handle drag ask again for each move.
+const drawnBlockCache = new Map();
+
+function drawnBlocks(doc) {
+  const kept = drawnBlockCache.get(doc);
+  if (kept !== undefined) return kept;
+  const drawn = plan(doc, -1).blocks
+    .map((block) => `${block.type}:${(block.classes || []).join(" ")}`)
+    .join("\n");
+  drawnBlockCache.set(doc, drawn);
+  if (drawnBlockCache.size > 4) drawnBlockCache.delete(drawnBlockCache.keys().next().value);
+  return drawn;
+}
+
+// The range addComment wraps, or why it is refused. A reason of null is a bare
+// refusal.
+function commentMarkRange(text, anchor, cursor) {
+  const clamped = clampRange(text, anchor, cursor);
+  if (!(clamped.from < clamped.to)) return { reason: null };
+  const reason = rangeReason(text, clamped.from, clamped.to);
+  if (reason) return { reason };
+  const range = shrinkCommentRange(text, clamped.from, clamped.to);
+  if (!range) return { reason: null };
+  const id = nextCommentId(text);
+  const { from, to } = range;
+  const marked = `${text.slice(0, from)}{${id}}${text.slice(from, to)}{/${id}}${text.slice(to)}`;
+  if (drawnBlocks(marked) !== drawnBlocks(text)) return { reason: "changes how a block is drawn" };
+  return { from, to, id };
 }
 
 // Exact body-line edges of one source fence. A partial highlight is snapped
@@ -1589,10 +1671,9 @@ export function addComment(doc, anchor, cursor) {
       changes: [{ from: at, to: at, inserted: fenceText, removed: "" }],
     };
   }
-  if (commentRangeReason(text, anchor, cursor)) return null;
-  const { from, to } = prefixBounds(text, clamped.from, clamped.to);
-  if (!(from < to)) return null;
-  const id = nextCommentId(text);
+  const range = commentMarkRange(text, anchor, cursor);
+  if (range.reason !== undefined) return null;
+  const { from, to, id } = range;
   const open = `{${id}}`;
   const close = `{/${id}}`;
   const removed = text.slice(from, to);
@@ -2181,7 +2262,23 @@ function commentMoveOk(before, next, id) {
   if (oldThreads[0].body !== newThreads[0].body || oldThreads[0].resolved !== newThreads[0].resolved) return false;
   if (interiorHitsFence(next, span) || interiorHitsTable(next, span)) return false;
   if (hidesBlockKind(next)) return false;
+  // The tags of this comment draw no block of their own.
+  const bare = next.slice(0, span.openStart) + next.slice(span.openEnd, span.closeStart) + next.slice(span.closeEnd);
+  if (drawnBlocks(next) !== drawnBlocks(bare)) return false;
   return true;
+}
+
+// A dragged tag lands where addComment would put it: an opening tag moves
+// forward and a closing tag moves back, out of the places that change a line.
+// Offsets count in the document without the dragged tag.
+function dragTagSpot(text, edge, markerStart, markerEnd, dest) {
+  const length = markerEnd - markerStart;
+  const without = text.slice(0, markerStart) + text.slice(markerEnd);
+  const lines = lineSpans(without);
+  const at = dest > markerEnd ? dest - length : dest;
+  const spot = edge === "start" ? openTagSpot(lines, at) : closeTagSpot(lines, at);
+  if (spot == null || spot === markerStart) return null;
+  return spot > markerStart ? spot + length : spot;
 }
 
 // offset is where this marker should start. The other marker, the interior, and
@@ -2195,9 +2292,11 @@ export function moveCommentMarker(doc, id, edge, offset) {
   const markerStart = edge === "start" ? span.openStart : span.closeStart;
   const markerEnd = edge === "start" ? span.openEnd : span.closeEnd;
   const marker = text.slice(markerStart, markerEnd);
-  const dest = snapTokenEdge(text, offset);
-  if (dest === markerStart || dest === markerEnd) return null;
-  if (dest > markerStart && dest < markerEnd) return null;
+  const snapped = snapTokenEdge(text, offset);
+  if (snapped === markerStart || snapped === markerEnd) return null;
+  if (snapped > markerStart && snapped < markerEnd) return null;
+  const dest = dragTagSpot(text, edge, markerStart, markerEnd, snapped);
+  if (dest == null) return null;
   let from;
   let to;
   let inserted;
