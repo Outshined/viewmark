@@ -2,8 +2,12 @@ import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  acceptSuggestion,
   addComment,
   addPinComment,
+  addSuggestions,
+  setSuggestionText,
+  joinSuggestion,
   movePinComment,
   appendCommentReply,
   commentRangeReason,
@@ -598,7 +602,11 @@ function commentView(thread) {
     id: thread.id,
     resolved: thread.resolved === true,
     // Show prints this fence text. The split notes are the json view of it.
-    body: thread.body,
+    body: thread.proposal ? joinSuggestion(thread.proposal.raw, thread.body) : thread.body,
+    suggestion: thread.suggestion === true,
+    proposal: thread.proposal
+      ? { author: thread.proposal.author, time: thread.proposal.time, text: thread.proposal.text }
+      : null,
     notes: parseCommentNotes(thread.body).map((note) => {
       const parts = splitCommentNote(note.raw);
       return { id: note.id, author: parts.author, time: parts.time, text: parts.text };
@@ -984,6 +992,21 @@ function runOp(text, cursor, anchor, msg) {
     const state = createState(text, cursor, anchor);
     const next = movePinComment(state, msg.id, msg.x, msg.y);
     if (next && next.refused === 400) return next;
+    return producedFrom(next, state);
+  }
+  // The page opens a suggestion with no text yet. comment.suggestion writes it.
+  if (msg.op === "suggestion.add") {
+    const result = addSuggestions(text, [{ from: anchor, to: cursor, text: null }]);
+    if (result.reason) return { refused: 400, reason: result.reason };
+    return { doc: result.doc, cursor: result.cursor, anchor: result.cursor, changes: result.changes };
+  }
+  if (msg.op === "suggestion.accept" || msg.op === "suggestion.reject") {
+    if (typeof msg.id !== "string") return undefined;
+    const state = createState(text, cursor, anchor);
+    const thread = commentThreads(text).find((item) => item.id === msg.id);
+    if (!thread || !thread.suggestion) return { refused: 400, reason: "is not a suggestion" };
+    const next = msg.op === "suggestion.accept" ? acceptSuggestion(state, msg.id) : removeCommentThread(state, msg.id);
+    if (next && next.refused) return { refused: 400, reason: next.reason || "is not a suggestion" };
     return producedFrom(next, state);
   }
   const state = createState(text, cursor, anchor);
@@ -3130,7 +3153,8 @@ export async function createHub(stateDir, sourceRoot) {
     // comment.save, resolve, and delete rewrite the fence after the caret
     // hold has shrunk. edit claims every free span the change list touches.
     const commentOp = msg.op === "comment.save" || msg.op === "comment.resolve" || msg.op === "comment.delete"
-      || msg.op === "comment.add" || msg.op === "comment.pin" || msg.op === "comment.pin.move";
+      || msg.op === "comment.add" || msg.op === "comment.pin" || msg.op === "comment.pin.move"
+      || msg.op === "suggestion.add" || msg.op === "suggestion.accept" || msg.op === "suggestion.reject";
     if (!commentOp) {
       const stored = commentStorageReason(file.text, changes);
       if (stored) {
@@ -3140,6 +3164,7 @@ export async function createHub(stateDir, sourceRoot) {
       }
     }
     const mode = msg.op === "comment.save" || msg.op === "comment.resolve" || msg.op === "comment.delete"
+      || msg.op === "suggestion.accept" || msg.op === "suggestion.reject"
       ? "comment"
       : "edit";
     // group folds after publish. The caret this entry restores stays where the run began.
@@ -3644,6 +3669,92 @@ export async function createHub(stateDir, sourceRoot) {
     sendComment(socket, file, added.id, reply.note.id);
   }
 
+  async function publishComment(socket, file, produced) {
+    const wrote = await publish(
+      socket,
+      file,
+      file.text,
+      produced.changes,
+      { cursor: produced.cursor, anchor: produced.anchor },
+      null,
+      "comment",
+    );
+    if (wrote !== true) {
+      failHeld(socket, wrote);
+      return false;
+    }
+    return true;
+  }
+
+  function optionalNote(msg) {
+    if (msg.note === undefined || msg.note === null) return { note: "" };
+    if (typeof msg.note !== "string") return { error: 400 };
+    return { note: msg.note };
+  }
+
+  // The suggester's text, and an optional first note, on a suggestion the page opened.
+  async function onCommentSuggestion(socket, msg) {
+    const loaded = await loadCommentFile(socket, msg);
+    if (loaded.error) return fail(socket, loaded.error);
+    const found = commentThread(loaded.file, msg.id);
+    if (found.error) return fail(socket, found.error);
+    if (typeof msg.text !== "string") return fail(socket, 400);
+    const noted = optionalNote(msg);
+    if (noted.error) return fail(socket, noted.error);
+    const file = loaded.file;
+    const before = createState(file.text, socket.session.cursor, socket.session.anchor);
+    const produced = setSuggestionText(before, msg.id, msg.text, socket.session.username, new Date().toISOString(), noted.note);
+    if (produced.refused) return fail(socket, produced.refused, produced.reason ? { reason: produced.reason } : undefined);
+    if (produced.changes.length > 0 && !(await publishComment(socket, file, produced))) return;
+    sendComment(socket, file, msg.id, produced.noteId);
+  }
+
+  // Anyone may accept or reject. Accept writes the text, and both remove the thread.
+  async function onCommentSettle(socket, msg, accept) {
+    const loaded = await loadCommentFile(socket, msg);
+    if (loaded.error) return fail(socket, loaded.error);
+    const found = commentThread(loaded.file, msg.id);
+    if (found.error) return fail(socket, found.error);
+    if (!found.thread.suggestion) return fail(socket, 400, { reason: "is not a suggestion" });
+    const file = loaded.file;
+    const before = createState(file.text, socket.session.cursor, socket.session.anchor);
+    const produced = accept ? acceptSuggestion(before, msg.id) : removeCommentThread(before, msg.id);
+    if (produced.refused) return fail(socket, produced.refused, produced.reason ? { reason: produced.reason } : undefined);
+    if (!(await publishComment(socket, file, produced))) return;
+    send(socket, { type: "comment", path: file.rel, id: msg.id, rev: file.rev });
+  }
+
+  async function publishSuggestions(socket, file, items) {
+    const result = addSuggestions(file.text, items);
+    if (result.reason) return fail(socket, 409, { reason: result.reason });
+    const produced = { changes: result.changes, cursor: socket.session.cursor, anchor: socket.session.anchor };
+    if (!(await publishComment(socket, file, produced))) return;
+    send(socket, { type: "suggestions", path: file.rel, ids: result.ids, rev: file.rev });
+  }
+
+  // One range and the text for it, with --expect as comment add takes it.
+  async function onCommentSuggest(socket, msg) {
+    const loaded = await loadCommentFile(socket, msg);
+    if (loaded.error) return fail(socket, loaded.error);
+    const file = loaded.file;
+    if (typeof msg.text !== "string" || typeof msg.expect !== "string") return fail(socket, 400);
+    const noted = optionalNote(msg);
+    if (noted.error) return fail(socket, noted.error);
+    const start = linePosition(msg.start);
+    const end = linePosition(msg.end);
+    if (!start || !end) return fail(socket, 400);
+    const from = offsetAt(file.text, start.line, start.offset);
+    const to = offsetAt(file.text, end.line, end.offset);
+    if (from.error || to.error) return fail(socket, 400);
+    const lo = Math.min(from.offset, to.offset);
+    const hi = Math.max(from.offset, to.offset);
+    if (file.text.slice(lo, hi) !== msg.expect) return fail(socket, 409, { reason: "context" });
+    const time = new Date().toISOString();
+    await publishSuggestions(socket, file, [
+      { from: lo, to: hi, text: msg.text, author: socket.session.username, time, note: noted.note },
+    ]);
+  }
+
   async function onAttach(socket, msg, payload) {
     const session = socket.session;
     if (!session || session.gone || session.ending) return;
@@ -3777,6 +3888,10 @@ export async function createHub(stateDir, sourceRoot) {
     if (msg.type === "comment.resolve") return onCommentResolve(socket, msg);
     if (msg.type === "comment.delete") return onCommentDelete(socket, msg);
     if (msg.type === "comment.add") return onCommentAdd(socket, msg);
+    if (msg.type === "comment.suggestion") return onCommentSuggestion(socket, msg);
+    if (msg.type === "comment.accept") return onCommentSettle(socket, msg, true);
+    if (msg.type === "comment.reject") return onCommentSettle(socket, msg, false);
+    if (msg.type === "comment.suggest") return onCommentSuggest(socket, msg);
     if (msg.type === "list") return onList(socket);
     if (msg.type === "search") return onSearch(socket, msg);
     if (msg.type === "move") return onMove(socket, msg);

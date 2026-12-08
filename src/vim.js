@@ -3306,6 +3306,13 @@ function finishG(vim, doc, anchor, cursor, raw, layout, key) {
     if (lineId) return pack("full", true, clearInput(vim), { type: "comment-current", id: lineId });
     return pack("none", true, clearInput(vim), null);
   }
+  // Visual gs opens a suggestion for the highlight, as the Suggest button does.
+  // gs elsewhere does nothing.
+  if (!key.ctrl && !key.meta && !key.alt && key.key === "s" && !vim.input.operator) {
+    const visual = (vim.mode === "visual" || vim.mode === "visual-line") && anchor !== cursor;
+    if (visual) return pack("full", true, clearInput(vim), { type: "suggestion-add" });
+    return pack("none", true, clearInput(vim), null);
+  }
   if (!id) return pack("none", true, clearInput(vim), null);
   return dispatchResolved(ready, doc, anchor, cursor, raw, layout, id, null);
 }
@@ -3872,12 +3879,12 @@ function excludedChange(change, result) {
   if (id === "/" || id === "?" || id === "n" || id === "N" || id === "*" || id === "#" || id === ":" || id === "z") return true;
   if (id === "g" && keys[1]) {
     const second = keys[1].key;
-    if (second === "n" || second === "N" || second === "*" || second === "#" || second === "c") return true;
+    if (second === "n" || second === "N" || second === "*" || second === "#" || second === "c" || second === "s") return true;
   }
   const effect = result && result.effect;
   if (!effect) return false;
   return effect.type === "history" || effect.type === "prompt" || effect.type === "scroll"
-    || effect.type === "comment-add" || effect.type === "comment-current" || effect.type === "nohlsearch";
+    || effect.type === "comment-add" || effect.type === "suggestion-add" || effect.type === "comment-current" || effect.type === "nohlsearch";
 }
 
 function textChanged(src, result) {

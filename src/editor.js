@@ -44,6 +44,7 @@ import {
   imageLine,
   sourceLine,
   searchMatches,
+  suggestionRange,
 } from "./doc.js";
 import { createMemoryTransport, createSocketTransport } from "./session.js";
 import { gLines, playVimChange, vimKey, vimMatchStarts, vimNoteArrow, vimSubmit, visualBlockOffset, visualKeepGlyph, VIM_SEARCH_LIMIT } from "./vim.js";
@@ -3896,6 +3897,7 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
   let keptUntouched = new Set();
   let skipUntouchedMarks = false;
   let paintedEditingKey = "";
+  let paintedSuggestionKey = "";
   let paintedHiddenKey = null;
   let paintedCurrentKey = null;
   let paintedVisualKey = "";
@@ -4039,6 +4041,7 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
   }
   const commentsAside = commentsAsideOf(root);
   let addCommentButton = null;
+  let addSuggestionButton = null;
   let commentFocus = null;
   let currentCommentId = null;
   // Delete takes the card button. The caret is put back in the editor after the thread is gone.
@@ -4440,7 +4443,8 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
   function editRecordsUndo(body) {
     const op = body && body.op;
     return op === "insert" || op === "backspace" || op === "delete" || op === "move"
-      || op === "comment.add" || op === "comment.pin" || op === "comment.pin.move" || op === "comment.save" || op === "comment.delete" || op === "comment.resolve";
+      || op === "comment.add" || op === "comment.pin" || op === "comment.pin.move" || op === "comment.save" || op === "comment.delete" || op === "comment.resolve"
+      || op === "suggestion.add" || op === "suggestion.accept" || op === "suggestion.reject";
   }
 
   function queuePartial(partial, splicePrior, holdForFile) {
@@ -4504,7 +4508,8 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
         vimGroupCont = false;
       }
     }
-    if (body.op === "comment.add" || body.op === "comment.pin" || body.op === "comment.pin.move" || body.op === "comment.delete" || body.op === "comment.resolve") {
+    if (body.op === "comment.add" || body.op === "comment.pin" || body.op === "comment.pin.move" || body.op === "comment.delete" || body.op === "comment.resolve"
+      || body.op === "suggestion.add" || body.op === "suggestion.accept" || body.op === "suggestion.reject") {
       if (body.op === "comment.pin.move") lockMovedPin(body.id);
       else lockThroughEnd();
     }
@@ -5837,6 +5842,10 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
   }
 
   function onSave(box) {
+    if (box.dataset.suggest) {
+      onSaveSuggestion(box.dataset.comment);
+      return;
+    }
     endTypingRunLater();
     const id = box.dataset.comment;
     const thread = threadById(id);
@@ -5878,6 +5887,7 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
       unsavedThreads.delete(id);
       replyDrafts.delete(id);
       noteDrafts.delete(draftKey(id, index));
+      if (box.dataset.suggest) noteDrafts.delete(draftKey(id, index === 0 ? 1 : 0));
       if (currentCommentId === id) currentCommentId = null;
       commentFocus = null;
       emitEdit({ op: "comment.delete", id });
@@ -6036,7 +6046,143 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     parent.appendChild(makeCommentButton("Cancel", () => onCancel(box)));
   }
 
+  // The highlighted text as the page draws it: the marks of comments inside it are not text.
+  function suggestionOldText(id) {
+    const span = findSpans(state.doc).find((item) => item.id === id);
+    if (!span) return "";
+    return state.doc.slice(span.interiorStart, span.interiorEnd).replace(/\{\/?[A-Za-z][A-Za-z0-9_-]*\}/g, "");
+  }
+
+  function suggestionBoxValue(id, index) {
+    const box = findCommentBox(id, index);
+    if (box && typeof box.value === "string") return box.value;
+    return noteDrafts.get(draftKey(id, index)) || "";
+  }
+
+  function onSaveSuggestion(id) {
+    endTypingRunLater();
+    if (!threadById(id)) return;
+    const text = suggestionBoxValue(id, 0);
+    const note = suggestionBoxValue(id, 1);
+    unsavedThreads.delete(id);
+    noteDrafts.delete(draftKey(id, 0));
+    noteDrafts.delete(draftKey(id, 1));
+    currentCommentId = id;
+    commentFocus = null;
+    resumeAfterNote();
+    const before = state.doc;
+    emit({ type: "comment.suggestion", id, text, note, path: openPath });
+    if (state.doc === before) render();
+  }
+
+  function onSettleSuggestion(id, accept) {
+    endTypingRunLater();
+    unsavedThreads.delete(id);
+    replyDrafts.delete(id);
+    if (currentCommentId === id) currentCommentId = null;
+    commentFocus = null;
+    restoreEditorFocus = true;
+    emitEdit({ op: accept ? "suggestion.accept" : "suggestion.reject", id });
+    focusEditor();
+  }
+
+  function suggestionBox(id, index, kind, stored, label) {
+    const box = document.createElement("textarea");
+    box.className = "md-comment-body";
+    box.dataset.comment = id;
+    box.dataset.note = String(index);
+    box.dataset.fresh = "true";
+    box.dataset.suggest = kind;
+    box.spellcheck = false;
+    box.storedText = stored;
+    if (typeof box.setAttribute === "function") {
+      box.setAttribute("aria-label", label);
+      box.setAttribute("placeholder", label);
+    }
+    const key = draftKey(id, index);
+    box.value = noteDrafts.has(key) ? noteDrafts.get(key) : stored;
+    return box;
+  }
+
+  // A suggestion's card shows the highlighted text struck through and the
+  // suggested text, with Accept and Reject. Its notes follow, as on a comment.
+  function buildSuggestionCard(comment) {
+    const card = document.createElement("div");
+    card.className = "md-comment-card md-suggestion-card";
+    card.dataset.comment = comment.id;
+    if (comment.id === currentCommentId) card.classList.add("md-comment-current");
+    if (comment.resolved) card.dataset.resolved = "true";
+    const proposal = comment.proposal;
+    if (!proposal && unsavedThreads.has(comment.id)) {
+      appendAuthor(card, comment.id, 0, false, selfName(), "", false);
+      const form = document.createElement("div");
+      form.className = "md-suggestion-form";
+      const textBox = suggestionBox(comment.id, 0, "text", suggestionOldText(comment.id), "Suggested text");
+      form.appendChild(textBox);
+      form.appendChild(suggestionBox(comment.id, 1, "note", "", "Note (optional)"));
+      form.appendChild(makeCommentButton("Save", () => onSaveSuggestion(comment.id)));
+      form.appendChild(makeCommentButton("Cancel", () => onCancel(textBox)));
+      card.appendChild(form);
+      if (comment.id !== currentCommentId) setCommentActions(card, false);
+      return card;
+    }
+    if (!proposal) {
+      appendAuthor(card, comment.id, 0, false, "", "", false);
+      const waiting = document.createElement("div");
+      waiting.className = "md-comment-text";
+      waiting.textContent = "A suggestion is being written.";
+      card.appendChild(waiting);
+    } else {
+      appendAuthor(card, comment.id, 0, false, proposal.author, proposal.time, false);
+      const change = document.createElement("div");
+      change.className = "md-suggestion-change";
+      const old = document.createElement("del");
+      old.className = "md-suggestion-old";
+      old.textContent = suggestionOldText(comment.id);
+      change.appendChild(old);
+      if (proposal.text !== "") {
+        const next = document.createElement("ins");
+        next.className = "md-suggestion-new";
+        next.textContent = proposal.text;
+        change.appendChild(next);
+      }
+      card.appendChild(change);
+      const actions = document.createElement("div");
+      actions.className = "md-suggestion-actions";
+      actions.appendChild(makeCommentButton("Accept", () => onSettleSuggestion(comment.id, true)));
+      actions.appendChild(makeCommentButton("Reject", () => onSettleSuggestion(comment.id, false)));
+      card.appendChild(actions);
+    }
+    const records = parseCommentNotes(comment.body);
+    for (const record of records) {
+      const parts = splitCommentNote(record.raw);
+      const note = document.createElement("div");
+      note.className = "md-comment-note";
+      appendAuthor(note, comment.id, record.id, false, parts.author, parts.time, false);
+      const mode = editingNotes.has(draftKey(comment.id, record.id)) ? "edit" : "saved";
+      appendBody(note, comment.id, record.id, parts.text, mode);
+      card.appendChild(note);
+    }
+    if (replyDrafts.has(comment.id)) {
+      const note = document.createElement("div");
+      note.className = "md-comment-note";
+      const noteId = nextNoteId(records);
+      appendAuthor(note, comment.id, noteId, false, selfName(), "");
+      appendBody(note, comment.id, noteId, "", "reply");
+      card.appendChild(note);
+    }
+    card.appendChild(makeIconButton(
+      "Reply",
+      "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
+      "icon-btn",
+      () => onReply(comment.id),
+    ));
+    if (comment.id !== currentCommentId) setCommentActions(card, false);
+    return card;
+  }
+
   function buildCommentCard(comment) {
+    if (comment.suggestion) return buildSuggestionCard(comment);
     const card = document.createElement("div");
     card.className = "md-comment-card";
     card.dataset.comment = comment.id;
@@ -6604,6 +6750,7 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
 
   function hideCommentButton() {
     if (addCommentButton) addCommentButton.hidden = true;
+    if (addSuggestionButton) addSuggestionButton.hidden = true;
   }
 
   function listedRects(raw, wideOnly) {
@@ -6736,6 +6883,52 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     if (state.doc === before && (active.memory === true || !live)) expectNewComment = false;
   }
 
+  function addSelectionSuggestion() {
+    if (state.anchor === state.cursor) return;
+    if (suggestionRange(state.doc, state.anchor, state.cursor).reason) return;
+    expectNewComment = true;
+    const before = state.doc;
+    emitEdit({ op: "suggestion.add", anchor: state.anchor, cursor: state.cursor });
+    // A socket holds the edit until its doc message. Memory applies first,
+    // so an unchanged mirror there means the add never happened.
+    if (state.doc === before && (active.memory === true || !live)) expectNewComment = false;
+  }
+
+  const SUGGEST_PENCIL = "M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z";
+
+  // Suggest sits right beside Add comment, on the same row, when the highlight can take a suggestion.
+  function placeSuggestionButton(host, left, top, width) {
+    if (suggestionRange(state.doc, state.anchor, state.cursor).reason) {
+      if (addSuggestionButton) addSuggestionButton.hidden = true;
+      return;
+    }
+    if (!addSuggestionButton) {
+      addSuggestionButton = document.createElement("button");
+      addSuggestionButton.type = "button";
+      addSuggestionButton.className = "md-add-suggestion icon-btn";
+      if (typeof addSuggestionButton.setAttribute === "function") {
+        addSuggestionButton.setAttribute("type", "button");
+        addSuggestionButton.setAttribute("aria-label", "Suggest a change");
+        addSuggestionButton.setAttribute("title", "Suggest a change");
+      }
+      const icon = strokeIcon(SUGGEST_PENCIL);
+      if (icon) addSuggestionButton.appendChild(icon);
+      addSuggestionButton.hidden = true;
+      host.appendChild(addSuggestionButton);
+      armGlyphPress(addSuggestionButton);
+      addSuggestionButton.addEventListener("mousedown", (event) => {
+        // Only the primary button suggests. A middle press would paste.
+        if (!event || event.button !== 0) return;
+        event.preventDefault();
+        addSelectionSuggestion();
+      }, { signal: ac.signal });
+    }
+    addSuggestionButton.hidden = false;
+    setStyle(addSuggestionButton, "position", "fixed");
+    setStyle(addSuggestionButton, "left", `${left + width + 4}px`);
+    setStyle(addSuggestionButton, "top", `${top}px`);
+  }
+
   function updateCommentButton() {
     if (closed || state.anchor === state.cursor) {
       hideCommentButton();
@@ -6790,6 +6983,7 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
     const left = buttonLeft(place.middle, boxW, top, boxH);
     setStyle(addCommentButton, "left", `${left}px`);
     setStyle(addCommentButton, "top", `${top}px`);
+    placeSuggestionButton(host, left, top, boxW);
   }
 
   function editingCommentIds() {
@@ -6800,6 +6994,30 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
       if (tab >= 0) ids.add(key.slice(0, tab));
     }
     return ids;
+  }
+
+  // A suggestion's highlight has its own color, so it reads as a proposed change, not a comment.
+  function markSuggestionHighlights() {
+    const ids = new Set();
+    for (const thread of commentThreads(state.doc)) {
+      if (thread.suggestion) ids.add(thread.id);
+    }
+    const key = [...ids].sort().join("\0");
+    const unchanged = key === paintedSuggestionKey;
+    if (ids.size === 0 && unchanged) return;
+    const skipFrozen = skipUntouchedMarks && unchanged;
+    const walk = (node) => {
+      if (!node) return;
+      if (skipFrozen && node.nodeType === 1 && keptUntouched.has(node)) return;
+      if (node.nodeType === 1 && hasClass(node, "md-comment") && node.dataset) {
+        if (ids.has(node.dataset.comment)) {
+          if (!hasClass(node, "md-suggestion")) node.classList.add("md-suggestion");
+        } else removeClassIfPresent(node, "md-suggestion");
+      }
+      for (const child of node.childNodes || []) walk(child);
+    };
+    walk(root);
+    paintedSuggestionKey = key;
   }
 
   function markEditingHighlights() {
@@ -9930,6 +10148,7 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
       settleRawMarkers();
       skipUntouchedMarks = true;
       try {
+        markSuggestionHighlights();
         markEditingHighlights();
         hideResolvedHighlights();
         markCurrentHighlights();
@@ -12938,6 +13157,10 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
         state = { ...state, anchor: effect.anchor, cursor: effect.cursor };
       }
       addSelectionComment();
+      return;
+    }
+    if (effect.type === "suggestion-add") {
+      addSelectionSuggestion();
       return;
     }
     if (effect.type === "prompt") {
@@ -17005,6 +17228,9 @@ export function createEditor(root, doc, cursor = 0, transport, storage = null) {
       ac.abort();
       if (addCommentButton && addCommentButton.parentElement && typeof addCommentButton.parentElement.removeChild === "function") {
         addCommentButton.parentElement.removeChild(addCommentButton);
+      }
+      if (addSuggestionButton && addSuggestionButton.parentElement && typeof addSuggestionButton.parentElement.removeChild === "function") {
+        addSuggestionButton.parentElement.removeChild(addSuggestionButton);
       }
     },
   };

@@ -33,6 +33,9 @@ Usage:
   viewmark [--port PORT] [--user NAME] [--json] --repo NAME comment resolve <path> <thread>
   viewmark [--port PORT] [--user NAME] [--json] --repo NAME comment open <path> <thread>
   viewmark [--port PORT] [--user NAME] [--json] --repo NAME comment delete <path> <thread>
+  viewmark [--port PORT] [--user NAME] [--json] --repo NAME comment suggest <path> --start LINE:OFFSET --end LINE:OFFSET --expect TEXT [--note TEXT]
+  viewmark [--port PORT] [--user NAME] [--json] --repo NAME comment accept <path> <thread>
+  viewmark [--port PORT] [--user NAME] [--json] --repo NAME comment reject <path> <thread>
   viewmark [--port PORT] [--user NAME] [--json] --repo NAME ticket list [--closed]
   viewmark [--port PORT] [--user NAME] [--json] --repo NAME ticket show <id>
   viewmark [--port PORT] [--user NAME] [--json] --repo NAME ticket create --title TEXT [--state STATE] [--type TYPE] [--priority PRIORITY] [--assignee NAME]
@@ -128,7 +131,12 @@ comment:
   comment open <path> <thread> clears resolved and prints the id and open. stderr is rev N. Already open exits 0 and writes nothing.
   comment delete <path> <thread> removes that thread's marks and its fence and prints the id. stderr is rev N.
   The author is note 0's author, the --user of the command. Anyone else exits 403 and writes nothing. A missing path or thread exits 404. A span held by another socket exits 409 and names that user. --rev on comment resolve, comment open, and comment delete is rejected.
-  --json: list {path,rev,threads}; show {path,rev,id,resolved,notes}; reply and edit {path,id,note,rev}; add {path,id,note:0,rev}; resolve {path,id,resolved:true,rev}; open {path,id,resolved:false,rev}; delete {path,id,rev}.
+  comment suggest <path> --start LINE:OFFSET --end LINE:OFFSET --expect TEXT [--note TEXT] reads the suggested text from stdin and prints the thread id. stderr is rev N. Empty stdin suggests deleting the range. One newline at the end of stdin is dropped unless --expect ends in a newline too. --note is an optional first note.
+  comment accept <path> <thread> writes that suggestion's text over its highlight, removes the marks and the thread, and prints the id. stderr is rev N. Anyone may accept.
+  comment reject <path> <thread> removes that suggestion's marks and thread and leaves the text. It prints the id. stderr is rev N. Anyone may reject.
+  A suggestion's range widens to whole lines' ends where a mark would otherwise sit inside a list, heading, or quote marker or on an empty line. The suggested text widens with it, so accept writes the same result. A range that cannot widen that way, or that overlaps a fence or splits a comment, exits 409 with the reason and writes nothing. Suggested text with a fence line or a note boundary line exits 400.
+  list prints a suggestion as the id and suggestion. show prints the stored body, which starts with the :: suggestion line, the poster line, and the suggested text.
+  --json: list {path,rev,threads}; show {path,rev,id,resolved,notes}, and a suggestion adds suggestion:true and proposal before notes, in list and show; reply and edit {path,id,note,rev}; add {path,id,note:0,rev}; resolve {path,id,resolved:true,rev}; open {path,id,resolved:false,rev}; delete, accept, and reject {path,id,rev}; comment suggest {path,id,rev}. proposal is {author,time,text} or null.
 
 delete:
   delete <path> removes that document. The path is sent unchanged. ticket delete <id> removes that ticket and clears it from other tickets' parent and depends. Another socket holding the file exits 409 and writes nothing. stdout is the removed path. --json is {path}.
@@ -177,6 +185,7 @@ const VALUE_FLAGS = new Set([
   "start",
   "end",
   "expect",
+  "note",
 ]);
 
 // Same rejection the hub uses, so a bad name never opens a socket.
@@ -290,6 +299,8 @@ function parseArgs(argv) {
     end: "",
     expectSet: false,
     expect: "",
+    noteSet: false,
+    note: "",
     closed: false,
     docs: false,
     tickets: false,
@@ -398,6 +409,9 @@ function parseArgs(argv) {
       } else if (name === "expect") {
         args.expectSet = true;
         args.expect = value;
+      } else if (name === "note") {
+        args.noteSet = true;
+        args.note = value;
       }
       continue;
     }
@@ -1287,6 +1301,12 @@ function asCommentNote(raw) {
   return { id: raw.id, author: raw.author, time: raw.time, text: raw.text };
 }
 
+function asProposal(raw) {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw.author !== "string" || typeof raw.time !== "string" || typeof raw.text !== "string") return undefined;
+  return { author: raw.author, time: raw.time, text: raw.text };
+}
+
 function asCommentThread(raw) {
   if (!raw || typeof raw.id !== "string" || typeof raw.resolved !== "boolean" || typeof raw.body !== "string") return null;
   if (!Array.isArray(raw.notes)) return null;
@@ -1296,7 +1316,9 @@ function asCommentThread(raw) {
     if (!note) return null;
     notes.push(note);
   }
-  return { id: raw.id, resolved: raw.resolved, body: raw.body, notes };
+  const proposal = asProposal(raw.proposal);
+  if (proposal === undefined) return null;
+  return { id: raw.id, resolved: raw.resolved, body: raw.body, notes, suggestion: raw.suggestion === true, proposal };
 }
 
 function asComments(msg) {
@@ -1316,6 +1338,11 @@ function asCommentResult(msg) {
   return { path: msg.path, id: msg.id, note: msg.note, rev: msg.rev };
 }
 
+// A plain comment's json is unchanged. A suggestion adds these two fields.
+function suggestionFields(thread) {
+  return thread.suggestion ? { suggestion: true, proposal: thread.proposal } : {};
+}
+
 function printCommentList(msg, json) {
   if (json) {
     writeJson({
@@ -1324,15 +1351,19 @@ function printCommentList(msg, json) {
       threads: msg.threads.map((thread) => ({
         id: thread.id,
         resolved: thread.resolved,
+        ...suggestionFields(thread),
         notes: commentNoteFields(thread.notes),
       })),
     });
     return 0;
   }
   if (msg.threads.length > 0) {
-    process.stdout.write(msg.threads.map((thread) => (
-      thread.resolved ? `${thread.id} resolved\n` : `${thread.id}\n`
-    )).join(""));
+    process.stdout.write(msg.threads.map((thread) => {
+      const words = [thread.id];
+      if (thread.suggestion) words.push("suggestion");
+      if (thread.resolved) words.push("resolved");
+      return `${words.join(" ")}\n`;
+    }).join(""));
   }
   return 0;
 }
@@ -1344,6 +1375,7 @@ function printCommentShow(msg, thread, json) {
       rev: msg.rev,
       id: thread.id,
       resolved: thread.resolved,
+      ...suggestionFields(thread),
       notes: commentNoteFields(thread.notes),
     });
     return 0;
@@ -1485,6 +1517,47 @@ async function runCommentAdd(hub, username, docPath, start, end, expect, text, j
   return printCommentAdd(parsed, json);
 }
 
+// accept and reject answer with the id and rev, the same shape delete does.
+async function runCommentSettle(hub, username, docPath, id, accept, json) {
+  hub.send({ type: accept ? "comment.accept" : "comment.reject", username, path: docPath, id });
+  const msg = await hub.next((item) => item.type === "comment" || item.type === "error");
+  if (msg.type === "error") return serverError(msg);
+  const parsed = asCommentGone(msg);
+  if (!parsed || parsed.path !== docPath || parsed.id !== id) return 1;
+  return printCommentDelete(parsed, json);
+}
+
+function asSuggestions(msg) {
+  if (!msg || typeof msg.path !== "string" || typeof msg.rev !== "number" || !Array.isArray(msg.ids)) return null;
+  if (msg.ids.some((id) => typeof id !== "string")) return null;
+  return { path: msg.path, ids: msg.ids, rev: msg.rev };
+}
+
+async function runCommentSuggest(hub, username, command, text, json) {
+  const payload = {
+    type: "comment.suggest",
+    username,
+    path: command.path,
+    start: command.start,
+    end: command.end,
+    expect: command.expect,
+    text,
+  };
+  if (command.note !== null) payload.note = command.note;
+  hub.send(payload);
+  const msg = await hub.next((item) => item.type === "suggestions" || item.type === "error");
+  if (msg.type === "error") return serverError(msg);
+  const parsed = asSuggestions(msg);
+  if (!parsed || parsed.path !== command.path || parsed.ids.length !== 1) return 1;
+  if (json) {
+    writeJson({ path: parsed.path, id: parsed.ids[0], rev: parsed.rev });
+    return 0;
+  }
+  process.stdout.write(`${parsed.ids[0]}\n`);
+  process.stderr.write(`rev ${parsed.rev}\n`);
+  return 0;
+}
+
 async function runComment(hub, username, command, text, json) {
   if (command.sub === "list") return runCommentList(hub, username, command.path, json);
   if (command.sub === "show") return runCommentShow(hub, username, command.path, command.id, json);
@@ -1498,6 +1571,9 @@ async function runComment(hub, username, command, text, json) {
   if (command.sub === "resolve") return runCommentResolve(hub, username, command.path, command.id, true, json);
   if (command.sub === "open") return runCommentResolve(hub, username, command.path, command.id, false, json);
   if (command.sub === "delete") return runCommentDelete(hub, username, command.path, command.id, json);
+  if (command.sub === "accept") return runCommentSettle(hub, username, command.path, command.id, true, json);
+  if (command.sub === "reject") return runCommentSettle(hub, username, command.path, command.id, false, json);
+  if (command.sub === "suggest") return runCommentSuggest(hub, username, command, text, json);
   return 2;
 }
 
@@ -1507,8 +1583,9 @@ function commentFlagRejected(args, sub) {
     || args.nameSet || args.descriptionSet || args.pathSet || args.revSet) {
     return true;
   }
-  if (args.expectSet && sub !== "edit" && sub !== "add") return true;
-  if ((args.startSet || args.endSet) && sub !== "add") return true;
+  if (args.expectSet && sub !== "edit" && sub !== "add" && sub !== "suggest") return true;
+  if ((args.startSet || args.endSet) && sub !== "add" && sub !== "suggest") return true;
+  if (args.noteSet && sub !== "suggest") return true;
   return false;
 }
 
@@ -1547,20 +1624,23 @@ function prepareComment(args, rest) {
     if (more.length !== 1) return { error: "unexpected argument" };
     return { sub, path: more[0] };
   }
-  if (sub === "show" || sub === "reply" || sub === "resolve" || sub === "open" || sub === "delete") {
+  if (sub === "show" || sub === "reply" || sub === "resolve" || sub === "open" || sub === "delete"
+    || sub === "accept" || sub === "reject") {
     if (more.length === 0) return { error: "path required" };
     if (more.length !== 2) return { error: "unexpected argument" };
     return { sub, path: more[0], id: more[1] };
   }
-  if (sub === "add") {
+  if (sub === "add" || sub === "suggest") {
     if (more.length === 0) return { error: "path required" };
     if (more.length !== 1) return { error: "unexpected argument" };
-    if (!args.startSet || !args.endSet) return { error: "add requires --start and --end" };
+    if (!args.startSet || !args.endSet) return { error: `${sub} requires --start and --end` };
     const start = parseLineOffset(args.start);
     const end = parseLineOffset(args.end);
     if (!start || !end) return { error: "invalid position" };
-    if (!args.expectSet) return { error: "add requires --expect" };
-    return { sub, path: more[0], start, end, expect: args.expect };
+    if (!args.expectSet) return { error: `${sub} requires --expect` };
+    const command = { sub, path: more[0], start, end, expect: args.expect };
+    if (sub === "suggest") command.note = args.noteSet ? args.note : null;
+    return command;
   }
   if (sub === "edit") {
     if (more.length === 0) return { error: "path required" };
@@ -1669,6 +1749,10 @@ async function main() {
     return;
   }
   if (args.dirSet && cmd !== "move") {
+    usage("unexpected flag");
+    return;
+  }
+  if (args.noteSet && cmd !== "comment") {
     usage("unexpected flag");
     return;
   }
@@ -1831,7 +1915,20 @@ async function main() {
       return;
     }
     let text = "";
-    if (command.sub === "reply" || command.sub === "edit" || command.sub === "add") text = await readStdin();
+    if (command.sub === "reply" || command.sub === "edit" || command.sub === "add" || command.sub === "suggest") {
+      text = await readStdin();
+    }
+    if (command.sub === "suggest") {
+      // echo adds a newline the person did not mean to suggest.
+      if (text.endsWith("\n") && !command.expect.endsWith("\n")) text = text.slice(0, -1);
+      if ((command.note !== null && noteHasSeparator(command.note))
+        || command.start.line < 1 || command.end.line < 1
+        || command.start.offset < 0 || command.end.offset < 0) {
+        process.stderr.write("error 400\n");
+        process.exitCode = 400;
+        return;
+      }
+    }
     if (command.sub === "add") {
       const samePoint = command.start.line === command.end.line && command.start.offset === command.end.offset;
       if (text === "" || noteHasSeparator(text) || samePoint

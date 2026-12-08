@@ -600,9 +600,14 @@ function classify(text) {
   return applyQuote(peeled, classifyBody(peeled.rest));
 }
 
-// A tail that is not a line range, a pin, or resolved is prose. Incremental
+// A tail that is not a line range, a pin, suggestion, or resolved is prose. Incremental
 // typing of an unfinished token stays prose until the token is complete.
+// suggestion marks a thread that proposes text for its highlight. It has no line range or pin.
 function commentTail(rest) {
+  const flagged = /^(.*?)[ \t]+suggestion((?:[ \t]+resolved)?[ \t]*)$/.exec(rest);
+  if (flagged && /^[ \t]*$/.test(flagged[1])) {
+    return { resolved: /resolved/.test(flagged[2]), anchor: null, suggestion: true };
+  }
   const match = /^[ \t]*(?:(\d+)(?:-(\d+))?|(\d+(?:\.\d+)?),(\d+(?:\.\d+)?))?(?:[ \t]+(resolved))?[ \t]*$/.exec(rest);
   if (!match) return { resolved: false, anchor: null };
   if (match[1] != null) {
@@ -633,10 +638,11 @@ function formatLineRange(start, end) {
   return start === end ? String(start) : `${start}-${end}`;
 }
 
-function commentHead(id, anchor, resolved) {
+function commentHead(id, anchor, resolved, suggestion) {
   let head = `\`\`\`comment ${id}`;
   if (anchor && anchor.kind === "lines") head += ` ${formatLineRange(anchor.start, anchor.end)}`;
   else if (anchor && anchor.kind === "pin") head += ` ${formatCoord(anchor.x)},${formatCoord(anchor.y)}`;
+  else if (suggestion) head += " suggestion";
   if (resolved) head += " resolved";
   return head;
 }
@@ -662,6 +668,7 @@ function fenceOpen(text) {
   let commentId = null;
   let resolved = false;
   let anchor = null;
+  let suggestion = false;
   if (char === "`" && lang === "comment") {
     const id = /^[ \t]*([A-Za-z][A-Za-z0-9_-]*)(.*)$/.exec(tailText);
     if (id) {
@@ -669,6 +676,7 @@ function fenceOpen(text) {
       const tail = commentTail(id[2]);
       resolved = tail.resolved;
       anchor = tail.anchor;
+      suggestion = tail.suggestion === true;
     }
   }
   return {
@@ -677,6 +685,7 @@ function fenceOpen(text) {
     commentId,
     resolved,
     anchor,
+    suggestion,
     char,
     size,
     indent,
@@ -930,6 +939,7 @@ function fenceContentRanges(doc) {
       commentId: opened.commentId,
       resolved: opened.resolved === true,
       anchor: opened.anchor || null,
+      suggestion: opened.suggestion === true,
       closed,
       openIndex: index,
       lastIndex: last,
@@ -1065,9 +1075,13 @@ export function commentThreads(doc) {
     let body = doc.slice(from, to);
     if (body.endsWith("\n")) body = body.slice(0, -1);
     const placed = anchorFields(doc, fence);
+    // A suggestion's first section is its proposed text. body is the notes after it.
+    const split = fence.suggestion ? splitSuggestion(body) : { proposal: null, notes: body };
     threads.push({
       id: fence.commentId,
-      body,
+      body: split.notes,
+      suggestion: fence.suggestion === true,
+      proposal: split.proposal,
       start: fence.start,
       end: fence.end,
       resolved: fence.resolved === true,
@@ -1424,12 +1438,20 @@ function commentBodyRange(doc, fence) {
   return { from, to };
 }
 
+// body is the notes. A suggestion keeps its proposed text in front of them.
 export function replaceCommentBody(state, id, body) {
   const fence = fenceContentRanges(state.doc).find((item) => item.lang === "comment" && item.commentId === id);
   if (!fence) return state;
   const range = commentBodyRange(state.doc, fence);
   if (!range) return state;
-  const text = `${body}\n`;
+  let notes = body;
+  if (fence.suggestion) {
+    let stored = state.doc.slice(range.from, range.to);
+    if (stored.endsWith("\n")) stored = stored.slice(0, -1);
+    const kept = splitSuggestion(stored).proposal;
+    if (kept) notes = joinSuggestion(kept.raw, body);
+  }
+  const text = `${notes}\n`;
   const removed = state.doc.slice(range.from, range.to);
   if (removed === text) return state;
   const doc = state.doc.slice(0, range.from) + text + state.doc.slice(range.to);
@@ -1490,7 +1512,7 @@ export function setCommentResolved(state, id, resolved) {
   if (!fence) return state;
   const open = lines[fence.openIndex];
   if (!open) return state;
-  const nextHead = commentHead(id, fence.anchor || null, resolved === true);
+  const nextHead = commentHead(id, fence.anchor || null, resolved === true, fence.suggestion === true);
   if (open.text === nextHead) return state;
   const doc = state.doc.slice(0, open.start) + nextHead + state.doc.slice(open.end);
   return {
@@ -1688,6 +1710,286 @@ export function addComment(doc, anchor, cursor) {
     { from: marked.length, to: marked.length, inserted: fence, removed: "" },
   ];
   return { doc: marked + fence, id, cursor: from + open.length, changes };
+}
+
+// A suggestion thread's body opens with this line. The poster line and the
+// proposed text follow it, up to the first note boundary.
+export const SUGGESTION_SEPARATOR = ":: suggestion";
+
+// proposal is null when the body has no suggestion section yet.
+export function splitSuggestion(body) {
+  const text = typeof body === "string" ? body : "";
+  const lines = text.split("\n");
+  if (lines[0] !== SUGGESTION_SEPARATOR) return { proposal: null, notes: text };
+  let end = 1;
+  while (end < lines.length && separatorId(lines[end]) === undefined) end += 1;
+  const raw = lines.slice(1, end).join("\n");
+  const parts = splitCommentNote(raw);
+  return {
+    proposal: { raw, author: parts.author, time: parts.time, text: parts.text },
+    notes: lines.slice(end).join("\n"),
+  };
+}
+
+export function joinSuggestion(raw, notes) {
+  const head = `${SUGGESTION_SEPARATOR}\n${raw}`;
+  return notes === "" ? head : `${head}\n${notes}`;
+}
+
+function proposalRaw(text, author, time) {
+  const poster = `@${time} ${author}`;
+  return text === "" ? poster : `${poster}\n${text}`;
+}
+
+// The proposed text is stored inside the comment fence, so a line that would end
+// that fence, open another, or start a note is refused.
+export function suggestionTextReason(text) {
+  if (typeof text !== "string") return "has no text";
+  for (const line of text.split(/\r\n|\n|\r/)) {
+    if (separatorId(line) !== undefined || line === SUGGESTION_SEPARATOR) return "holds a note boundary";
+    if (fenceOpen(line) || fenceCloseParts(line)) return "holds a fence";
+  }
+  return null;
+}
+
+function lineHolding(lines, pos) {
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i].start <= pos && pos <= lines[i].end) return i;
+  }
+  return lines.length - 1;
+}
+
+// The offset before a line's break, so a mark never sits between CR and LF.
+function beforeBreak(doc, line) {
+  return line.end > line.start && doc[line.end - 1] === "\r" ? line.end - 1 : line.end;
+}
+
+// A mark may not sit on an empty line, inside a list, task, heading, or quote
+// marker, or on a fence line. Either one would change how that line is drawn.
+function markSpotOk(doc, lines, fences, pos) {
+  for (const fence of fences) {
+    if (pos >= fence.start && pos <= fence.contentEnd) return false;
+  }
+  const line = lines[lineHolding(lines, pos)];
+  if (line.text === "") return false;
+  const kind = classify(line.text);
+  if (kind.kind === "hr") return false;
+  const marker = kind.marker || 0;
+  if (marker > 0 && pos >= line.start && pos < line.start + marker) return false;
+  return true;
+}
+
+function drawingSignature(doc) {
+  const planned = plan(doc, -1);
+  const blocks = Array.isArray(planned) ? planned : (planned && planned.blocks) || [];
+  return blocks.map((block) => (block.classes || []).join(" ")).join("\n");
+}
+
+// An insertion takes the word after it, or else the text back to the word
+// before it, so the highlight has something to replace.
+function widenInsertion(doc, at) {
+  let end = at;
+  while (end < doc.length && !/\s/.test(doc[end])) end += 1;
+  if (end > at) return { from: at, to: end };
+  let start = at;
+  while (start > 0 && /\s/.test(doc[start - 1])) start -= 1;
+  while (start > 0 && !/\s/.test(doc[start - 1])) start -= 1;
+  if (start < at) return { from: start, to: at };
+  return null;
+}
+
+// Widen from and to, adding the same bytes to the text, until each mark has a
+// place that leaves the drawing as it was. Widening never changes what an
+// accept writes.
+export function suggestionRange(doc, from, to, text) {
+  const source = typeof doc === "string" ? doc : "";
+  let a = Math.max(0, Math.min(from, to, source.length));
+  let b = Math.min(source.length, Math.max(from, to, 0));
+  let value = typeof text === "string" ? text : source.slice(a, b);
+  const lines = lineSpans(source);
+  const fences = fenceContentRanges(source);
+  if (a === b) {
+    const wide = widenInsertion(source, a);
+    if (!wide) return { reason: "has nothing to highlight" };
+    value = source.slice(wide.from, a) + value + source.slice(b, wide.to);
+    a = wide.from;
+    b = wide.to;
+  }
+  for (let guard = lines.length + 1; guard > 0 && !markSpotOk(source, lines, fences, a); guard -= 1) {
+    const index = lineHolding(lines, a);
+    if (index === 0) return { reason: "cannot start on the first line's marker" };
+    const back = beforeBreak(source, lines[index - 1]);
+    value = source.slice(back, a) + value;
+    a = back;
+  }
+  for (let guard = lines.length + 1; guard > 0 && !markSpotOk(source, lines, fences, b); guard -= 1) {
+    const index = lineHolding(lines, b);
+    const line = lines[index];
+    const kind = line.text === "" ? null : classify(line.text);
+    const markerEnd = kind && kind.kind !== "hr" && kind.marker > 0 ? line.start + kind.marker : -1;
+    let next;
+    if (markerEnd > b) next = markerEnd;
+    else if (index + 1 < lines.length) next = lines[index + 1].start;
+    else return { reason: "cannot end on the last line" };
+    value += source.slice(b, next);
+    b = next;
+  }
+  const reason = commentRangeReason(source, a, b);
+  if (reason) return { reason };
+  if (!(a < b)) return { reason: "has nothing to highlight" };
+  return { from: a, to: b, text: value };
+}
+
+function suggestionFenceBody(item) {
+  if (typeof item.text !== "string") return "";
+  let body = joinSuggestion(proposalRaw(item.text, item.author, item.time), "");
+  if (typeof item.note === "string" && item.note !== "") {
+    body += `\n${formatCommentNotes([{ id: 0, raw: `@${item.time} ${item.author}\n${item.note}` }])}`;
+  }
+  return body;
+}
+
+// items are { from, to, text, author, time, note } in this doc. A null text is a
+// suggestion still being written, with no section yet. Each range is widened
+// first, ranges that then meet are one suggestion, and the marks and fences go
+// in one set of changes or not at all.
+export function addSuggestions(doc, items) {
+  const source = typeof doc === "string" ? doc : "";
+  if (!Array.isArray(items) || items.length === 0) return { reason: "has nothing to highlight" };
+  const placed = [];
+  for (const item of items) {
+    if (item.text !== null) {
+      const bad = suggestionTextReason(item.text);
+      if (bad) return { reason: bad };
+      if (typeof item.note === "string" && hasSeparatorLine(item.note)) return { reason: "holds a note boundary" };
+    }
+    const range = suggestionRange(source, item.from, item.to, item.text === null ? undefined : item.text);
+    if (range.reason) return { reason: range.reason };
+    placed.push({ ...item, from: range.from, to: range.to, text: item.text === null ? null : range.text });
+  }
+  placed.sort((x, y) => x.from - y.from || x.to - y.to);
+  for (let i = 1; i < placed.length; i += 1) {
+    if (placed[i].from < placed[i - 1].to) return { reason: "overlaps another suggestion" };
+  }
+  const used = new Set();
+  for (const token of commentTokens(source)) used.add(token.id);
+  for (const fence of fenceContentRanges(source)) {
+    if (fence.lang === "comment" && fence.commentId) used.add(fence.commentId);
+  }
+  let n = 1;
+  for (const item of placed) {
+    while (used.has(`c${n}`)) n += 1;
+    item.id = `c${n}`;
+    used.add(item.id);
+  }
+  let marked = source;
+  const changes = [];
+  for (let i = placed.length - 1; i >= 0; i -= 1) {
+    const item = placed[i];
+    const removed = marked.slice(item.from, item.to);
+    const inserted = `{${item.id}}${removed}{/${item.id}}`;
+    changes.push({ from: item.from, to: item.to, inserted, removed });
+    marked = marked.slice(0, item.from) + inserted + marked.slice(item.to);
+  }
+  if (drawingSignature(marked) !== drawingSignature(source)) return { reason: "would change how the text is drawn" };
+  let fences = marked.endsWith("\n") ? "" : "\n";
+  for (const item of placed) {
+    fences += `\n${commentHead(item.id, null, false, true)}\n${suggestionFenceBody(item)}\n\`\`\`\n`;
+  }
+  changes.push({ from: marked.length, to: marked.length, inserted: fences, removed: "" });
+  const first = placed[0];
+  return { doc: marked + fences, ids: placed.map((item) => item.id), cursor: first.from + first.id.length + 2, changes };
+}
+
+// The suggester writes the proposed text once, with an optional first note.
+// A section that is already there belongs to its poster, and only that poster
+// may replace it.
+export function setSuggestionText(state, id, text, author, time, note) {
+  const doc = state.doc;
+  const thread = commentThreads(doc).find((item) => item.id === id);
+  if (!thread) return { refused: 404 };
+  if (!thread.suggestion) return { refused: 400, reason: "is not a suggestion" };
+  const bad = suggestionTextReason(text);
+  if (bad) return { refused: 400, reason: bad };
+  if (typeof note === "string" && hasSeparatorLine(note)) return { refused: 400, reason: "holds a note boundary" };
+  if (thread.proposal && thread.proposal.author !== author) return { refused: 403 };
+  const value = text.replace(/\r\n|\r/g, "\n");
+  let notes = thread.body;
+  let noteId = null;
+  if (typeof note === "string" && note !== "") {
+    const reply = appendCommentReply(notes, note, author, time);
+    if (reply.error) return { refused: reply.error };
+    notes = reply.body;
+    noteId = reply.note.id;
+  }
+  const fence = fenceContentRanges(doc).find((item) => item.lang === "comment" && item.commentId === id);
+  const range = commentBodyRange(doc, fence);
+  const body = `${joinSuggestion(proposalRaw(value, author, time), notes)}\n`;
+  const removed = doc.slice(range.from, range.to);
+  if (removed === body) return { ...state, changes: [], noteId };
+  return {
+    doc: doc.slice(0, range.from) + body + doc.slice(range.to),
+    cursor: shiftReplace(state.cursor, range.from, range.to, body.length),
+    anchor: shiftReplace(state.anchor, range.from, range.to, body.length),
+    undo: state.undo.concat([{ doc, cursor: state.cursor, anchor: state.anchor }]),
+    redo: [],
+    changes: [{ from: range.from, to: range.to, inserted: body, removed }],
+    noteId,
+  };
+}
+
+// Accept writes the proposed text over the highlight and removes the marks and
+// the thread. A comment inside the highlight goes with the text it marked.
+export function acceptSuggestion(state, id) {
+  const doc = state.doc;
+  const thread = commentThreads(doc).find((item) => item.id === id);
+  if (!thread) return { refused: 404 };
+  if (!thread.suggestion) return { refused: 400, reason: "is not a suggestion" };
+  if (!thread.proposal) return { refused: 409, reason: "has no suggested text" };
+  const span = findSpans(doc).find((item) => item.id === id);
+  if (!span) return { refused: 409, reason: "has no highlight" };
+  const hidden = hiddenFenceRanges(doc);
+  const inside = new Set();
+  const outside = new Set();
+  for (const token of commentTokens(doc)) {
+    if (token.id === id || offsetHidden(token.start, hidden)) continue;
+    if (token.start >= span.interiorStart && token.end <= span.interiorEnd) inside.add(token.id);
+    else outside.add(token.id);
+  }
+  for (const inner of inside) {
+    if (outside.has(inner)) return { refused: 409, reason: "splits a comment" };
+  }
+  const present = new Set(commentTokens(doc).map((token) => token.id));
+  for (const item of commentThreads(doc)) present.add(item.id);
+  const nl = fileNewline(doc);
+  const text = thread.proposal.text
+    .replace(/\{(\/?)([A-Za-z][A-Za-z0-9_-]*)\}/g, (mark, slash, name) => (present.has(name) ? "" : mark))
+    .replace(/\r\n|\n|\r/g, nl);
+  const drops = [commentFenceRange(doc, thread.start, thread.end)];
+  for (const item of commentThreads(doc)) {
+    if (inside.has(item.id) && !item.lines && !item.pin) drops.push(commentFenceRange(doc, item.start, item.end));
+  }
+  const edits = mergeRanges(drops).map(([from, to]) => ({ from, to, inserted: "" }));
+  edits.push({ from: span.openStart, to: span.closeEnd, inserted: text });
+  edits.sort((x, y) => y.from - x.from);
+  let next = doc;
+  let cursor = state.cursor;
+  let anchor = state.anchor;
+  const changes = [];
+  for (const edit of edits) {
+    changes.push({ from: edit.from, to: edit.to, inserted: edit.inserted, removed: next.slice(edit.from, edit.to) });
+    next = next.slice(0, edit.from) + edit.inserted + next.slice(edit.to);
+    cursor = shiftReplace(cursor, edit.from, edit.to, edit.inserted.length);
+    anchor = shiftReplace(anchor, edit.from, edit.to, edit.inserted.length);
+  }
+  return {
+    doc: next,
+    cursor,
+    anchor,
+    undo: state.undo.concat([{ doc, cursor: state.cursor, anchor: state.anchor }]),
+    redo: [],
+    changes,
+  };
 }
 
 function pinHostAt(doc, offset) {
@@ -6965,7 +7267,7 @@ function noteBoundaryLines(doc, fence) {
   const lines = [];
   for (const line of bodyLinesOf(doc, fence)) {
     const text = doc.slice(line.start, line.end);
-    if (separatorId(text) !== undefined) lines.push(text);
+    if (separatorId(text) !== undefined || text === SUGGESTION_SEPARATOR) lines.push(text);
   }
   return lines;
 }

@@ -3908,6 +3908,23 @@ test("visual gc adds a comment", () => {
   noCommentAdd(off);
 });
 
+test("visual gs opens a suggestion for the highlight and keeps the mode, and gs elsewhere does nothing", () => {
+  const visual = run("«alp‸ha", ["g", "s"], { mode: "visual" });
+  assert.equal(visual.doc, "alpha");
+  assert.equal(visual.show, "«alp‸ha");
+  assert.equal(visual.vim.mode, "visual");
+  assert.equal(last(visual).effect.type, "suggestion-add");
+
+  const line = run("«alp‸ha", ["g", "s"], { mode: "visual-line" });
+  assert.equal(line.vim.mode, "visual-line");
+  assert.equal(last(line).effect.type, "suggestion-add");
+
+  const normal = run("alp‸ha", ["g", "s"]);
+  assert.equal(normal.show, "alp‸ha");
+  assert.equal(normal.vim.mode, "normal");
+  assert.equal(last(normal).effect, null);
+});
+
 function noCommentEffect(out) {
   for (const step of out.steps) {
     const type = step.effect && step.effect.type;

@@ -115,6 +115,16 @@ const RULES = [
     },
   },
   {
+    says: "In visual or visual line, `gs` opens a suggestion for the highlight, as the Suggest button does. `gs` elsewhere does nothing.",
+    check() {
+      assert.equal(press("«alp‸ha", ["g", "s"], "visual").effect.type, "suggestion-add");
+      assert.equal(press("«alp‸ha", ["g", "s"], "visual-line").effect.type, "suggestion-add");
+      const out = press("alp‸ha", ["g", "s"]);
+      assert.equal(out.effect, null);
+      assert.equal(out.doc, "alpha");
+    },
+  },
+  {
     says: "`c` is still change.",
     check() {
       const out = press("al‸pha beta\n", ["c", "w"]);

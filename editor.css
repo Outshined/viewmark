@@ -1980,6 +1980,10 @@ a.md-link {
   color: #c4b8a4;
 }
 
+.md-comment.md-suggestion {
+  background: #3f5a3c;
+}
+
 .md-comment.md-comment-editing {
   background: #3d5270;
   color: #e7e2d8;
@@ -2031,6 +2035,41 @@ a.md-link {
 
 button.icon-btn.md-add-comment[hidden] {
   display: none;
+}
+
+.md-add-suggestion {
+  z-index: 7;
+  margin: 0;
+  color: #e7e2d8;
+  cursor: pointer;
+}
+
+button.icon-btn.md-add-suggestion[hidden] {
+  display: none;
+}
+
+.md-suggestion-change {
+  margin: 0.25rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.md-suggestion-old {
+  display: block;
+  color: #c9a0a0;
+  text-decoration: line-through;
+}
+
+.md-suggestion-new {
+  display: block;
+  color: #a8d0a0;
+  text-decoration: none;
+}
+
+.md-suggestion-form > .md-comment-body + .md-comment-body {
+  min-height: 2.5em;
+  margin-top: 0.35rem;
 }
 
 .md-comment-card {

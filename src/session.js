@@ -22,6 +22,9 @@ import {
   caretAfterEdit,
   appendCommentReply,
   reviseCommentNote,
+  acceptSuggestion,
+  addSuggestions,
+  setSuggestionText,
 } from "./doc.js";
 
 function socketURL(location) {
@@ -98,6 +101,19 @@ export function createMemoryTransport(doc, cursor = 0) {
     deliver(0, oldLength, state.doc, author);
   }
 
+  // The suggester's text and optional first note, as the hub writes them.
+  function writeSuggestion(message) {
+    if (typeof message.text !== "string" || typeof message.id !== "string") return;
+    const author = commentAuthor(message);
+    const note = typeof message.note === "string" ? message.note : "";
+    const base = selection(message);
+    const next = setSuggestionText(base, message.id, message.text, author, new Date().toISOString(), note);
+    if (!next || next.refused || !Array.isArray(next.changes) || next.changes.length === 0) return;
+    const oldLength = base.doc.length;
+    state = next;
+    deliver(0, oldLength, state.doc, author);
+  }
+
   const transport = {
     username: "",
     memory: true,
@@ -118,6 +134,10 @@ export function createMemoryTransport(doc, cursor = 0) {
       }
       if (message.type === "comment.reply" || message.type === "comment.edit") {
         writeComment(message);
+        return;
+      }
+      if (message.type === "comment.suggestion") {
+        writeSuggestion(message);
         return;
       }
       if (message.type !== "edit") return;
@@ -149,6 +169,17 @@ export function createMemoryTransport(doc, cursor = 0) {
         if (!added) return;
         next = replaceDocument(base, added.doc, added.cursor);
         if (Number.isInteger(added.anchor)) next = { ...next, anchor: added.anchor };
+        inserted = next.doc;
+      } else if (message.op === "suggestion.add") {
+        const added = addSuggestions(base.doc, [{ from: base.anchor, to: base.cursor, text: null }]);
+        if (added.reason) return;
+        next = replaceDocument(base, added.doc, added.cursor);
+        inserted = next.doc;
+      } else if (message.op === "suggestion.accept" || message.op === "suggestion.reject") {
+        const thread = commentThreads(base.doc).find((item) => item.id === message.id);
+        if (!thread || !thread.suggestion) return;
+        next = message.op === "suggestion.accept" ? acceptSuggestion(base, message.id) : removeCommentThread(base, message.id);
+        if (!next || next.refused) return;
         inserted = next.doc;
       } else if (message.op === "comment.pin") {
         const added = addPinComment(base.doc, message.offset, message.x, message.y);
